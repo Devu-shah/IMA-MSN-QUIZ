@@ -1,0 +1,495 @@
+rules_version = '2';
+
+// ============================================================================
+// IMA MSN NATIONAL COUNCIL 2026 — HARDENED CLOUD FIRESTORE SECURITY RULES
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // Global Identity & Validation Primitives
+    // ------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'devanshshah768@gmail.com';
+    }
+
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isNotBanned() {
+      return userDocExists()
+        && userDoc().data.isActive == true
+        && userDoc().data.isBanned != true;
+    }
+
+    function hasRole(role) {
+      return isSignedIn()
+        && isNotBanned()
+        && userDoc().data.role == role;
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || hasRole('ADMIN');
+    }
+
+    function isQuizMaster() {
+      return hasRole('QUIZ_MASTER');
+    }
+
+    function isAssignedQuizMaster(quizId) {
+      return isQuizMaster()
+        && isValidId(quizId)
+        && exists(/databases/$(database)/documents/quizzes/$(quizId))
+        && request.auth.uid in get(/databases/$(database)/documents/quizzes/$(quizId)).data.assignedQuizMasterIds;
+    }
+
+    function isRegisteredForQuiz(quizId) {
+      return isSignedIn()
+        && isNotBanned()
+        && isValidId(quizId)
+        && exists(/databases/$(database)/documents/registrations/$(quizId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/registrations/$(quizId + '_' + request.auth.uid)).data.status == 'REGISTERED';
+    }
+
+    function isQuizLive(quizId) {
+      return isValidId(quizId)
+        && exists(/databases/$(database)/documents/quizzes/$(quizId))
+        && get(/databases/$(database)/documents/quizzes/$(quizId)).data.status == 'LIVE';
+    }
+
+    // ------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // ------------------------------------------------------------------------
+    function isValidUserPayload(data) {
+      return data.keys().hasAll(['id', 'email', 'fullName', 'role', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'uid', 'email', 'fullName', 'name', 'role', 'passwordHash', 'passwordSalt',
+          'organization', 'designation', 'college', 'batchYear', 'mobile', 'participantId',
+          'accountStatus', 'authProviders', 'createdAt', 'updatedAt', 'lastLoginAt',
+          'isActive', 'isBanned', 'banReason', 'bannedAt', 'bannedBy', 'isSuperAdmin'
+        ])
+        && isValidId(data.id)
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 254
+        && data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 140
+        && data.role in ['ADMIN', 'QUIZ_MASTER', 'PARTICIPANT']
+        && data.isActive is bool
+        && data.createdAt is number
+        && data.updatedAt is number
+        && (!('name' in data) || (data.name is string && data.name.size() <= 140))
+        && (!('college' in data) || (data.college is string && data.college.size() <= 200))
+        && (!('batchYear' in data) || (data.batchYear is string && data.batchYear.size() <= 20))
+        && (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 24));
+    }
+
+    function isValidParticipantPayload(data) {
+      return data.keys().hasAll(['id', 'participantId', 'fullName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'uid', 'participantId', 'fullName', 'email', 'mobileNumber',
+          'college', 'batchYear', 'state', 'studentId', 'phoneVerified', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.participantId)
+        && data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 140
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 254
+        && data.createdAt is number
+        && data.updatedAt is number
+        && (!('mobileNumber' in data) || (data.mobileNumber is string && data.mobileNumber.size() <= 24))
+        && (!('college' in data) || (data.college is string && data.college.size() <= 200))
+        && (!('batchYear' in data) || (data.batchYear is string && data.batchYear.size() <= 20))
+        && (!('state' in data) || (data.state is string && data.state.size() <= 80))
+        && (!('studentId' in data) || (data.studentId is string && data.studentId.size() <= 64));
+    }
+
+    function isValidQuizPayload(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'status', 'resultApprovalStatus', 'assignedQuizMasterIds',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.status in ['DRAFT', 'PREPARATION', 'READY', 'PUBLISHED', 'LIVE', 'PAUSED', 'COMPLETED', 'ARCHIVED']
+        && data.resultApprovalStatus in ['NOT_PREPARED', 'AWAITING_APPROVAL', 'APPROVED_PUBLISHED', 'REJECTED']
+        && data.assignedQuizMasterIds is list
+        && data.assignedQuizMasterIds.size() <= 20
+        && data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128
+        && data.createdAt is number
+        && data.updatedAt is number
+        && (!('shortDescription' in data) || (data.shortDescription is string && data.shortDescription.size() <= 600))
+        && (!('organizingCommittee' in data) || (data.organizingCommittee is string && data.organizingCommittee.size() <= 200))
+        && (!('registeredCount' in data) || (data.registeredCount is number && data.registeredCount >= 0))
+        && (!('questionCount' in data) || (data.questionCount is number && data.questionCount >= 0));
+    }
+
+    function isValidQuestionPayload(data) {
+      return data.keys().hasAll(['id', 'quizId', 'orderIndex', 'stem', 'options', 'marks', 'timerSeconds'])
+        && isValidId(data.id)
+        && isValidId(data.quizId)
+        && data.orderIndex is number && data.orderIndex >= 0
+        && data.stem is string && data.stem.size() > 0 && data.stem.size() <= 4000
+        && data.options is list && data.options.size() >= 2 && data.options.size() <= 6
+        && data.marks is number && data.marks >= 0
+        && data.timerSeconds is number && data.timerSeconds >= 5 && data.timerSeconds <= 600;
+    }
+
+    function isValidAnswerKeyPayload(data) {
+      return data.keys().hasAll(['id', 'quizId', 'questionId', 'correctOptionIndex'])
+        && data.keys().hasOnly(['id', 'quizId', 'questionId', 'correctOptionIndex', 'explanation', 'updatedBy', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.quizId)
+        && isValidId(data.questionId)
+        && data.correctOptionIndex is int && data.correctOptionIndex >= 0 && data.correctOptionIndex <= 5
+        && (!('explanation' in data) || (data.explanation is string && data.explanation.size() <= 4000));
+    }
+
+    function isValidQuestionBankPayload(data) {
+      return data.keys().hasAll(['id', 'stem', 'options', 'correctOptionIndex', 'ownerId'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.stem is string && data.stem.size() > 0 && data.stem.size() <= 4000
+        && data.options is list && data.options.size() >= 2 && data.options.size() <= 6
+        && data.correctOptionIndex is int && data.correctOptionIndex >= 0 && data.correctOptionIndex <= 5
+        && (!('isSharedWithCouncil' in data) || data.isSharedWithCouncil is bool)
+        && (!('subject' in data) || (data.subject is string && data.subject.size() <= 120))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 120));
+    }
+
+    function isValidRegistrationPayload(data) {
+      return data.keys().hasAll(['id', 'quizId', 'userId', 'status', 'registeredAt'])
+        && data.keys().hasOnly([
+          'id', 'quizId', 'userId', 'uid', 'participantId', 'participantName',
+          'email', 'mobileNumber', 'college', 'batchYear', 'state', 'status', 'registeredAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.quizId)
+        && isValidId(data.userId)
+        && data.status in ['REGISTERED', 'CANCELLED']
+        && data.registeredAt is number;
+    }
+
+    // ------------------------------------------------------------------------
+    // 1. users — Role & identity records
+    // ------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (
+        isAdmin()
+        || (isSignedIn() && (request.auth.uid == userId || existing().uid == request.auth.uid))
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isValidUserPayload(incoming()) && (
+        isAdmin()
+        || (isVerifiedUser()
+            && request.auth.uid == userId
+            && incoming().id == request.auth.uid
+            && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
+            && (!('email' in request.auth.token) || incoming().email == request.auth.token.email)
+            && !('passwordHash' in incoming())
+            && !('passwordSalt' in incoming())
+            && !('bannedAt' in incoming())
+            && !('bannedBy' in incoming())
+            && !('banReason' in incoming())
+            && incoming().role == 'PARTICIPANT'
+            && incoming().isActive == true
+            && incoming().isBanned != true
+            && incoming().isSuperAdmin != true)
+      );
+      allow update: if isValidId(userId) && isValidUserPayload(incoming()) && (
+        isAdmin()
+        || (isVerifiedUser()
+            && isNotBanned()
+            && (request.auth.uid == userId || existing().uid == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'name', 'college', 'batchYear', 'mobile', 'updatedAt', 'lastLoginAt'])
+            && incoming().role == existing().role
+            && incoming().isActive == existing().isActive
+            && incoming().isBanned == existing().isBanned
+            && incoming().createdAt == existing().createdAt
+            && incoming().id == existing().id
+            && incoming().email == existing().email)
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // 2. participants — Protected participant personal details (PII)
+    // ------------------------------------------------------------------------
+    match /participants/{userId} {
+      allow get: if isValidId(userId) && (
+        isAdmin()
+        || (isSignedIn() && (request.auth.uid == userId || existing().uid == request.auth.uid))
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isValidParticipantPayload(incoming()) && (
+        isAdmin()
+        || (isVerifiedUser()
+            && request.auth.uid == userId
+            && incoming().id == request.auth.uid
+            && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
+            && (!('phoneVerified' in incoming()) || incoming().phoneVerified == false))
+      );
+      allow update: if isValidId(userId) && isValidParticipantPayload(incoming()) && (
+        isAdmin()
+        || (isVerifiedUser()
+            && isNotBanned()
+            && (request.auth.uid == userId || existing().uid == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'mobileNumber', 'college', 'batchYear', 'state', 'studentId', 'updatedAt'])
+            && incoming().participantId == existing().participantId
+            && incoming().createdAt == existing().createdAt
+            && incoming().id == existing().id
+            && incoming().email == existing().email)
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // 3. quizzes — Event catalog & examination configuration
+    // ------------------------------------------------------------------------
+    match /quizzes/{quizId} {
+      allow get: if isValidId(quizId) && (
+        isAdmin()
+        || isAssignedQuizMaster(quizId)
+        || (existing().status in ['PUBLISHED', 'READY', 'LIVE', 'PAUSED', 'COMPLETED'])
+      );
+      allow list: if isAdmin()
+        || (existing().status in ['PUBLISHED', 'READY', 'LIVE', 'PAUSED', 'COMPLETED'])
+        || (isQuizMaster() && request.auth.uid in existing().assignedQuizMasterIds);
+
+      allow create: if isValidId(quizId) && isValidQuizPayload(incoming()) && isAdmin();
+      allow delete: if isValidId(quizId) && isAdmin();
+
+      allow update: if isValidId(quizId) && isValidQuizPayload(incoming()) && (
+        isAdmin()
+        || (isVerifiedUser()
+            && isAssignedQuizMaster(quizId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'instructions', 'config', 'status', 'updatedAt'])
+            && incoming().assignedQuizMasterIds == existing().assignedQuizMasterIds
+            && incoming().resultApprovalStatus == existing().resultApprovalStatus
+            && incoming().registrationOpen == existing().registrationOpen
+            && incoming().createdBy == existing().createdBy
+            && incoming().createdAt == existing().createdAt)
+      );
+    }
+
+    // ------------------------------------------------------------------------
+    // 4. questions — Participant-readable stems & options ONLY (NO answer key)
+    // ------------------------------------------------------------------------
+    match /questions/{questionId} {
+      allow get: if isValidId(questionId) && (
+        isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isRegisteredForQuiz(existing().quizId)
+            && isQuizLive(existing().quizId)
+            && (get(/databases/$(database)/documents/quizzes/$(existing().quizId)).data.config.mode != 'SYNCHRONIZED'
+                || (exists(/databases/$(database)/documents/live_sessions/$(existing().quizId))
+                    && get(/databases/$(database)/documents/live_sessions/$(existing().quizId)).data.currentQuestionId == questionId)))
+      );
+      allow list: if isAdmin() || isAssignedQuizMaster(existing().quizId);
+
+      allow create: if isValidId(questionId)
+        && isValidQuestionPayload(incoming())
+        && isVerifiedUser()
+        && (isAdmin() || isAssignedQuizMaster(incoming().quizId));
+      allow update: if isValidId(questionId)
+        && isValidQuestionPayload(incoming())
+        && isVerifiedUser()
+        && (isAdmin()
+            || (isAssignedQuizMaster(existing().quizId) && incoming().quizId == existing().quizId));
+      allow delete: if isValidId(questionId) && isVerifiedUser() && (isAdmin() || isAssignedQuizMaster(existing().quizId));
+    }
+
+    // ------------------------------------------------------------------------
+    // 5. answer_keys — STRICTLY ISOLATED FROM PARTICIPANTS
+    // ------------------------------------------------------------------------
+    match /answer_keys/{questionId} {
+      allow get, list: if isAdmin() || isAssignedQuizMaster(existing().quizId);
+      allow create: if isValidId(questionId)
+        && isValidAnswerKeyPayload(incoming())
+        && isVerifiedUser()
+        && (isAdmin() || isAssignedQuizMaster(incoming().quizId));
+      allow update: if isValidId(questionId)
+        && isValidAnswerKeyPayload(incoming())
+        && isVerifiedUser()
+        && (isAdmin()
+            || (isAssignedQuizMaster(existing().quizId) && incoming().quizId == existing().quizId));
+      allow delete: if isValidId(questionId) && isVerifiedUser() && (isAdmin() || isAssignedQuizMaster(existing().quizId));
+    }
+
+    // ------------------------------------------------------------------------
+    // 6. question_bank — Reusable institutional & QM-owned questions
+    // ------------------------------------------------------------------------
+    match /question_bank/{itemId} {
+      allow get, list: if isAdmin()
+        || (isQuizMaster() && (existing().ownerId == request.auth.uid || existing().isSharedWithCouncil == true));
+      allow create: if isValidId(itemId)
+        && isValidQuestionBankPayload(incoming())
+        && isVerifiedUser()
+        && (isAdmin() || (isQuizMaster() && incoming().ownerId == request.auth.uid));
+      allow update: if isValidId(itemId)
+        && isValidQuestionBankPayload(incoming())
+        && isVerifiedUser()
+        && (isAdmin() || (isQuizMaster() && existing().ownerId == request.auth.uid && incoming().ownerId == existing().ownerId));
+      allow delete: if isValidId(itemId)
+        && isVerifiedUser()
+        && (isAdmin() || (isQuizMaster() && existing().ownerId == request.auth.uid));
+    }
+
+    // ------------------------------------------------------------------------
+    // 7. registrations — Deterministic ID `${quizId}_${userId}` prevents dupes
+    // ------------------------------------------------------------------------
+    match /registrations/{regId} {
+      allow get: if isValidId(regId) && (
+        isAdmin()
+        || (isSignedIn() && (existing().userId == request.auth.uid || existing().uid == request.auth.uid))
+        || isAssignedQuizMaster(existing().quizId)
+      );
+      allow list: if isAdmin()
+        || (isSignedIn() && (existing().userId == request.auth.uid || existing().uid == request.auth.uid))
+        || isAssignedQuizMaster(existing().quizId);
+
+      allow create: if isValidId(regId)
+        && isValidRegistrationPayload(incoming())
+        && isVerifiedUser()
+        && isNotBanned()
+        && regId == incoming().quizId + '_' + request.auth.uid
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'REGISTERED'
+        && exists(/databases/$(database)/documents/quizzes/$(incoming().quizId))
+        && get(/databases/$(database)/documents/quizzes/$(incoming().quizId)).data.registrationOpen == true;
+
+      allow update, delete: if isValidId(regId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // 8–16. Server-authoritative examination & live collections
+    // ------------------------------------------------------------------------
+    match /quiz_sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (
+        isAdmin()
+        || (isSignedIn() && existing().userId == request.auth.uid)
+        || isAssignedQuizMaster(existing().quizId)
+      );
+      allow list: if isAdmin()
+        || (isSignedIn() && existing().userId == request.auth.uid)
+        || isAssignedQuizMaster(existing().quizId);
+      allow write: if false;
+    }
+
+    match /responses/{responseId} {
+      allow get: if isValidId(responseId) && (
+        isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isSignedIn() && existing().userId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /integrity_events/{eventId} {
+      allow get, list: if isAdmin() || isAssignedQuizMaster(existing().quizId);
+      allow write: if false;
+    }
+
+    match /quiz_reports/{quizId} {
+      // Restricted strictly to Administrators & assigned Quiz Masters so unpublished/internal audit
+      // metadata or disabled leaderboards are never directly leaked to participant queries.
+      allow get: if isValidId(quizId) && (isAdmin() || isAssignedQuizMaster(quizId));
+      allow list: if isAdmin() || isAssignedQuizMaster(existing().quizId);
+      allow write: if false;
+    }
+
+    match /live_sessions/{quizId} {
+      allow get: if isValidId(quizId) && (
+        isAdmin()
+        || isAssignedQuizMaster(quizId)
+        || isRegisteredForQuiz(quizId)
+      );
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    match /live_responses/{responseId} {
+      allow get: if isValidId(responseId) && (
+        isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isSignedIn() && existing().userId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /live_leaderboards/{quizId} {
+      allow get: if isValidId(quizId) && (
+        isAdmin()
+        || isAssignedQuizMaster(quizId)
+        || (isRegisteredForQuiz(quizId)
+            && exists(/databases/$(database)/documents/live_sessions/$(quizId))
+            && get(/databases/$(database)/documents/live_sessions/$(quizId)).data.displayLeaderboard == true
+            && get(/databases/$(database)/documents/live_sessions/$(quizId)).data.participantCanViewLeaderboard == true)
+      );
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    match /quiz_results/{resultId} {
+      // Both get and list enforce ownership AND Administrator-approved publication status.
+      allow get: if isValidId(resultId) && (
+        isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isSignedIn()
+            && (existing().userId == request.auth.uid || existing().uid == request.auth.uid)
+            && existing().approvalStatus == 'APPROVED_PUBLISHED'
+            && exists(/databases/$(database)/documents/quiz_reports/$(existing().quizId))
+            && get(/databases/$(database)/documents/quiz_reports/$(existing().quizId)).data.approvalStatus == 'APPROVED_PUBLISHED')
+      );
+      allow list: if isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isSignedIn()
+            && (existing().userId == request.auth.uid || existing().uid == request.auth.uid)
+            && existing().approvalStatus == 'APPROVED_PUBLISHED');
+      allow write: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow write: if false;
+    }
+
+    match /test/{docId} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,214 @@
+// ============================================================================
+// FIREBASE AUTHENTICATION CLIENT WRAPPER
+// Supports:
+//   - Google Sign-In (popup with select_account prompt & cancellation handling)
+//   - Email & Password Login / Registration
+//   - Password Reset emails (Forgot Password)
+//   - Cross-provider Account Linking (Email/Password <-> Google)
+// ============================================================================
+
+import {
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  linkWithCredential,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type AuthError,
+  type OAuthCredential,
+} from 'firebase/auth';
+import { getPendingFirebaseHandles } from './firebase';
+
+export type GoogleSignInOutcome =
+  | { status: 'SUCCESS'; idToken: string; email: string; displayName: string; uid: string }
+  | { status: 'CANCELLED' }
+  | {
+      status: 'NEEDS_LINKING';
+      email: string;
+      pendingCredential: OAuthCredential;
+      message: string;
+    };
+
+export function isFirebaseAuthReady(): boolean {
+  const { auth, status } = getPendingFirebaseHandles();
+  return Boolean(auth && status.isConfigured);
+}
+
+function getAuthOrThrow() {
+  const { auth, status } = getPendingFirebaseHandles();
+  if (!auth || !status.isConfigured) {
+    throw new Error('Firebase Authentication is not configured in this environment.');
+  }
+  return auth;
+}
+
+export function mapFirebaseAuthError(err: unknown): {
+  code: string;
+  message: string;
+} {
+  const authErr = err as Partial<AuthError> | undefined;
+  const code = typeof authErr?.code === 'string' ? authErr.code : 'unknown';
+
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return { code, message: 'Google sign-in was cancelled.' };
+    case 'auth/popup-blocked':
+      return {
+        code,
+        message: 'Sign-in popup was blocked by your browser. Allow popups for this site and try again.',
+      };
+    case 'auth/unauthorized-domain':
+      return {
+        code,
+        message:
+          'This domain is not authorized in Firebase Authentication yet. Ask the Administrator to add it under Authentication -> Settings -> Authorized domains.',
+      };
+    case 'auth/operation-not-allowed':
+      return {
+        code,
+        message:
+          'This sign-in provider is not enabled yet in Firebase Console (Authentication -> Sign-in method).',
+      };
+    case 'auth/email-already-in-use':
+      return {
+        code,
+        message:
+          'An account with this email already exists. Sign in with your password or Continue with Google.',
+      };
+    case 'auth/invalid-email':
+      return { code, message: 'Please enter a valid email address.' };
+    case 'auth/weak-password':
+      return { code, message: 'Password must be at least 8 characters with a strong mix of characters.' };
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return { code, message: 'Invalid email or password.' };
+    case 'auth/too-many-requests':
+      return {
+        code,
+        message: 'Too many sign-in attempts. Please wait a moment or reset your password.',
+      };
+    case 'auth/user-disabled':
+      return {
+        code,
+        message: 'This account has been disabled by an Administrator.',
+      };
+    case 'auth/account-exists-with-different-credential':
+      return {
+        code,
+        message:
+          'An account already exists with this email using Email & Password. Sign in with your password below to link Google Sign-In.',
+      };
+    default:
+      return {
+        code,
+        message:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Authentication could not be completed. Please try again.',
+      };
+  }
+}
+
+export async function signInWithGooglePopup(): Promise<GoogleSignInOutcome> {
+  const auth = getAuthOrThrow();
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  try {
+    const result = await signInWithPopup(auth, provider);
+    const idToken = await result.user.getIdToken();
+    return {
+      status: 'SUCCESS',
+      idToken,
+      email: result.user.email ?? '',
+      displayName: result.user.displayName ?? '',
+      uid: result.user.uid,
+    };
+  } catch (err) {
+    const mapped = mapFirebaseAuthError(err);
+    if (
+      mapped.code === 'auth/popup-closed-by-user' ||
+      mapped.code === 'auth/cancelled-popup-request'
+    ) {
+      return { status: 'CANCELLED' };
+    }
+
+    if (mapped.code === 'auth/account-exists-with-different-credential') {
+      const authErr = err as AuthError & { customData?: { email?: string } };
+      const pendingCredential = GoogleAuthProvider.credentialFromError(authErr);
+      const email = typeof authErr.customData?.email === 'string' ? authErr.customData.email : '';
+      if (pendingCredential && email) {
+        return {
+          status: 'NEEDS_LINKING',
+          email,
+          pendingCredential,
+          message: mapped.message,
+        };
+      }
+    }
+
+    throw Object.assign(new Error(mapped.message), { code: mapped.code });
+  }
+}
+
+export async function signInWithEmailPasswordFirebase(
+  email: string,
+  password: string,
+  pendingGoogleCredential?: OAuthCredential | null
+): Promise<{ idToken: string; uid: string; email: string; displayName: string }> {
+  const auth = getAuthOrThrow();
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  if (pendingGoogleCredential) {
+    try {
+      await linkWithCredential(cred.user, pendingGoogleCredential);
+    } catch {
+      // Ignore if already linked to the same provider
+    }
+  }
+  const idToken = await cred.user.getIdToken(true);
+  return {
+    idToken,
+    uid: cred.user.uid,
+    email: cred.user.email ?? email.trim().toLowerCase(),
+    displayName: cred.user.displayName ?? '',
+  };
+}
+
+export async function registerWithEmailPasswordFirebase(
+  email: string,
+  password: string,
+  fullName: string
+): Promise<{ idToken: string; uid: string; email: string; displayName: string }> {
+  const auth = getAuthOrThrow();
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  if (fullName.trim()) {
+    await updateProfile(cred.user, { displayName: fullName.trim() });
+  }
+  const idToken = await cred.user.getIdToken(true);
+  return {
+    idToken,
+    uid: cred.user.uid,
+    email: cred.user.email ?? email.trim().toLowerCase(),
+    displayName: fullName.trim(),
+  };
+}
+
+export async function sendFirebasePasswordReset(email: string): Promise<void> {
+  const auth = getAuthOrThrow();
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function signOutFirebaseClient(): Promise<void> {
+  const { auth } = getPendingFirebaseHandles();
+  if (auth) {
+    try {
+      await signOut(auth);
+    } catch {
+      // Ignore client signOut errors
+    }
+  }
+}

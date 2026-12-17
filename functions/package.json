@@ -9,15 +9,14 @@
     "node": "22"
   },
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=lib/index.js --external:firebase-functions --external:'firebase-functions/*' --external:firebase-admin --external:'firebase-admin/*' --external:express --external:google-auth-library --external:dotenv --external:ws",
-    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=lib/index.js --packages=external"    "typecheck": "tsc --noEmit",
     "serve": "npm run build && firebase emulators:start --only functions,firestore,hosting",
     "deploy": "firebase deploy --only functions"
   },
   "dependencies": {
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
-    "firebase-admin": "^14.7.0",
+    "firebase-admin": "^13.6.0",
     "firebase-functions": "^6.3.2",
     "google-auth-library": "^9.15.1",
     "ws": "^8.18.0"

@@ -3812,8 +3812,12 @@ export function createApiRouter(
         const sanitizedMeta: Record<string, string | number | boolean | null> = {};
         if (metadata && typeof metadata === 'object') {
           for (const [k, v] of Object.entries(metadata).slice(0, 12)) {
-            if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null) {
-              sanitizedMeta[k] = typeof v === 'string' ? v.slice(0, 120) : v;
+            if (typeof v === 'string') {
+              sanitizedMeta[k] = v.slice(0, 120);
+            } else if (typeof v === 'number' || typeof v === 'boolean') {
+              sanitizedMeta[k] = v;
+            } else if (v === null) {
+              sanitizedMeta[k] = null;
             }
           }
         }

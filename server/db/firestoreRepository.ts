@@ -117,6 +117,17 @@ export function resolveFirestoreDatabaseId(): string {
   return DEFAULT_FIRESTORE_DATABASE_ID;
 }
 
+function readFirebaseConfigEnvProjectId(): string | undefined {
+  const raw = process.env.FIREBASE_CONFIG?.trim();
+  if (!raw || !raw.startsWith('{')) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as { projectId?: string };
+    return parsed.projectId?.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function getOrCreateFirebaseAdminApp(): App {
   const existing = getApps().find((a) => a.name === ADMIN_APP_NAME);
   if (existing) {
@@ -136,10 +147,17 @@ export function getOrCreateFirebaseAdminApp(): App {
       ADMIN_APP_NAME
     );
   }
+  const defaultApp = getApps()[0];
+  if (defaultApp) {
+    return defaultApp;
+  }
   const applet = readAppletConfigFile();
   const projectId =
     process.env.FIREBASE_PROJECT_ID?.trim() ||
     process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
+    process.env.GCLOUD_PROJECT?.trim() ||
+    process.env.GOOGLE_CLOUD_PROJECT?.trim() ||
+    readFirebaseConfigEnvProjectId() ||
     applet?.projectId?.trim();
   if (!projectId) {
     throw new Error('Firebase Project ID is not configured for ID token verification.');

@@ -9,7 +9,8 @@
     "node": "22"
   },
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=lib/index.js --packages=external"    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=lib/index.js --packages=external",
+    "typecheck": "tsc --noEmit",
     "serve": "npm run build && firebase emulators:start --only functions,firestore,hosting",
     "deploy": "firebase deploy --only functions"
   },

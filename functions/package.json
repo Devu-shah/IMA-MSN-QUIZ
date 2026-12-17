@@ -1,3 +1,4 @@
+
 {
   "name": "ima-msn-quiz-functions",
   "version": "1.0.0",
@@ -8,7 +9,7 @@
     "node": "22"
   },
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=lib/index.js --external:firebase-functions --external:'firebase-functions/*' --external:firebase-admin --external:'firebase-admin/*' --external:express --external:google-auth-library --external:dotenv --external:ws"
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=lib/index.js --external:firebase-functions --external:'firebase-functions/*' --external:firebase-admin --external:'firebase-admin/*' --external:express --external:google-auth-library --external:dotenv --external:ws",
     "typecheck": "tsc --noEmit",
     "serve": "npm run build && firebase emulators:start --only functions,firestore,hosting",
     "deploy": "firebase deploy --only functions"

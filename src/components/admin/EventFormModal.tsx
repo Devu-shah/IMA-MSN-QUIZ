@@ -151,23 +151,33 @@ export function EventFormModal({
     }
   };
 
+  const labelClass =
+    'block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A6B1B6]';
+  const inputClass =
+    'mt-1 w-full min-h-[42px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-sm text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none';
+  const textareaClass =
+    'mt-1 w-full rounded-sm border border-[#75838A]/35 bg-[#111B20] p-3 text-sm text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none';
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C1317]/80 p-4 overflow-y-auto backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="event-modal-title"
     >
-      <div className="my-8 flex max-h-[90vh] w-full max-w-4xl flex-col rounded-xl border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <h2 id="event-modal-title" className="font-display text-lg font-bold text-slate-900">
+      <div className="my-8 flex max-h-[90vh] w-full max-w-4xl flex-col rounded-sm border border-[#75838A]/40 bg-[#172329] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#75838A]/30 bg-[#0C1317] px-6 py-4">
+          <h2
+            id="event-modal-title"
+            className="font-display text-xl font-bold uppercase tracking-wide text-[#E8E8DE]"
+          >
             {initialQuiz ? 'Edit Quiz Event' : 'Create Quiz Event'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close event form"
-            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-sm text-[#75838A] hover:bg-[#172329] hover:text-[#E8E8DE]"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -177,7 +187,7 @@ export function EventFormModal({
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800"
+              className="rounded-sm border border-rose-500/40 bg-rose-950/35 px-4 py-3 text-xs font-medium text-rose-200"
             >
               {error}
             </div>
@@ -186,7 +196,7 @@ export function EventFormModal({
           {/* Core Details */}
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label htmlFor="ev-title" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-title" className={labelClass}>
                 Event Title *
               </label>
               <input
@@ -196,12 +206,12 @@ export function EventFormModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g., IMA MSN National Council 2026 — Clinical Quiz Prelims"
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm focus:border-teal-800 focus:outline-none"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label htmlFor="ev-committee" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-committee" className={labelClass}>
                 Organizing Committee
               </label>
               <input
@@ -209,13 +219,13 @@ export function EventFormModal({
                 type="text"
                 value={organizingCommittee}
                 onChange={(e) => setOrganizingCommittee(e.target.value)}
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm focus:border-teal-800 focus:outline-none"
+                className={inputClass}
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="ev-category" className="block text-xs font-semibold text-slate-700">
+                <label htmlFor="ev-category" className={labelClass}>
                   Category
                 </label>
                 <input
@@ -223,11 +233,11 @@ export function EventFormModal({
                   type="text"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm focus:border-teal-800 focus:outline-none"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label htmlFor="ev-scope" className="block text-xs font-semibold text-slate-700">
+                <label htmlFor="ev-scope" className={labelClass}>
                   Competition Level
                 </label>
                 <select
@@ -236,7 +246,7 @@ export function EventFormModal({
                   onChange={(e) =>
                     setCompetitionScope(e.target.value as QuizEvent['competitionScope'])
                   }
-                  className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-teal-800 focus:outline-none"
+                  className={inputClass}
                 >
                   <option value="NATIONAL_COUNCIL">National Council</option>
                   <option value="STATE_LEVEL">State Level</option>
@@ -246,7 +256,7 @@ export function EventFormModal({
             </div>
 
             <div className="sm:col-span-2">
-              <label htmlFor="ev-short" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-short" className={labelClass}>
                 Short Description
               </label>
               <input
@@ -255,12 +265,12 @@ export function EventFormModal({
                 value={shortDescription}
                 onChange={(e) => setShortDescription(e.target.value)}
                 placeholder="One-line summary displayed on event discovery cards"
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm focus:border-teal-800 focus:outline-none"
+                className={inputClass}
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label htmlFor="ev-detailed" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-detailed" className={labelClass}>
                 Detailed Description
               </label>
               <textarea
@@ -268,19 +278,19 @@ export function EventFormModal({
                 rows={3}
                 value={detailedDescription}
                 onChange={(e) => setDetailedDescription(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-sm focus:border-teal-800 focus:outline-none"
+                className={textareaClass}
               />
             </div>
           </section>
 
           {/* Dynamic Flyer Management */}
-          <section className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-4">
+          <section className="rounded-sm border border-[#75838A]/30 bg-[#111B20] p-4 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="font-display text-sm font-semibold text-slate-900">
-                  Dynamic Event Flyer (External HTTPS or Google Drive Sharing Link)
+                <h3 className="font-display text-base font-bold uppercase tracking-wide text-[#E8E8DE]">
+                  Dynamic Event Flyer (External HTTPS or Google Drive Link)
                 </h3>
-                <p className="mt-0.5 text-xs text-slate-600">
+                <p className="mt-0.5 text-xs text-[#75838A]">
                   Flyers remain externally hosted — never uploaded to Firebase Storage. Paste either
                   a publicly shared Google Drive URL or a direct HTTPS image URL.
                 </p>
@@ -289,7 +299,7 @@ export function EventFormModal({
                 <button
                   type="button"
                   onClick={() => setFlyerUrl('')}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-red-700 hover:bg-red-50"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-sm border border-rose-500/35 bg-[#172329] px-3 text-xs font-medium text-rose-400 hover:bg-rose-950/35"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   Remove Flyer
@@ -298,7 +308,7 @@ export function EventFormModal({
             </div>
 
             <div>
-              <label htmlFor="ev-flyer" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-flyer" className={labelClass}>
                 Flyer URL
               </label>
               <input
@@ -307,17 +317,17 @@ export function EventFormModal({
                 value={flyerUrl}
                 onChange={(e) => setFlyerUrl(e.target.value)}
                 placeholder="https://drive.google.com/file/d/<FILE_ID>/view?usp=sharing or https://.../flyer.jpg"
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs focus:border-teal-800 focus:outline-none"
+                className="mt-1 w-full min-h-[42px] rounded-sm border border-[#75838A]/35 bg-[#172329] px-3 font-mono text-xs text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none"
               />
             </div>
 
             {flyerUrl.trim() && !parsedFlyer.isValid && (
-              <p className="text-xs font-medium text-red-700">{parsedFlyer.error}</p>
+              <p className="text-xs font-medium text-rose-400">{parsedFlyer.error}</p>
             )}
 
             {parsedFlyer.isValid && parsedFlyer.sourceType !== 'NONE' && (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
-                <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                <div className="overflow-hidden rounded-sm border border-[#75838A]/30 bg-[#0C1317]">
                   <FlyerImage
                     flyer={previewFlyerMetadata}
                     title={title || 'Flyer Preview'}
@@ -325,29 +335,29 @@ export function EventFormModal({
                     className="aspect-[16/9]"
                   />
                 </div>
-                <div className="space-y-2 text-xs text-slate-600">
+                <div className="space-y-2 text-xs text-[#A6B1B6]">
                   <p>
-                    <span className="font-semibold text-slate-800">Source Type:</span>{' '}
+                    <span className="font-semibold text-[#E8E8DE]">Source Type:</span>{' '}
                     {parsedFlyer.sourceType === 'GOOGLE_DRIVE'
                       ? 'Google Drive Link'
                       : 'External HTTPS Image'}
                   </p>
                   {parsedFlyer.driveFileId && (
                     <p>
-                      <span className="font-semibold text-slate-800">Extracted File ID:</span>{' '}
-                      <code className="font-mono text-slate-900">{parsedFlyer.driveFileId}</code>
+                      <span className="font-semibold text-[#E8E8DE]">Extracted File ID:</span>{' '}
+                      <code className="font-mono text-[#66D6CB]">{parsedFlyer.driveFileId}</code>
                     </p>
                   )}
                   <p className="break-all">
-                    <span className="font-semibold text-slate-800">Converted Display URL:</span>{' '}
-                    <code className="font-mono text-[11px] text-slate-700">
+                    <span className="font-semibold text-[#E8E8DE]">Converted Display URL:</span>{' '}
+                    <code className="font-mono text-[11px] text-[#A6B1B6]">
                       {parsedFlyer.displayUrl}
                     </code>
                   </p>
                   {parsedFlyer.warnings.map((w, idx) => (
                     <div
                       key={idx}
-                      className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2.5 text-amber-900"
+                      className="flex items-start gap-2 rounded-sm border border-amber-400/35 bg-amber-950/30 p-2.5 text-amber-200"
                     >
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>{w}</span>
@@ -361,7 +371,7 @@ export function EventFormModal({
           {/* Eligibility, Schedule & Capacity */}
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="ev-elig" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-elig" className={labelClass}>
                 Eligibility Criteria
               </label>
               <input
@@ -369,11 +379,11 @@ export function EventFormModal({
                 type="text"
                 value={eligibilityCriteria}
                 onChange={(e) => setEligibilityCriteria(e.target.value)}
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label htmlFor="ev-audience" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-audience" className={labelClass}>
                 Target Audience
               </label>
               <input
@@ -381,11 +391,11 @@ export function EventFormModal({
                 type="text"
                 value={targetAudience}
                 onChange={(e) => setTargetAudience(e.target.value)}
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label htmlFor="ev-college-rest" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-college-rest" className={labelClass}>
                 College Restrictions
               </label>
               <input
@@ -393,11 +403,11 @@ export function EventFormModal({
                 type="text"
                 value={collegeRestrictions}
                 onChange={(e) => setCollegeRestrictions(e.target.value)}
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label htmlFor="ev-year-rest" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-year-rest" className={labelClass}>
                 Batch / Year Restrictions
               </label>
               <input
@@ -405,11 +415,11 @@ export function EventFormModal({
                 type="text"
                 value={yearRestrictions}
                 onChange={(e) => setYearRestrictions(e.target.value)}
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label htmlFor="ev-reg-open" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-reg-open" className={labelClass}>
                 Registration Opens
               </label>
               <input
@@ -417,11 +427,11 @@ export function EventFormModal({
                 type="datetime-local"
                 value={registrationOpensAt}
                 onChange={(e) => setRegistrationOpensAt(e.target.value)}
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label htmlFor="ev-reg-close" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-reg-close" className={labelClass}>
                 Registration Closes
               </label>
               <input
@@ -429,11 +439,11 @@ export function EventFormModal({
                 type="datetime-local"
                 value={registrationClosesAt}
                 onChange={(e) => setRegistrationClosesAt(e.target.value)}
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label htmlFor="ev-quiz-start" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-quiz-start" className={labelClass}>
                 Quiz Date &amp; Time
               </label>
               <input
@@ -441,12 +451,12 @@ export function EventFormModal({
                 type="datetime-local"
                 value={quizStartsAt}
                 onChange={(e) => setQuizStartsAt(e.target.value)}
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm"
+                className={inputClass}
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="ev-duration" className="block text-xs font-semibold text-slate-700">
+                <label htmlFor="ev-duration" className={labelClass}>
                   Duration (min)
                 </label>
                 <input
@@ -456,11 +466,11 @@ export function EventFormModal({
                   max={360}
                   value={durationMinutes}
                   onChange={(e) => setDurationMinutes(e.target.value)}
-                  className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 font-mono text-sm"
+                  className={`${inputClass} font-mono`}
                 />
               </div>
               <div>
-                <label htmlFor="ev-capacity" className="block text-xs font-semibold text-slate-700">
+                <label htmlFor="ev-capacity" className={labelClass}>
                   Capacity
                 </label>
                 <input
@@ -470,7 +480,7 @@ export function EventFormModal({
                   max={50000}
                   value={participantCapacity}
                   onChange={(e) => setParticipantCapacity(e.target.value)}
-                  className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 font-mono text-sm"
+                  className={`${inputClass} font-mono`}
                 />
               </div>
             </div>
@@ -479,7 +489,7 @@ export function EventFormModal({
           {/* Contact & Instructions */}
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label htmlFor="ev-cname" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-cname" className={labelClass}>
                 Coordinator Name
               </label>
               <input
@@ -487,11 +497,11 @@ export function EventFormModal({
                 type="text"
                 value={contactName}
                 onChange={(e) => setContactName(e.target.value)}
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label htmlFor="ev-cemail" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-cemail" className={labelClass}>
                 Coordinator Email
               </label>
               <input
@@ -499,11 +509,11 @@ export function EventFormModal({
                 type="email"
                 value={contactEmail}
                 onChange={(e) => setContactEmail(e.target.value)}
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label htmlFor="ev-cphone" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-cphone" className={labelClass}>
                 Coordinator Phone
               </label>
               <input
@@ -511,11 +521,11 @@ export function EventFormModal({
                 type="tel"
                 value={contactPhone}
                 onChange={(e) => setContactPhone(e.target.value)}
-                className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-sm"
+                className={inputClass}
               />
             </div>
             <div className="sm:col-span-3">
-              <label htmlFor="ev-inst" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-inst" className={labelClass}>
                 Examination Instructions
               </label>
               <textarea
@@ -523,11 +533,11 @@ export function EventFormModal({
                 rows={3}
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-sm"
+                className={textareaClass}
               />
             </div>
             <div className="sm:col-span-3">
-              <label htmlFor="ev-terms" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ev-terms" className={labelClass}>
                 Terms &amp; Conditions
               </label>
               <textarea
@@ -535,35 +545,35 @@ export function EventFormModal({
                 rows={2}
                 value={termsAndConditions}
                 onChange={(e) => setTermsAndConditions(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-sm"
+                className={textareaClass}
               />
             </div>
           </section>
 
           {/* Quiz Master Assignment & Registration Toggle */}
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 border-t border-slate-200 pt-4">
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 border-t border-[#75838A]/25 pt-4">
             <div>
-              <p className="text-xs font-semibold text-slate-700">Assign Quiz Masters</p>
+              <p className={labelClass}>Assign Quiz Masters</p>
               {quizMasters.length === 0 ? (
-                <p className="mt-1.5 text-xs text-slate-500">
+                <p className="mt-1.5 text-xs text-[#75838A]">
                   No Quiz Master accounts created yet. You can create and assign Quiz Masters after
                   saving this event.
                 </p>
               ) : (
-                <div className="mt-2 space-y-1.5 max-h-36 overflow-y-auto rounded-lg border border-slate-200 p-2.5">
+                <div className="mt-2 space-y-1.5 max-h-36 overflow-y-auto rounded-sm border border-[#75838A]/30 bg-[#111B20] p-2.5">
                   {quizMasters.map((qm) => (
                     <label
                       key={qm.id}
-                      className="flex items-center gap-2.5 text-xs text-slate-800 cursor-pointer py-1"
+                      className="flex items-center gap-2.5 text-xs text-[#E8E8DE] cursor-pointer py-1"
                     >
                       <input
                         type="checkbox"
                         checked={assignedQuizMasterIds.includes(qm.id)}
                         onChange={() => toggleQuizMaster(qm.id)}
-                        className="h-4 w-4 rounded border-slate-300 text-teal-900"
+                        className="h-4 w-4 accent-[#B9D96B]"
                       />
                       <span className="font-medium">{qm.fullName}</span>
-                      <span className="text-slate-500">({qm.email})</span>
+                      <span className="text-[#75838A]">({qm.email})</span>
                     </label>
                   ))}
                 </div>
@@ -572,14 +582,14 @@ export function EventFormModal({
 
             <div className="space-y-3">
               <div>
-                <label htmlFor="ev-status" className="block text-xs font-semibold text-slate-700">
+                <label htmlFor="ev-status" className={labelClass}>
                   Event Lifecycle Status
                 </label>
                 <select
                   id="ev-status"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as QuizStatus)}
-                  className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                  className={inputClass}
                 >
                   <option value="DRAFT">Draft (Hidden from participants)</option>
                   <option value="PREPARATION">Under Preparation</option>
@@ -588,23 +598,23 @@ export function EventFormModal({
                   <option value="ARCHIVED">Archived</option>
                 </select>
               </div>
-              <label className="flex items-center gap-2.5 text-xs font-medium text-slate-800 cursor-pointer">
+              <label className="flex items-center gap-2.5 text-xs font-medium text-[#E8E8DE] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={registrationOpen}
                   onChange={(e) => setRegistrationOpen(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-teal-900"
+                  className="h-4 w-4 accent-[#66D6CB]"
                 />
                 Accepting participant registrations
               </label>
             </div>
           </section>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-4">
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#75838A]/25 pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="min-h-[42px] rounded-sm border border-[#75838A]/40 bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB]"
             >
               Cancel
             </button>
@@ -612,14 +622,14 @@ export function EventFormModal({
               type="button"
               disabled={saving}
               onClick={(e) => handleSubmit(e, 'DRAFT')}
-              className="min-h-[42px] rounded-lg border border-slate-300 bg-slate-100 px-4 text-sm font-semibold text-slate-800 hover:bg-slate-200 disabled:opacity-60"
+              className="min-h-[42px] rounded-sm border border-[#75838A]/40 bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#A6B1B6] hover:border-[#E8E8DE] hover:text-[#E8E8DE] disabled:opacity-60"
             >
               Save as Draft
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[42px] rounded-lg bg-teal-900 px-5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+              className="min-h-[42px] rounded-sm bg-[#B9D96B] px-5 text-xs font-bold uppercase tracking-[0.12em] text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
             >
               {saving ? 'Saving...' : initialQuiz ? 'Save Changes' : 'Save Event'}
             </button>

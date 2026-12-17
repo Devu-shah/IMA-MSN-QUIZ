@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { useRouter } from './hooks/useRouter';
 import { Navbar } from './components/common/Navbar';
@@ -27,7 +27,7 @@ function AppShell() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setMinSplashElapsed(true);
-    }, 750);
+    }, 620);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -62,12 +62,12 @@ function AppShell() {
   };
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       <AnimatePresence>
         {showBootSplash && <AppBootSplash key="app-boot-splash" visible />}
       </AnimatePresence>
 
-      <div className="flex min-h-screen flex-col bg-[#f4f7fb] text-slate-900">
+      <div className="flex min-h-screen flex-col bg-[#111B20] text-[#E8E8DE]">
         {/* Hide ordinary navigation during an active distraction-free examination */}
         {isExamActive ? null : <Navbar currentRoute={route} onNavigate={navigate} />}
 
@@ -77,7 +77,7 @@ function AppShell() {
             initial={isExamActive ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={isExamActive ? undefined : { opacity: 0, y: -6 }}
-            transition={{ duration: isExamActive ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: isExamActive ? 0 : 0.24, ease: [0.16, 1, 0.3, 1] }}
             className="flex flex-1 flex-col"
           >
             {renderPage()}
@@ -86,7 +86,7 @@ function AppShell() {
 
         {isExamActive ? null : <Footer onNavigate={navigate} />}
       </div>
-    </>
+    </MotionConfig>
   );
 }
 

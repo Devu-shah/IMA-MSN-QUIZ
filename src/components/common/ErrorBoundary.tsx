@@ -25,21 +25,21 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6 text-slate-900">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-            <div className="flex items-center gap-2 text-red-700">
+        <div className="flex min-h-screen items-center justify-center bg-[#111B20] p-6 text-[#E8E8DE]">
+          <div className="w-full max-w-md border border-[#75838A]/35 bg-[#172329] p-6 space-y-4">
+            <div className="flex items-center gap-2 text-rose-400">
               <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <h1 className="font-display text-lg font-bold text-slate-900">
+              <h1 className="font-display text-xl font-bold uppercase tracking-wide text-[#E8E8DE]">
                 Something went wrong
               </h1>
             </div>
-            <p className="text-xs leading-relaxed text-slate-600 break-words">
+            <p className="text-xs leading-relaxed text-[#75838A] break-words">
               {this.state.message}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-teal-900 px-4 text-sm font-semibold text-white hover:bg-teal-800 transition-colors"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 bg-[#B9D96B] px-4 text-xs font-bold tracking-[0.12em] uppercase text-[#111B20] hover:bg-[#66D6CB] transition-colors"
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
               Reload Application

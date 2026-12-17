@@ -46,25 +46,19 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/88 backdrop-blur-lg">
-        {/* Crisp top championship spectrum bar */}
-        <div
-          className="h-[3px] w-full bg-gradient-to-r from-teal-500 via-sky-500 to-amber-500"
-          aria-hidden="true"
-        />
-
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:gap-8 lg:px-8">
-          {/* Zone 1: MSN Logo + Single-line Brand Title */}
+      <header className="sticky top-0 z-40 border-b border-[#75838A]/25 bg-[#111B20]/94 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:gap-8 lg:px-8">
+          {/* Zone 1: Official IMA MSN Brand Lockup */}
           <a
             href="/"
             onClick={(e) => {
               e.preventDefault();
               handleNav('/');
             }}
-            className="group flex items-center gap-3 whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+            className="group flex items-center gap-3 whitespace-nowrap shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#66D6CB]"
           >
             {hasLogoUrl ? (
-              <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-teal-500 via-sky-500 to-amber-400 p-[2px] shadow-xs transition-transform duration-200 group-hover:scale-105">
+              <span className="relative flex h-9 w-9 items-center justify-center border border-[#66D6CB]/45 bg-[#E8E8DE] p-0.5 transition-transform duration-200 group-hover:scale-105">
                 <img
                   src={logoSrc}
                   alt="IMA MSN Official Logo"
@@ -76,26 +70,31 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                       setLogoFailed(true);
                     }
                   }}
-                  className="h-full w-full rounded-full object-contain bg-white p-0.5"
+                  className="h-full w-full object-contain"
                 />
               </span>
             ) : (
               <span
                 aria-label="MSN logo placeholder"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-teal-600 to-sky-600 font-mono text-[11px] font-bold text-white select-none"
+                className="flex h-9 w-9 items-center justify-center border border-[#66D6CB]/50 bg-[#17242B] font-mono text-[11px] font-bold text-[#66D6CB] select-none"
               >
                 MSN
               </span>
             )}
-            <span className="font-display text-sm font-bold tracking-tight text-slate-900 sm:text-base">
-              {BRANDING_CONFIG.eventTitle}
-            </span>
+            <div className="leading-tight">
+              <span className="block font-display text-lg font-bold tracking-wide text-[#E8E8DE] uppercase sm:text-xl">
+                {BRANDING_CONFIG.eventTitle}
+              </span>
+              <span className="hidden sm:block font-mono text-[10px] tracking-[0.18em] text-[#75838A] uppercase">
+                National Quiz Championship
+              </span>
+            </div>
           </a>
 
           {/* Zone 2: Desktop Primary Navigation Links */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600"
+            className="hidden md:flex items-center gap-8 text-xs font-semibold tracking-[0.12em] uppercase text-[#75838A]"
           >
             {navItems.map((item) => {
               const active = currentRoute === item.route;
@@ -108,8 +107,8 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                     handleNav(item.route);
                   }}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative whitespace-nowrap shrink-0 py-1.5 transition-colors ${
-                    active ? 'text-teal-700 font-semibold' : 'hover:text-slate-950'
+                  className={`relative whitespace-nowrap shrink-0 py-2 transition-colors ${
+                    active ? 'text-[#66D6CB]' : 'text-[#E8E8DE]/75 hover:text-[#E8E8DE]'
                   }`}
                 >
                   {item.label}
@@ -117,7 +116,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                     <motion.span
                       layoutId="navbar-active-underline"
                       transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                      className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-gradient-to-r from-teal-600 to-sky-600"
+                      className="absolute inset-x-0 bottom-0 h-[2px] bg-[#66D6CB]"
                     />
                   )}
                 </a>
@@ -126,18 +125,18 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
           </nav>
 
           {/* Zone 3: Primary Action + Mobile Hamburger */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
             {user ? (
-              <div className="hidden md:flex items-center gap-3">
+              <div className="hidden md:flex items-center gap-4">
                 <button
                   type="button"
                   onClick={() => handleNav(getRouteForRole(user.role))}
-                  className="text-right leading-tight hover:opacity-80 transition-opacity"
+                  className="text-right leading-tight hover:opacity-85 transition-opacity"
                 >
-                  <span className="block text-xs font-semibold text-slate-900 max-w-[160px] truncate">
+                  <span className="block text-xs font-semibold text-[#E8E8DE] max-w-[160px] truncate">
                     {user.fullName}
                   </span>
-                  <span className="block text-[11px] font-medium text-teal-700">
+                  <span className="block font-mono text-[10px] tracking-[0.14em] uppercase text-[#B9D96B]">
                     {user.role.replace('_', ' ')}
                   </span>
                 </button>
@@ -147,7 +146,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                     logout();
                     handleNav('/login');
                   }}
-                  className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-400 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[38px] items-center justify-center border border-[#75838A]/40 bg-transparent px-4 text-xs font-semibold tracking-wider uppercase text-[#E8E8DE] hover:border-[#66D6CB] hover:text-[#66D6CB] transition-colors whitespace-nowrap shrink-0"
                 >
                   Sign Out
                 </button>
@@ -156,10 +155,10 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
               <button
                 type="button"
                 onClick={() => handleNav('/login')}
-                className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-600 via-emerald-600 to-cyan-600 px-4 py-2 text-xs font-bold text-white shadow-sm shadow-teal-600/20 hover:brightness-105 active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
+                className="group hidden md:inline-flex min-h-[38px] items-center gap-2 bg-[#B9D96B] px-4 text-xs font-bold tracking-[0.1em] uppercase text-[#111B20] hover:bg-[#66D6CB] active:scale-[0.98] transition-colors whitespace-nowrap shrink-0"
               >
                 <span>Enter Portal</span>
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />
               </button>
             )}
 
@@ -168,7 +167,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
               aria-expanded={drawerOpen}
-              className="inline-flex md:hidden min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-teal-700"
+              className="inline-flex md:hidden min-h-[44px] min-w-[44px] items-center justify-center border border-[#75838A]/35 text-[#E8E8DE] hover:border-[#66D6CB] hover:text-[#66D6CB] focus-visible:outline-2 focus-visible:outline-[#66D6CB]"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -190,7 +189,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className="fixed inset-0 bg-slate-950/55 backdrop-blur-[2px]"
+              className="fixed inset-0 bg-[#070C0E]/80 backdrop-blur-[2px]"
               onClick={() => setDrawerOpen(false)}
             />
             <motion.div
@@ -198,32 +197,32 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
-              className="fixed inset-y-0 right-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-2xl border-l border-slate-200"
+              className="fixed inset-y-0 right-0 flex w-72 max-w-[85vw] flex-col border-l border-[#75838A]/30 bg-[#111B20] text-[#E8E8DE] shadow-2xl"
             >
-              <div className="flex items-center justify-between border-b border-slate-200 bg-[#06141f] px-4 py-3.5 text-white">
-                <span className="font-display text-sm font-bold">
+              <div className="flex items-center justify-between border-b border-[#75838A]/25 px-4 py-3.5">
+                <span className="font-display text-lg font-bold tracking-wider uppercase text-[#E8E8DE]">
                   {BRANDING_CONFIG.shortTitle}
                 </span>
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
                   aria-label="Close navigation menu"
-                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-200 hover:bg-white/10"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-[#E8E8DE] hover:text-[#66D6CB]"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
 
               {user && (
-                <div className="border-b border-slate-100 bg-gradient-to-r from-teal-50 to-sky-50 px-4 py-3 text-xs text-slate-700">
-                  <p className="font-semibold text-slate-900 truncate">{user.fullName}</p>
-                  <p className="mt-0.5 text-teal-800 font-medium">
+                <div className="border-b border-[#75838A]/25 bg-[#172329] px-4 py-3 text-xs">
+                  <p className="font-semibold text-[#E8E8DE] truncate">{user.fullName}</p>
+                  <p className="mt-0.5 font-mono text-[11px] text-[#B9D96B]">
                     {user.role.replace('_', ' ')} {user.participantId ? `· ${user.participantId}` : ''}
                   </p>
                 </div>
               )}
 
-              <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Mobile navigation">
+              <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5" aria-label="Mobile navigation">
                 {navItems.map((item) => {
                   const active = currentRoute === item.route;
                   return (
@@ -231,10 +230,10 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                       key={item.route}
                       type="button"
                       onClick={() => handleNav(item.route)}
-                      className={`flex w-full min-h-[44px] items-center rounded-xl px-3.5 text-left text-sm font-medium transition-colors ${
+                      className={`flex w-full min-h-[46px] items-center px-3.5 text-left text-xs font-semibold tracking-wider uppercase transition-colors ${
                         active
-                          ? 'bg-gradient-to-r from-teal-50 to-sky-50 text-teal-900 font-semibold border border-teal-200'
-                          : 'text-slate-700 hover:bg-slate-100'
+                          ? 'border-l-2 border-[#66D6CB] bg-[#172329] text-[#66D6CB]'
+                          : 'text-[#E8E8DE]/80 hover:bg-[#172329]/70 hover:text-[#E8E8DE]'
                       }`}
                     >
                       {item.label}
@@ -243,7 +242,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                 })}
               </nav>
 
-              <div className="border-t border-slate-200 p-4">
+              <div className="border-t border-[#75838A]/25 p-4">
                 {user ? (
                   <button
                     type="button"
@@ -251,7 +250,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                       logout();
                       handleNav('/login');
                     }}
-                    className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    className="w-full min-h-[44px] border border-[#75838A]/40 px-4 text-xs font-semibold tracking-wider uppercase text-[#E8E8DE] hover:border-[#66D6CB]"
                   >
                     Sign Out
                   </button>
@@ -259,9 +258,9 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                   <button
                     type="button"
                     onClick={() => handleNav('/login')}
-                    className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-4 text-sm font-bold text-white shadow-sm"
+                    className="w-full min-h-[44px] bg-[#B9D96B] px-4 text-xs font-bold tracking-[0.1em] uppercase text-[#111B20]"
                   >
-                    Sign In to Portal
+                    Enter Quiz Arena
                   </button>
                 )}
               </div>

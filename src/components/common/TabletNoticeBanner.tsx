@@ -32,17 +32,17 @@ export function TabletNoticeBanner({ alwaysShowAdvisory = false }: { alwaysShowA
   return (
     <div
       role="note"
-      className="flex items-start justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
+      className="flex items-start justify-between gap-3 rounded-sm border border-amber-400/35 bg-[#172329] px-4 py-3 text-xs text-amber-200"
     >
       <div className="flex items-start gap-3">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
         <div className="space-y-0.5">
-          <p className="font-semibold">
+          <p className="font-semibold text-[#E8E8DE]">
             {isTablet
               ? 'Tablet device detected — not certified for examinations'
               : 'Device compatibility policy'}
           </p>
-          <p className="leading-relaxed text-amber-900">
+          <p className="leading-relaxed text-[#E8E8DE]/75">
             Examinations are intended for supported mobile phones and desktop browsers. Tablets are
             not certified in this phase because split-screen and floating multitasking windows can
             trigger integrity interruptions.
@@ -53,7 +53,7 @@ export function TabletNoticeBanner({ alwaysShowAdvisory = false }: { alwaysShowA
         type="button"
         onClick={() => setDismissed(true)}
         aria-label="Close device notice"
-        className="shrink-0 rounded-md p-1 text-amber-800 hover:bg-amber-200/60 hover:text-amber-950 transition-colors"
+        className="shrink-0 rounded-sm p-1.5 text-[#E8E8DE]/70 hover:bg-white/10 hover:text-[#E8E8DE] transition-colors"
       >
         <X className="h-4 w-4" aria-hidden="true" />
       </button>

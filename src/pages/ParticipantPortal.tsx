@@ -336,16 +336,19 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
     );
   };
 
+  const inputClass =
+    'min-h-[44px] rounded-sm border border-[#75838A]/45 bg-[#111B20] px-3 text-sm text-[#E8E8DE] placeholder-[#75838A] focus:border-[#66D6CB] focus:outline-none';
+
   return (
-    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8 space-y-8">
+    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-10 lg:px-8 space-y-10 text-[#E8E8DE]">
       <TabletNoticeBanner />
 
       {isWrongRole ? (
-        <div className="rounded-xl border border-amber-200 bg-white p-6 space-y-4">
-          <h1 className="font-display text-lg font-bold text-slate-900">
+        <div className="rounded-sm border border-[#75838A]/40 bg-[#172329] p-6 space-y-4">
+          <h1 className="font-display text-2xl font-bold uppercase text-[#E8E8DE]">
             Signed in as {user.role.replace('_', ' ')}
           </h1>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-[#E8E8DE]/80">
             To register for quizzes and enter examinations as a student participant, sign out and
             sign in with a Participant account through the unified login portal.
           </p>
@@ -354,7 +357,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
               <button
                 type="button"
                 onClick={() => onNavigate(getRouteForRole(user.role))}
-                className="min-h-[44px] rounded-lg bg-teal-900 px-4 text-sm font-semibold text-white hover:bg-teal-800 transition-colors"
+                className="min-h-[44px] rounded-sm bg-[#B9D96B] px-5 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all"
               >
                 Go to My Dashboard
               </button>
@@ -365,7 +368,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                 logout();
                 onNavigate?.('/login');
               }}
-              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+              className="min-h-[44px] rounded-sm border border-[#75838A]/45 bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB] transition-colors"
             >
               Sign Out
             </button>
@@ -373,35 +376,24 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
         </div>
       ) : (
         <>
-          {/* Participant Arena Identity Banner */}
+          {/* Participant Identity Banner */}
           <motion.section
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-            className="relative overflow-hidden rounded-3xl border border-slate-800 bg-[#06141f] p-6 text-white shadow-xl shadow-slate-900/10 sm:p-8"
+            className="relative overflow-hidden rounded-sm border border-[#75838A]/35 bg-[#0C1317] p-6 sm:p-8"
           >
-            <div
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(ellipse 65% 85% at 92% 15%, rgba(20, 184, 166, 0.28), transparent 65%), radial-gradient(ellipse 45% 75% at 8% 95%, rgba(245, 158, 11, 0.16), transparent 65%)',
-              }}
-              aria-hidden="true"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-teal-400 via-sky-400 to-amber-400"
-            />
-            <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-teal-300">
-                  <UserCheck className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+            <div className="arena-grid-bg pointer-events-none absolute inset-0 opacity-35" aria-hidden="true" />
+            <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.14em] uppercase text-[#66D6CB]">
+                  <UserCheck className="h-4 w-4 shrink-0 text-[#B9D96B]" aria-hidden="true" />
                   <span>IMA MSN National Council 2026 · Participant Arena</span>
                 </div>
-                <h1 className="font-display text-2xl font-bold tracking-tight text-white [text-wrap:balance] sm:text-3xl">
+                <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight uppercase text-[#E8E8DE]">
                   {participantProfile?.fullName ?? user.fullName}
                 </h1>
-                <p className="text-xs text-slate-300">
+                <p className="text-xs text-[#E8E8DE]/75">
                   {participantProfile?.college ? (
                     <>
                       <span>{participantProfile.college}</span>
@@ -416,23 +408,28 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-6 border-t border-white/15 pt-4 sm:border-t-0 sm:pt-0">
+              <div className="grid grid-cols-3 gap-6 border-t border-[#75838A]/25 pt-4 sm:border-t-0 sm:border-l sm:pl-6 sm:pt-0">
                 <div>
-                  <p className="text-[11px] font-medium text-slate-400">Participant ID</p>
-                  <p className="mt-0.5 font-mono text-base font-bold text-teal-300 tabular-nums">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
+                    Participant ID
+                  </p>
+                  <p className="mt-1 font-mono text-sm sm:text-base font-bold text-[#66D6CB] tabular-nums">
                     {participantProfile?.participantId ?? user.participantId ?? 'Pending'}
                   </p>
                 </div>
-                <div className="h-8 w-px bg-white/15 hidden sm:block" aria-hidden="true" />
                 <div>
-                  <p className="text-[11px] font-medium text-slate-400">Upcoming</p>
-                  <p className="mt-0.5 font-mono text-base font-bold text-sky-300 tabular-nums">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
+                    Upcoming
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-bold text-[#E8E8DE] tabular-nums leading-none">
                     {feed ? feed.totalUpcoming : '—'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] font-medium text-slate-400">Completed</p>
-                  <p className="mt-0.5 font-mono text-base font-bold text-amber-300 tabular-nums">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
+                    Completed
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-bold text-[#B9D96B] tabular-nums leading-none">
                     {feed ? feed.totalPrevious : '—'}
                   </p>
                 </div>
@@ -440,14 +437,14 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
             </div>
           </motion.section>
 
-          {/* Profile Completion Prompt (for new Google Sign-In participants missing college/mobile) */}
+          {/* Profile Completion Prompt */}
           {needsProfileCompletion && (
-            <section className="rounded-xl border border-teal-200 bg-white p-6 space-y-4">
+            <section className="rounded-sm border border-[#66D6CB]/50 bg-[#172329] p-6 space-y-4">
               <div>
-                <h2 className="font-display text-base font-bold text-slate-900">
+                <h2 className="font-display text-2xl font-bold uppercase text-[#E8E8DE]">
                   Complete Your Participant Profile
                 </h2>
-                <p className="mt-1 text-xs text-slate-600">
+                <p className="mt-1 text-xs text-[#E8E8DE]/75">
                   Add your medical college, batch year, and contact number so Quiz Masters and
                   Administrators can verify your eligibility for national and intercollege quizzes.
                 </p>
@@ -459,7 +456,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                   value={profName}
                   onChange={(e) => setProfName(e.target.value)}
                   placeholder="Full Name *"
-                  className="min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
+                  className={inputClass}
                 />
                 <input
                   type="tel"
@@ -467,7 +464,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                   value={profMobile}
                   onChange={(e) => setProfMobile(e.target.value)}
                   placeholder="10-digit Mobile Number *"
-                  className="min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
+                  className={inputClass}
                 />
                 <input
                   type="text"
@@ -475,7 +472,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                   value={profCollege}
                   onChange={(e) => setProfCollege(e.target.value)}
                   placeholder="Medical College Name *"
-                  className="min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
+                  className={inputClass}
                 />
                 <input
                   type="text"
@@ -483,7 +480,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                   value={profBatch}
                   onChange={(e) => setProfBatch(e.target.value)}
                   placeholder="Batch Year (e.g. 2023) *"
-                  className="min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
+                  className={inputClass}
                 />
                 <input
                   type="text"
@@ -491,7 +488,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                   value={profState}
                   onChange={(e) => setProfState(e.target.value)}
                   placeholder="State / UT *"
-                  className="min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
+                  className={inputClass}
                 />
                 <div className="flex gap-2">
                   <input
@@ -499,12 +496,12 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                     value={profStudentId}
                     onChange={(e) => setProfStudentId(e.target.value)}
                     placeholder="Student ID (Optional)"
-                    className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+                    className={`w-full ${inputClass}`}
                   />
                   <button
                     type="submit"
                     disabled={savingProfile}
-                    className="min-h-[44px] shrink-0 rounded-lg bg-teal-900 px-4 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 transition-colors"
+                    className="min-h-[44px] shrink-0 rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 disabled:opacity-60 transition-all"
                   >
                     {savingProfile ? 'Saving...' : 'Save'}
                   </button>
@@ -516,10 +513,10 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
           {banner && (
             <div
               role={banner.type === 'error' ? 'alert' : 'status'}
-              className={`flex items-center justify-between rounded-lg border px-4 py-3 text-xs font-medium ${
+              className={`flex items-center justify-between rounded-sm border px-4 py-3 text-xs font-medium ${
                 banner.type === 'error'
-                  ? 'border-red-200 bg-red-50 text-red-800'
-                  : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  ? 'border-rose-400/50 bg-rose-950/50 text-rose-200'
+                  : 'border-[#B9D96B]/50 bg-[#172329] text-[#B9D96B]'
               }`}
             >
               <span>{banner.text}</span>
@@ -529,17 +526,17 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
             </div>
           )}
 
-          {/* LIVE / ACTIVE SESSIONS SECTION (Displayed whenever an active session is live or starting now) */}
+          {/* LIVE / ACTIVE SESSIONS SECTION */}
           {liveQuizzes.length > 0 && (
             <section className="space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                <div className="flex items-center gap-2">
-                  <Radio className="h-4 w-4 text-rose-600" aria-hidden="true" />
-                  <h2 className="font-display text-lg font-bold tracking-tight text-slate-900">
-                    LIVE QUIZ SESSIONS
+              <div className="flex items-center justify-between border-b border-[#75838A]/30 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <Radio className="h-4 w-4 text-rose-400" aria-hidden="true" />
+                  <h2 className="font-display text-2xl font-bold tracking-tight uppercase text-[#E8E8DE]">
+                    Live Quiz Sessions
                   </h2>
                 </div>
-                <span className="font-mono text-xs font-bold text-rose-700 tabular-nums">
+                <span className="font-mono text-xs font-bold uppercase text-rose-300 tabular-nums">
                   {liveQuizzes.length} active
                 </span>
               </div>
@@ -555,36 +552,34 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.25, delay: idx * 0.05, ease: [0.16, 1, 0.3, 1] }}
                       onClick={() => setSelectedDetail(quiz)}
-                      className="group relative cursor-pointer overflow-hidden rounded-2xl border border-rose-200 bg-white shadow-sm hover:-translate-y-0.5 hover:border-rose-400 hover:shadow-lg hover:shadow-rose-900/5 transition-all duration-200"
+                      className="group relative cursor-pointer overflow-hidden rounded-sm border border-[#66D6CB]/50 bg-[#172329] hover:border-[#B9D96B] transition-colors"
                     >
-                      <div
-                        aria-hidden="true"
-                        className="h-1 w-full bg-gradient-to-r from-rose-500 via-amber-500 to-teal-500"
-                      />
                       {quiz.flyer?.displayUrl && (
                         <FlyerImage flyer={quiz.flyer} title={quiz.title} category={quiz.category} />
                       )}
                       <div className="p-5 space-y-4">
                         <div className="space-y-1.5">
-                          <p className="text-xs font-semibold text-rose-700">
+                          <p className="font-mono text-[11px] uppercase tracking-wider text-rose-300">
                             <span>{quiz.status === 'LIVE' ? 'Live Now' : quiz.status}</span>
-                            <span aria-hidden="true" className="text-slate-400"> · </span>
-                            <span className="text-teal-800">{isHostLiveQuiz ? 'Host-Controlled Live' : 'Self-Paced'}</span>
-                            <span aria-hidden="true" className="text-slate-400"> · </span>
-                            <span className="text-slate-600 font-normal">{quiz.organizingCommittee}</span>
+                            <span aria-hidden="true" className="text-[#75838A]"> · </span>
+                            <span className="text-[#66D6CB]">
+                              {isHostLiveQuiz ? 'Host-Controlled Live' : 'Self-Paced'}
+                            </span>
+                            <span aria-hidden="true" className="text-[#75838A]"> · </span>
+                            <span className="text-[#75838A]">{quiz.organizingCommittee}</span>
                           </p>
-                          <h3 className="font-display text-lg font-bold text-slate-900 group-hover:text-teal-800 transition-colors">
+                          <h3 className="font-display text-2xl font-bold uppercase text-[#E8E8DE] group-hover:text-[#B9D96B] transition-colors">
                             {quiz.title}
                           </h3>
                           {quiz.shortDescription && (
-                            <p className="text-sm text-slate-600 line-clamp-2">
+                            <p className="text-sm text-[#E8E8DE]/75 line-clamp-2">
                               {quiz.shortDescription}
                             </p>
                           )}
                         </div>
 
                         <div
-                          className="flex flex-wrap items-center gap-2.5 pt-3 border-t border-slate-100"
+                          className="flex flex-wrap items-center gap-2.5 pt-3 border-t border-[#75838A]/25"
                           onClick={(e) => e.stopPropagation()}
                         >
                           {canEnter ? (
@@ -594,7 +589,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                                 setAcceptedIntegrityRules(false);
                                 setLobbyQuiz(quiz);
                               }}
-                              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-rose-600 via-orange-600 to-amber-600 px-5 text-sm font-bold text-white shadow-sm hover:from-rose-500 hover:to-amber-500 transition-all"
+                              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all"
                             >
                               {isHostLiveQuiz
                                 ? quiz.status === 'LIVE' || quiz.status === 'PAUSED'
@@ -606,7 +601,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                             <button
                               type="button"
                               onClick={() => void handleRegisterForQuiz(quiz, { openLobbyAfter: true })}
-                              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-5 text-sm font-bold text-white hover:from-teal-500 hover:to-cyan-500 transition-all"
+                              className="inline-flex min-h-[44px] items-center justify-center rounded-sm bg-[#66D6CB] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all"
                             >
                               Register &amp; Join Live
                             </button>
@@ -615,7 +610,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                           <button
                             type="button"
                             onClick={() => setSelectedDetail(quiz)}
-                            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                            className="inline-flex min-h-[44px] items-center justify-center rounded-sm border border-[#75838A]/45 bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB] transition-colors"
                           >
                             View Details
                           </button>
@@ -628,26 +623,29 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
             </section>
           )}
 
-          {/* SECTION 1: UPCOMING QUIZZES CARD */}
+          {/* SECTION 1: UPCOMING QUIZZES (WARM IVORY EXHIBITION BAND) */}
           <section
             aria-labelledby="upcoming-quizzes-heading"
-            className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 space-y-5 shadow-sm"
+            className="rounded-sm border border-[#111B20]/20 bg-[#E8E8DE] text-[#111B20] p-5 sm:p-7 space-y-6"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#111B20]/20 pb-4">
               <div>
+                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#75838A]">
+                  01 / Schedule
+                </p>
                 <h2
                   id="upcoming-quizzes-heading"
-                  className="font-display text-lg font-bold tracking-tight text-slate-900"
+                  className="font-display text-3xl font-extrabold tracking-tight uppercase text-[#111B20]"
                 >
-                  UPCOMING QUIZZES
+                  Upcoming Quizzes
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
+                <p className="mt-0.5 text-xs text-[#111B20]/75">
                   Published IMA MSN examinations scheduled for upcoming dates.
                 </p>
               </div>
               <div className="flex items-center gap-3">
                 {feed && feed.totalUpcoming > 0 && (
-                  <span className="font-mono text-xs text-slate-500 tabular-nums">
+                  <span className="font-mono text-xs text-[#111B20]/70 tabular-nums">
                     Showing {upcomingQuizzes.length} of {feed.totalUpcoming}
                   </span>
                 )}
@@ -655,7 +653,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                   <button
                     type="button"
                     onClick={() => setSeeAllUpcoming((prev) => !prev)}
-                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:border-teal-400 hover:text-teal-800 transition-colors whitespace-nowrap"
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-sm border border-[#111B20]/30 bg-[#F4F4EC] px-3.5 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#111B20] hover:text-[#E8E8DE] transition-colors whitespace-nowrap"
                   >
                     <span>{seeAllUpcoming ? 'Show Fewer' : 'See All'}</span>
                     <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -667,12 +665,12 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
             {loading && !feed ? (
               <SectionPulseLoader label="Fetching upcoming national & intercollege quizzes..." cards={3} />
             ) : upcomingQuizzes.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-teal-200/80 bg-gradient-to-br from-slate-50 to-teal-50/40 px-6 py-10 text-center">
-                <Calendar className="mx-auto h-7 w-7 text-teal-600" aria-hidden="true" />
-                <p className="mt-2.5 text-sm font-semibold text-slate-800">
-                  No upcoming quizzes at the moment.
+              <div className="rounded-sm border border-dashed border-[#111B20]/30 bg-[#F4F4EC] px-6 py-10 text-center">
+                <Calendar className="mx-auto h-7 w-7 text-[#111B20]/70" aria-hidden="true" />
+                <p className="mt-2.5 font-display text-xl font-bold uppercase text-[#111B20]">
+                  No Upcoming Quizzes Scheduled
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-[#111B20]/70">
                   New national council, state-level, and intercollege quizzes will appear here once published.
                 </p>
               </div>
@@ -697,7 +695,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.2), ease: [0.16, 1, 0.3, 1] }}
                       onClick={() => setSelectedDetail(quiz)}
-                      className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white hover:-translate-y-0.5 hover:border-teal-400 hover:shadow-lg hover:shadow-teal-900/5 transition-all duration-200"
+                      className="group flex cursor-pointer flex-col overflow-hidden rounded-sm border border-[#111B20]/25 bg-[#F4F4EC] hover:border-[#111B20] transition-colors"
                     >
                       {quiz.flyer?.displayUrl && (
                         <FlyerImage
@@ -709,63 +707,61 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
 
                       <div className="flex flex-1 flex-col justify-between p-5 space-y-4">
                         <div className="space-y-2.5">
-                          <div className="text-xs text-slate-500">
+                          <div className="font-mono text-[11px] uppercase tracking-wider text-[#75838A]">
                             <span
-                              className={`font-semibold ${
+                              className={`font-bold ${
                                 quiz.isRegistered
-                                  ? 'text-emerald-700'
+                                  ? 'text-emerald-800'
                                   : quiz.registrationOpen
-                                    ? 'text-teal-700'
-                                    : 'text-slate-600'
+                                    ? 'text-[#111B20]'
+                                    : 'text-[#75838A]'
                               }`}
                             >
                               {regStatusLabel}
                             </span>
                             <span aria-hidden="true"> · </span>
-                            <span className="text-indigo-700 font-medium">{quiz.category}</span>
+                            <span>{quiz.category}</span>
                             <span aria-hidden="true"> · </span>
-                            <span className="font-mono tabular-nums">
+                            <span className="tabular-nums">
                               {quiz.registrationCount}/{quiz.participantCapacity} seats
                             </span>
                           </div>
 
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                          <div className="h-1 w-full overflow-hidden bg-[#111B20]/10">
                             <div
-                              className={`h-full rounded-full transition-all duration-300 ${
-                                seatPct >= 90
-                                  ? 'bg-gradient-to-r from-amber-500 to-rose-500'
-                                  : 'bg-gradient-to-r from-teal-500 to-sky-500'
+                              className={`h-full transition-all duration-300 ${
+                                seatPct >= 90 ? 'bg-rose-600' : 'bg-[#111B20]'
                               }`}
                               style={{ width: `${seatPct}%` }}
                             />
                           </div>
 
-                          <h3 className="font-display text-base font-bold text-slate-900 group-hover:text-teal-800 transition-colors">
+                          <h3 className="font-display text-2xl font-bold uppercase text-[#111B20] group-hover:underline">
                             {quiz.title}
                           </h3>
 
                           {quiz.shortDescription && (
-                            <p className="text-sm text-slate-600 line-clamp-2">
+                            <p className="text-sm text-[#111B20]/75 line-clamp-2">
                               {quiz.shortDescription}
                             </p>
                           )}
 
-                          <dl className="space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                          <dl className="space-y-1.5 border-t border-[#111B20]/15 pt-3 text-xs text-[#111B20]/80">
                             <div className="flex items-start justify-between gap-2">
-                              <dt className="text-slate-400 shrink-0">Exam Date &amp; Time</dt>
-                              <dd className="text-right font-medium text-slate-800 tabular-nums">
+                              <dt className="text-[#75838A] shrink-0">Exam Date &amp; Time</dt>
+                              <dd className="text-right font-mono font-medium text-[#111B20] tabular-nums">
                                 {formatDateTime(quiz.quizStartsAt)}
                               </dd>
                             </div>
                             <div className="flex items-start justify-between gap-2">
-                              <dt className="text-slate-400 shrink-0">Reg. Deadline</dt>
-                              <dd className="text-right font-medium text-slate-800 tabular-nums">
+                              <dt className="text-[#75838A] shrink-0">Reg. Deadline</dt>
+                              <dd className="text-right font-mono font-medium text-[#111B20] tabular-nums">
                                 {formatDateTime(quiz.registrationClosesAt)}
                               </dd>
                             </div>
                             <div className="flex items-start justify-between gap-2">
-                              <dt className="text-slate-400 shrink-0">Eligibility</dt>
-                              <dd className="text-right text-slate-700 line-clamp-1">
+                              <dt className="text-[#75838A] shrink-0">Eligibility</dt>
+                              <dd className="text-right text-[#111B20]/80 line-clamp-1">
                                 {quiz.eligibilityCriteria || 'Open to eligible students'}
                               </dd>
                             </div>
@@ -773,14 +769,14 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                         </div>
 
                         <div
-                          className="flex flex-col gap-2 border-t border-slate-100 pt-3"
+                          className="flex flex-col gap-2 border-t border-[#111B20]/15 pt-3"
                           onClick={(e) => e.stopPropagation()}
                         >
                           {!quiz.isRegistered && quiz.registrationOpen && (
                             <button
                               type="button"
                               onClick={() => void handleRegisterForQuiz(quiz)}
-                              className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 px-4 text-sm font-bold text-white shadow-sm hover:from-teal-500 hover:to-cyan-500 transition-all"
+                              className="w-full min-h-[44px] rounded-sm bg-[#111B20] px-4 text-xs font-extrabold uppercase tracking-wider text-[#B9D96B] hover:bg-[#1E2E36] transition-colors"
                             >
                               Register Now
                             </button>
@@ -793,7 +789,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                                 setAcceptedIntegrityRules(false);
                                 setLobbyQuiz(quiz);
                               }}
-                              className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 px-4 text-sm font-bold text-white shadow-sm hover:from-indigo-500 hover:to-sky-500 transition-all"
+                              className="w-full min-h-[44px] rounded-sm bg-[#B9D96B] px-4 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all"
                             >
                               Enter Live Waiting Room
                             </button>
@@ -802,7 +798,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                           <button
                             type="button"
                             onClick={() => setSelectedDetail(quiz)}
-                            className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                            className="w-full min-h-[42px] rounded-sm border border-[#111B20]/30 bg-transparent px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#111B20]/5 transition-colors"
                           >
                             View Details
                           </button>
@@ -818,23 +814,26 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
           {/* SECTION 2: PREVIOUS QUIZZES CARD */}
           <section
             aria-labelledby="previous-quizzes-heading"
-            className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 space-y-5 shadow-sm"
+            className="rounded-sm border border-[#75838A]/35 bg-[#172329] p-5 sm:p-7 space-y-6"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#75838A]/25 pb-4">
               <div>
+                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#66D6CB]">
+                  02 / Archive
+                </p>
                 <h2
                   id="previous-quizzes-heading"
-                  className="font-display text-lg font-bold tracking-tight text-slate-900"
+                  className="font-display text-3xl font-extrabold tracking-tight uppercase text-[#E8E8DE]"
                 >
-                  PREVIOUS QUIZZES
+                  Previous Quizzes
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
+                <p className="mt-0.5 text-xs text-[#E8E8DE]/75">
                   Completed examinations and official Administrator-approved result archives.
                 </p>
               </div>
               <div className="flex items-center gap-3">
                 {feed && feed.totalPrevious > 0 && (
-                  <span className="font-mono text-xs text-slate-500 tabular-nums">
+                  <span className="font-mono text-xs text-[#75838A] tabular-nums">
                     Showing {previousQuizzes.length} of {feed.totalPrevious}
                   </span>
                 )}
@@ -842,7 +841,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                   <button
                     type="button"
                     onClick={() => setSeeAllPrevious((prev) => !prev)}
-                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:border-amber-400 hover:text-amber-700 transition-colors whitespace-nowrap"
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-sm border border-[#75838A]/45 bg-[#111B20] px-3.5 text-xs font-bold uppercase tracking-wider text-[#E8E8DE] hover:border-[#B9D96B] transition-colors whitespace-nowrap"
                   >
                     <span>{seeAllPrevious ? 'Show Fewer' : 'See All'}</span>
                     <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -854,12 +853,12 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
             {loading && !feed ? (
               <SectionPulseLoader label="Loading completed quiz archives..." cards={3} />
             ) : previousQuizzes.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-amber-200/80 bg-gradient-to-br from-slate-50 to-amber-50/35 px-6 py-10 text-center">
-                <Award className="mx-auto h-7 w-7 text-amber-600" aria-hidden="true" />
-                <p className="mt-2.5 text-sm font-semibold text-slate-800">
-                  No previous quizzes available.
+              <div className="rounded-sm border border-dashed border-[#75838A]/35 bg-[#111B20] px-6 py-10 text-center">
+                <Award className="mx-auto h-7 w-7 text-[#75838A]" aria-hidden="true" />
+                <p className="mt-2.5 font-display text-xl font-bold uppercase text-[#E8E8DE]">
+                  No Previous Quizzes Available
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-[#E8E8DE]/70">
                   Completed quizzes and approved official results will appear here after examinations conclude.
                 </p>
               </div>
@@ -872,7 +871,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.2), ease: [0.16, 1, 0.3, 1] }}
                     onClick={() => setSelectedDetail(quiz)}
-                    className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-lg hover:shadow-amber-900/5 transition-all duration-200"
+                    className="group flex cursor-pointer flex-col overflow-hidden rounded-sm border border-[#75838A]/35 bg-[#111B20] hover:border-[#66D6CB] transition-colors"
                   >
                     {quiz.flyer?.displayUrl && (
                       <FlyerImage
@@ -884,38 +883,36 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
 
                     <div className="flex flex-1 flex-col justify-between p-5 space-y-4">
                       <div className="space-y-2.5">
-                        <div className="text-xs text-slate-500">
+                        <div className="font-mono text-[11px] uppercase tracking-wider text-[#75838A]">
                           <span
-                            className={`font-semibold ${
-                              quiz.resultsPublished ? 'text-emerald-700' : 'text-amber-700'
+                            className={`font-bold ${
+                              quiz.resultsPublished ? 'text-[#B9D96B]' : 'text-amber-300'
                             }`}
                           >
                             {quiz.resultsPublished ? 'Results Published' : 'Results Pending Approval'}
                           </span>
                           <span aria-hidden="true"> · </span>
-                          <span className="text-indigo-700 font-medium">{quiz.category}</span>
+                          <span className="text-[#66D6CB]">{quiz.category}</span>
                         </div>
 
-                        <h3 className="font-display text-base font-bold text-slate-900 group-hover:text-teal-800 transition-colors">
+                        <h3 className="font-display text-2xl font-bold uppercase text-[#E8E8DE] group-hover:text-[#66D6CB] transition-colors">
                           {quiz.title}
                         </h3>
 
-                        <dl className="space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                        <dl className="space-y-1.5 border-t border-[#75838A]/20 pt-3 text-xs text-[#E8E8DE]/75">
                           <div className="flex items-start justify-between gap-2">
-                            <dt className="text-slate-400 shrink-0">Examination Date</dt>
-                            <dd className="text-right font-medium text-slate-800 tabular-nums">
+                            <dt className="text-[#75838A] shrink-0">Examination Date</dt>
+                            <dd className="text-right font-mono text-[#E8E8DE] tabular-nums">
                               {formatDateOnly(quiz.quizStartsAt || quiz.endedAt)}
                             </dd>
                           </div>
                           <div className="flex items-start justify-between gap-2">
-                            <dt className="text-slate-400 shrink-0">Organizing Committee</dt>
-                            <dd className="text-right text-slate-700 line-clamp-1">
-                              {quiz.organizingCommittee}
-                            </dd>
+                            <dt className="text-[#75838A] shrink-0">Organizing Committee</dt>
+                            <dd className="text-right line-clamp-1">{quiz.organizingCommittee}</dd>
                           </div>
                           <div className="flex items-start justify-between gap-2">
-                            <dt className="text-slate-400 shrink-0">Publication Status</dt>
-                            <dd className="text-right font-medium text-slate-800">
+                            <dt className="text-[#75838A] shrink-0">Publication Status</dt>
+                            <dd className="text-right font-medium text-[#E8E8DE]">
                               {quiz.resultsPublished ? 'Officially Published' : 'Not Published Yet'}
                             </dd>
                           </div>
@@ -923,23 +920,23 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                       </div>
 
                       <div
-                        className="flex flex-col gap-2 border-t border-slate-100 pt-3"
+                        className="flex flex-col gap-2 border-t border-[#75838A]/20 pt-3"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {quiz.resultsPublished && (
                           <button
                             type="button"
                             onClick={() => void handleOpenResults(quiz)}
-                            className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 text-sm font-bold text-slate-950 shadow-sm hover:from-amber-400 hover:to-orange-400 transition-all"
+                            className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all"
                           >
                             <Award className="h-4 w-4" aria-hidden="true" />
-                            View Results
+                            View Official Results
                           </button>
                         )}
                         <button
                           type="button"
                           onClick={() => setSelectedDetail(quiz)}
-                          className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                          className="w-full min-h-[42px] rounded-sm border border-[#75838A]/45 bg-[#172329] px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB] transition-colors"
                         >
                           View Details
                         </button>
@@ -956,7 +953,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
       {/* Event Details Modal */}
       {selectedDetail && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-[2px] p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#090F12]/80 backdrop-blur-[2px] p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-label="Event details"
@@ -965,20 +962,20 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
             initial={{ opacity: 0, scale: 0.97, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="my-6 w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
+            className="my-6 w-full max-w-2xl overflow-hidden rounded-sm border border-[#75838A]/45 bg-[#172329] text-[#E8E8DE] shadow-2xl"
           >
             <FlyerImage
               flyer={selectedDetail.flyer}
               title={selectedDetail.title}
               category={selectedDetail.category}
             />
-            <div className="p-6 space-y-4">
+            <div className="p-6 space-y-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs text-slate-500">
+                  <p className="font-mono text-xs uppercase tracking-wider text-[#66D6CB]">
                     {selectedDetail.organizingCommittee} · {selectedDetail.category}
                   </p>
-                  <h2 className="font-display text-xl font-bold text-slate-900">
+                  <h2 className="mt-1 font-display text-3xl font-extrabold uppercase text-[#E8E8DE]">
                     {selectedDetail.title}
                   </h2>
                 </div>
@@ -986,47 +983,51 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                   type="button"
                   onClick={() => setSelectedDetail(null)}
                   aria-label="Close event details"
-                  className="p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+                  className="p-2 rounded-sm text-[#75838A] hover:bg-[#111B20] hover:text-[#E8E8DE]"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
 
               {(selectedDetail.detailedDescription || selectedDetail.shortDescription) && (
-                <p className="text-sm leading-relaxed text-slate-700">
+                <p className="text-sm leading-relaxed text-[#E8E8DE]/80">
                   {selectedDetail.detailedDescription || selectedDetail.shortDescription}
                 </p>
               )}
 
-              <div className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 rounded-sm border border-[#75838A]/30 bg-[#111B20] p-4 text-xs sm:grid-cols-2">
                 <p>
-                  <strong>Exam Date &amp; Time:</strong>{' '}
+                  <strong className="text-[#75838A]">Exam Date &amp; Time:</strong>{' '}
                   {formatDateTime(selectedDetail.quizStartsAt)}
                 </p>
                 <p>
-                  <strong>Registration Deadline:</strong>{' '}
+                  <strong className="text-[#75838A]">Registration Deadline:</strong>{' '}
                   {formatDateTime(selectedDetail.registrationClosesAt)}
                 </p>
                 <p>
-                  <strong>Eligibility:</strong> {selectedDetail.eligibilityCriteria || 'All eligible'}
+                  <strong className="text-[#75838A]">Eligibility:</strong>{' '}
+                  {selectedDetail.eligibilityCriteria || 'All eligible'}
                 </p>
                 <p>
-                  <strong>Target Audience:</strong> {selectedDetail.targetAudience || 'MBBS Students'}
+                  <strong className="text-[#75838A]">Target Audience:</strong>{' '}
+                  {selectedDetail.targetAudience || 'MBBS Students'}
                 </p>
                 <p>
-                  <strong>College Restrictions:</strong> {selectedDetail.collegeRestrictions || 'None'}
+                  <strong className="text-[#75838A]">College Restrictions:</strong>{' '}
+                  {selectedDetail.collegeRestrictions || 'None'}
                 </p>
                 <p>
-                  <strong>Batch Restrictions:</strong> {selectedDetail.yearRestrictions || 'None'}
+                  <strong className="text-[#75838A]">Batch Restrictions:</strong>{' '}
+                  {selectedDetail.yearRestrictions || 'None'}
                 </p>
                 <p>
-                  <strong>Mode:</strong>{' '}
+                  <strong className="text-[#75838A]">Mode:</strong>{' '}
                   {selectedDetail.config.mode === 'SYNCHRONIZED'
                     ? 'Host-Controlled Live Quiz'
                     : 'Self-Paced Examination'}
                 </p>
                 <p>
-                  <strong>Duration &amp; Seats:</strong>{' '}
+                  <strong className="text-[#75838A]">Duration &amp; Seats:</strong>{' '}
                   <span className="font-mono tabular-nums">
                     {selectedDetail.durationMinutes} min · {selectedDetail.registrationCount}/
                     {selectedDetail.participantCapacity}
@@ -1035,35 +1036,34 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
               </div>
 
               {selectedDetail.instructions && (
-                <div className="space-y-1 text-xs text-slate-600">
-                  <p className="font-semibold text-slate-900">Examination Instructions</p>
+                <div className="space-y-1 text-xs text-[#E8E8DE]/75">
+                  <p className="font-semibold text-[#E8E8DE]">Examination Instructions</p>
                   <p>{selectedDetail.instructions}</p>
                 </div>
               )}
 
-              <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-4">
+              <div className="flex flex-wrap justify-end gap-3 border-t border-[#75838A]/25 pt-4">
                 <button
                   type="button"
                   onClick={() => setSelectedDetail(null)}
-                  className="min-h-[44px] rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  className="min-h-[44px] rounded-sm border border-[#75838A]/45 px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB]"
                 >
                   Close
                 </button>
-                {user?.role === 'PARTICIPANT' &&
-                  selectedDetail.resultsPublished && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = selectedDetail;
-                        setSelectedDetail(null);
-                        void handleOpenResults(target);
-                      }}
-                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-teal-900 px-5 text-sm font-semibold text-white hover:bg-teal-800"
-                    >
-                      <Award className="h-4 w-4" aria-hidden="true" />
-                      View Results
-                    </button>
-                  )}
+                {user?.role === 'PARTICIPANT' && selectedDetail.resultsPublished && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedDetail;
+                      setSelectedDetail(null);
+                      void handleOpenResults(target);
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105"
+                  >
+                    <Award className="h-4 w-4" aria-hidden="true" />
+                    View Results
+                  </button>
+                )}
                 {user?.role === 'PARTICIPANT' && canEnterQuizRoom(selectedDetail) && (
                   <button
                     type="button"
@@ -1072,7 +1072,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                       setLobbyQuiz(selectedDetail);
                       setSelectedDetail(null);
                     }}
-                    className="min-h-[44px] rounded-lg bg-teal-900 px-5 text-sm font-semibold text-white hover:bg-teal-800"
+                    className="min-h-[44px] rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105"
                   >
                     Enter Live Quiz Room
                   </button>
@@ -1084,7 +1084,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                     <button
                       type="button"
                       onClick={() => void handleRegisterForQuiz(selectedDetail)}
-                      className="min-h-[44px] rounded-lg bg-teal-900 px-5 text-sm font-semibold text-white hover:bg-teal-800"
+                      className="min-h-[44px] rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105"
                     >
                       Register Now
                     </button>
@@ -1098,7 +1098,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
       {/* Pre-Examination Lobby & Integrity Disclosure Modal */}
       {lobbyQuiz && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-[2px] p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#090F12]/85 backdrop-blur-[2px] p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="exam-lobby-title"
@@ -1107,12 +1107,14 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
             initial={{ opacity: 0, scale: 0.97, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="my-6 w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 space-y-5 shadow-xl"
+            className="my-6 w-full max-w-xl rounded-sm border border-[#75838A]/45 bg-[#172329] text-[#E8E8DE] p-6 space-y-5 shadow-2xl"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+            <div className="flex items-start justify-between gap-3 border-b border-[#75838A]/25 pb-3">
               <div>
-                <p className="text-xs font-semibold text-teal-900">Pre-Examination Verification</p>
-                <h2 id="exam-lobby-title" className="font-display text-lg font-bold text-slate-900">
+                <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#66D6CB]">
+                  Pre-Examination Verification
+                </p>
+                <h2 id="exam-lobby-title" className="mt-1 font-display text-2xl font-bold uppercase text-[#E8E8DE]">
                   {lobbyQuiz.title}
                 </h2>
               </div>
@@ -1120,7 +1122,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                 type="button"
                 onClick={() => setLobbyQuiz(null)}
                 aria-label="Close examination lobby"
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+                className="p-2 rounded-sm text-[#75838A] hover:bg-[#111B20] hover:text-[#E8E8DE]"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -1129,17 +1131,17 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
             <TabletNoticeBanner alwaysShowAdvisory={isTabletSuspected} />
 
             {/* Browser Capability Check */}
-            <div className="grid grid-cols-2 gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-sm border border-[#75838A]/30 bg-[#111B20] p-3.5 text-xs">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" aria-hidden="true" />
+                <CheckCircle2 className="h-4 w-4 text-[#B9D96B] shrink-0" aria-hidden="true" />
                 <span>Registration Verified</span>
               </div>
               <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-emerald-700 shrink-0" aria-hidden="true" />
+                <Users className="h-4 w-4 text-[#66D6CB] shrink-0" aria-hidden="true" />
                 <span>Page Visibility API Active</span>
               </div>
               <div className="flex items-center gap-2">
-                <Maximize2 className="h-4 w-4 text-teal-900 shrink-0" aria-hidden="true" />
+                <Maximize2 className="h-4 w-4 text-[#66D6CB] shrink-0" aria-hidden="true" />
                 <span>
                   Fullscreen API:{' '}
                   {typeof document !== 'undefined' &&
@@ -1149,7 +1151,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-teal-900 shrink-0" aria-hidden="true" />
+                <Clock className="h-4 w-4 text-[#B9D96B] shrink-0" aria-hidden="true" />
                 <span className="font-mono tabular-nums">
                   {lobbyQuiz.durationMinutes} min · {lobbyQuiz.config.mode}
                 </span>
@@ -1157,15 +1159,15 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
             </div>
 
             {/* Instructions & Integrity Disclosure */}
-            <div className="space-y-3 text-xs leading-relaxed text-slate-700">
+            <div className="space-y-3 text-xs leading-relaxed text-[#E8E8DE]/80">
               <div>
-                <p className="font-semibold text-slate-900">Instructions</p>
+                <p className="font-semibold text-[#E8E8DE]">Instructions</p>
                 <p className="mt-0.5">{lobbyQuiz.instructions}</p>
               </div>
 
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1.5">
-                <div className="flex items-center gap-1.5 font-semibold text-slate-900">
-                  <ShieldCheck className="h-4 w-4 text-teal-900" aria-hidden="true" />
+              <div className="rounded-sm border border-[#75838A]/30 bg-[#111B20] p-3.5 space-y-1.5">
+                <div className="flex items-center gap-1.5 font-semibold text-[#66D6CB]">
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                   <span>Examination Integrity Monitoring Disclosure</span>
                 </div>
                 <p>
@@ -1178,12 +1180,12 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
               </div>
             </div>
 
-            <label className="flex items-start gap-2.5 text-xs text-slate-800 cursor-pointer">
+            <label className="flex items-start gap-2.5 text-xs text-[#E8E8DE] cursor-pointer">
               <input
                 type="checkbox"
                 checked={acceptedIntegrityRules}
                 onChange={(e) => setAcceptedIntegrityRules(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-900"
+                className="mt-0.5 h-4 w-4 rounded-sm border-[#75838A] bg-[#111B20] accent-[#B9D96B]"
               />
               <span>
                 I understand the examination rules and consent to browser integrity monitoring
@@ -1191,11 +1193,11 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
               </span>
             </label>
 
-            <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end border-t border-slate-200 pt-4">
+            <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end border-t border-[#75838A]/25 pt-4">
               <button
                 type="button"
                 onClick={() => setLobbyQuiz(null)}
-                className="min-h-[46px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700"
+                className="min-h-[46px] rounded-sm border border-[#75838A]/45 bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE]"
               >
                 Cancel
               </button>
@@ -1203,7 +1205,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                 type="button"
                 disabled={!acceptedIntegrityRules || startingExam}
                 onClick={() => void handleEnterExam()}
-                className="min-h-[46px] rounded-xl bg-teal-900 px-5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                className="min-h-[46px] rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 disabled:opacity-50"
               >
                 {startingExam
                   ? 'Preparing Session...'
@@ -1219,7 +1221,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
       {/* Approved Results & Precomputed Leaderboard Modal */}
       {viewingResult && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-[2px] p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#090F12]/85 backdrop-blur-[2px] p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="results-modal-title"
@@ -1228,14 +1230,14 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
             initial={{ opacity: 0, scale: 0.97, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="my-6 max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 space-y-6 shadow-xl"
+            className="my-6 max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-sm border border-[#75838A]/45 bg-[#172329] text-[#E8E8DE] p-6 space-y-6 shadow-2xl"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
+            <div className="flex items-start justify-between gap-3 border-b border-[#75838A]/25 pb-4">
               <div>
-                <p className="text-xs font-semibold text-emerald-800">
+                <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#B9D96B]">
                   Approved &amp; Published Results
                 </p>
-                <h2 id="results-modal-title" className="font-display text-xl font-bold text-slate-900">
+                <h2 id="results-modal-title" className="mt-1 font-display text-3xl font-extrabold uppercase text-[#E8E8DE]">
                   {viewingResult.quizTitle}
                 </h2>
               </div>
@@ -1243,41 +1245,41 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                 type="button"
                 onClick={() => setViewingResult(null)}
                 aria-label="Close results"
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+                className="p-2 rounded-sm text-[#75838A] hover:bg-[#111B20] hover:text-[#E8E8DE]"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
             {viewingResult.myResult && (
-              <section className="grid grid-cols-2 gap-3 rounded-xl border border-teal-200 bg-teal-50/60 p-4 sm:grid-cols-5 text-xs">
+              <section className="grid grid-cols-2 gap-3 rounded-sm border border-[#B9D96B]/40 bg-[#111B20] p-4 sm:grid-cols-5 text-xs">
                 <div>
-                  <span className="text-slate-600 block">Your Rank</span>
-                  <span className="font-mono text-lg font-bold text-teal-950 tabular-nums">
+                  <span className="text-[#75838A] block">Your Rank</span>
+                  <span className="font-display text-2xl font-bold text-[#B9D96B] tabular-nums">
                     #{viewingResult.myResult.rank}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-600 block">Final Score</span>
-                  <span className="font-mono text-lg font-bold text-teal-950 tabular-nums">
+                  <span className="text-[#75838A] block">Final Score</span>
+                  <span className="font-mono text-lg font-bold text-[#E8E8DE] tabular-nums">
                     {viewingResult.myResult.totalScore} / {viewingResult.myResult.maxPossibleScore}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-600 block">Correct</span>
-                  <span className="font-mono text-lg font-bold text-emerald-800 tabular-nums">
+                  <span className="text-[#75838A] block">Correct</span>
+                  <span className="font-mono text-lg font-bold text-[#B9D96B] tabular-nums">
                     {viewingResult.myResult.correctCount}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-600 block">Incorrect</span>
-                  <span className="font-mono text-lg font-bold text-red-700 tabular-nums">
+                  <span className="text-[#75838A] block">Incorrect</span>
+                  <span className="font-mono text-lg font-bold text-rose-400 tabular-nums">
                     {viewingResult.myResult.incorrectCount}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-600 block">Response Time</span>
-                  <span className="font-mono text-lg font-bold text-slate-900 tabular-nums">
+                  <span className="text-[#75838A] block">Response Time</span>
+                  <span className="font-mono text-lg font-bold text-[#66D6CB] tabular-nums">
                     {(viewingResult.myResult.totalResponseTimeMs / 1000).toFixed(1)}s
                   </span>
                 </div>
@@ -1286,12 +1288,12 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
 
             {viewingResult.leaderboard.length > 0 && (
               <section className="space-y-2.5">
-                <h3 className="font-display text-sm font-bold text-slate-900">
+                <h3 className="font-display text-lg font-bold uppercase text-[#E8E8DE]">
                   Official Leaderboard
                 </h3>
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <div className="overflow-x-auto rounded-sm border border-[#75838A]/35">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                    <thead className="border-b border-[#75838A]/30 bg-[#111B20] text-[#75838A] uppercase font-mono">
                       <tr>
                         <th className="px-3 py-2.5 font-semibold">Rank</th>
                         <th className="px-3 py-2.5 font-semibold">Participant</th>
@@ -1300,17 +1302,17 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                         <th className="px-3 py-2.5 font-semibold text-right">Time</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[#75838A]/20">
                       {viewingResult.leaderboard.map((row) => (
                         <tr
                           key={row.participantId}
                           className={
                             row.rank === 1
-                              ? 'bg-amber-50/70'
+                              ? 'bg-[#B9D96B]/10'
                               : row.rank === 2
-                                ? 'bg-sky-50/50'
+                                ? 'bg-[#66D6CB]/10'
                                 : row.rank === 3
-                                  ? 'bg-orange-50/45'
+                                  ? 'bg-white/5'
                                   : ''
                           }
                         >
@@ -1318,27 +1320,25 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                             <span
                               className={
                                 row.rank === 1
-                                  ? 'text-amber-700'
+                                  ? 'text-[#B9D96B]'
                                   : row.rank === 2
-                                    ? 'text-sky-700'
-                                    : row.rank === 3
-                                      ? 'text-orange-700'
-                                      : 'text-slate-900'
+                                    ? 'text-[#66D6CB]'
+                                    : 'text-[#E8E8DE]'
                               }
                             >
                               #{row.rank}
                             </span>
                           </td>
-                          <td className="px-3 py-2 font-semibold text-slate-900">
+                          <td className="px-3 py-2 font-semibold text-[#E8E8DE]">
                             {row.participantName}
                           </td>
-                          <td className="px-3 py-2 text-slate-600">
+                          <td className="px-3 py-2 text-[#E8E8DE]/75">
                             {row.college} · {row.batchYear}
                           </td>
-                          <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
+                          <td className="px-3 py-2 text-right font-mono font-semibold text-[#E8E8DE] tabular-nums">
                             {row.totalScore} / {row.maxPossibleScore}
                           </td>
-                          <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-600">
+                          <td className="px-3 py-2 text-right font-mono tabular-nums text-[#75838A]">
                             {(row.totalResponseTimeMs / 1000).toFixed(1)}s
                           </td>
                         </tr>
@@ -1351,33 +1351,33 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
 
             {viewingResult.answerReview && viewingResult.answerReview.length > 0 && (
               <section className="space-y-3">
-                <h3 className="font-display text-sm font-semibold text-slate-900">
+                <h3 className="font-display text-lg font-bold uppercase text-[#E8E8DE]">
                   Authorized Answer Key &amp; Explanations
                 </h3>
                 {viewingResult.answerReview.map((item, idx) => (
                   <div
                     key={item.questionId}
-                    className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs space-y-1.5"
+                    className="rounded-sm border border-[#75838A]/30 bg-[#111B20] p-4 text-xs space-y-1.5"
                   >
-                    <div className="flex items-center justify-between font-mono text-slate-500">
+                    <div className="flex items-center justify-between font-mono text-[#75838A]">
                       <span>Q{idx + 1}</span>
                       <span>
                         Awarded: {item.awardedMarks} / {item.maxMarks}
                       </span>
                     </div>
-                    <p className="text-sm font-semibold text-slate-900">{item.stem}</p>
-                    <p className="text-emerald-800 font-medium">
+                    <p className="text-sm font-semibold text-[#E8E8DE]">{item.stem}</p>
+                    <p className="text-[#B9D96B] font-medium">
                       Correct Answer: {String.fromCharCode(65 + item.correctOptionIndex)}.{' '}
                       {item.options[item.correctOptionIndex]}
                     </p>
                     {item.selectedOptionIndex !== null && (
-                      <p className="text-slate-700">
+                      <p className="text-[#66D6CB]">
                         Your Answer: {String.fromCharCode(65 + item.selectedOptionIndex)}.{' '}
                         {item.options[item.selectedOptionIndex]}
                       </p>
                     )}
                     {item.explanation && (
-                      <p className="text-slate-600 pt-1">{item.explanation}</p>
+                      <p className="text-[#E8E8DE]/75 pt-1">{item.explanation}</p>
                     )}
                   </div>
                 ))}

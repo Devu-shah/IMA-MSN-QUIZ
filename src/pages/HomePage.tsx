@@ -1,13 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
   Calendar,
+  Clock,
   ShieldCheck,
   Trophy,
   Zap,
 } from 'lucide-react';
 import type { ParticipantQuizFeedResponse, ParticipantQuizSummary } from '../../shared/quizFeeds';
+import type { QuizEvent } from '../../shared/types';
+
+type CompetitionScope = QuizEvent['competitionScope'];
 import { useAuth } from '../context/AuthContext';
 import { getRouteForRole, type AppRoute } from '../hooks/useRouter';
 import { apiRequest } from '../lib/api';
@@ -15,83 +19,96 @@ import { FlyerImage } from '../components/common/FlyerImage';
 import { HeroSlideshow } from '../components/common/HeroSlideshow';
 import { InteractiveQuizSpark } from '../components/common/InteractiveQuizSpark';
 import { TabletNoticeBanner } from '../components/common/TabletNoticeBanner';
+import {
+  EditorialSectionHeader,
+  ExpandingImageReveal,
+  MaskedHeadingLine,
+} from '../components/graphics/MotionPrimitives';
+import { SignatureHeroGraphic } from '../components/graphics/SignatureHeroGraphic';
+import {
+  ChampionshipPodiumEmblem,
+  HeartAtlasIllustration,
+  MolecularAtlasIllustration,
+  NeuralAtlasIllustration,
+} from '../components/graphics/ScientificAtlas';
 import teamImg from '../assets/images/clinical_team_competition_1797435815000.jpg';
 
 interface HomePageProps {
   onNavigate: (route: AppRoute) => void;
 }
 
-const MEDICAL_SPECIALTIES = [
-  'Cardiology',
-  'Neurology',
-  'Clinical Pharmacology',
-  'General Surgery',
-  'Emergency Diagnostics',
-  'Pediatrics & Neonatology',
-  'Internal Medicine',
-  'Radiology & Imaging',
-  'Medical Ethics',
-  'Pathology',
-];
-
-interface RoundStageSpec {
-  id: 'release' | 'countdown' | 'leaderboard';
-  step: string;
-  accent: string;
-  title: string;
-  summary: string;
-}
-
-const LIVE_ROUND_STAGES: RoundStageSpec[] = [
+const LIVE_ROUND_STAGES = [
   {
-    id: 'release',
     step: '01',
-    accent: 'text-teal-700',
     title: 'Host Releases Question Live',
     summary:
-      'Every registered participant stays on the exact same question simultaneously. Unreleased questions remain locked server-side.',
+      'Every registered campus advances in lockstep. Unreleased stems remain sealed server-side until triggered by the Quiz Master.',
   },
   {
-    id: 'countdown',
     step: '02',
-    accent: 'text-amber-700',
-    title: 'Shared Countdown & Speed Bonus',
+    title: 'Server Clock & Speed Precision',
     summary:
-      'A synchronized server deadline keeps every campus on an identical clock, capturing response speed down to the millisecond.',
+      'Synchronized deadlines keep every participant on an identical clock, recording reaction speed down to the millisecond.',
   },
   {
-    id: 'leaderboard',
     step: '03',
-    accent: 'text-indigo-700',
-    title: 'Dynamic Stage Leaderboard',
+    title: 'Auditorium-Ready Standings',
     summary:
-      'As validated answers arrive, the backend recalculates ranks and accuracy tie-breakers ready for instant auditorium projection.',
+      'Scores and tie-breakers recalculate on trusted backend logic, projected only when authorized by the host.',
+  },
+];
+
+const COMPETITION_TIERS: {
+  scope: CompetitionScope;
+  code: string;
+  label: string;
+  description: string;
+}[] = [
+  {
+    scope: 'NATIONAL_COUNCIL',
+    code: '01',
+    label: 'National Council',
+    description:
+      'Flagship all-India medical council championships uniting top college qualifiers on a single synchronized clinical stage.',
+  },
+  {
+    scope: 'STATE_LEVEL',
+    code: '02',
+    label: 'State Level',
+    description:
+      'Regional state-chapter eliminations across cardiology, neurology, pharmacology, and emergency clinical vignettes.',
+  },
+  {
+    scope: 'INTERCOLLEGE',
+    code: '03',
+    label: 'Intercollege',
+    description:
+      'Campus-to-campus rapid-fire diagnostic showdowns with verified participant IDs and institutional merit tables.',
   },
 ];
 
 export function HomePage({ onNavigate }: HomePageProps) {
   const { user, platformStatus, loadingStatus } = useAuth();
   const stats = platformStatus?.publicStats;
-  const [publicQuizzes, setPublicQuizzes] = useState<ParticipantQuizSummary[]>([]);
+  const [feed, setFeed] = useState<ParticipantQuizFeedResponse | null>(null);
+  const [loadingFeed, setLoadingFeed] = useState(true);
+  const [scopeFilter, setScopeFilter] = useState<'ALL' | CompetitionScope>('ALL');
 
   useEffect(() => {
     let active = true;
+    setLoadingFeed(true);
     apiRequest<ParticipantQuizFeedResponse>(
-      '/api/participant/quizzes/feed?upcomingLimit=3&previousLimit=0'
+      '/api/participant/quizzes/feed?upcomingLimit=6&previousLimit=6'
     )
       .then((res) => {
         if (!active) return;
-        const combined = [...(res.liveQuizzes ?? []), ...(res.upcomingQuizzes ?? [])];
-        const seen = new Set<string>();
-        const unique = combined.filter((q) => {
-          if (seen.has(q.id)) return false;
-          seen.add(q.id);
-          return true;
-        });
-        setPublicQuizzes(unique.slice(0, 3));
+        setFeed(res);
       })
       .catch(() => {
         // Keep silent if feed unavailable during initial boot
+      })
+      .finally(() => {
+        if (active) setLoadingFeed(false);
       });
     return () => {
       active = false;
@@ -100,92 +117,117 @@ export function HomePage({ onNavigate }: HomePageProps) {
 
   const primaryActionRoute: AppRoute = user ? getRouteForRole(user.role) : '/login';
 
-  const metricCards = [
+  const activeArenaQuizzes = useMemo(() => {
+    if (!feed) return [];
+    const combined = [...(feed.liveQuizzes ?? []), ...(feed.upcomingQuizzes ?? [])];
+    const seen = new Set<string>();
+    return combined.filter((q) => {
+      if (seen.has(q.id)) return false;
+      seen.add(q.id);
+      return true;
+    });
+  }, [feed]);
+
+  const filteredArenaQuizzes = useMemo(() => {
+    if (scopeFilter === 'ALL') return activeArenaQuizzes;
+    return activeArenaQuizzes.filter((q) => q.competitionScope === scopeFilter);
+  }, [activeArenaQuizzes, scopeFilter]);
+
+  const previousQuizzes: ParticipantQuizSummary[] = feed?.previousQuizzes ?? [];
+  const verifiedPublishedQuizzes = useMemo(
+    () => previousQuizzes.filter((q) => q.resultsPublished),
+    [previousQuizzes]
+  );
+
+  const scopeCountMap = useMemo(() => {
+    const counts: Record<CompetitionScope, number> = {
+      NATIONAL_COUNCIL: 0,
+      STATE_LEVEL: 0,
+      INTERCOLLEGE: 0,
+    };
+    const seen = new Set<string>();
+    for (const q of [...activeArenaQuizzes, ...previousQuizzes]) {
+      if (seen.has(q.id)) continue;
+      seen.add(q.id);
+      counts[q.competitionScope] = (counts[q.competitionScope] ?? 0) + 1;
+    }
+    return counts;
+  }, [activeArenaQuizzes, previousQuizzes]);
+
+  const telemetryCells = [
     {
       label: 'Published Quizzes',
       value: loadingStatus ? '—' : stats?.publishedQuizzes ?? 0,
-      accentBorder: 'border-teal-400/35 bg-teal-500/10',
-      valueColor: 'text-teal-300',
-      labelColor: 'text-teal-100/80',
+      accent: 'text-[#E8E8DE]',
     },
     {
-      label: 'Live Examinations',
+      label: 'Live Rounds',
       value: loadingStatus ? '—' : stats?.liveQuizzes ?? 0,
-      accentBorder: 'border-rose-400/35 bg-rose-500/10',
-      valueColor: 'text-rose-300',
-      labelColor: 'text-rose-100/80',
+      accent: 'text-[#66D6CB]',
     },
     {
-      label: 'Completed Quizzes',
+      label: 'Completed Archives',
       value: loadingStatus ? '—' : stats?.completedQuizzes ?? 0,
-      accentBorder: 'border-sky-400/35 bg-sky-500/10',
-      valueColor: 'text-sky-300',
-      labelColor: 'text-sky-100/80',
+      accent: 'text-[#E8E8DE]',
     },
     {
-      label: 'Registered Students',
+      label: 'Registered Scholars',
       value: loadingStatus ? '—' : stats?.registeredParticipants ?? 0,
-      accentBorder: 'border-amber-400/35 bg-amber-500/10',
-      valueColor: 'text-amber-300',
-      labelColor: 'text-amber-100/80',
+      accent: 'text-[#B9D96B]',
     },
   ];
 
-  return (
-    <main className="flex-1">
-      {/* 1. ELECTRIC MIDNIGHT ARENA HERO */}
-      <section className="relative overflow-hidden bg-[#06141f] text-white">
-        {/* Multi-hue atmospheric championship lights */}
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(ellipse 65% 55% at 12% 10%, rgba(20, 184, 166, 0.25), transparent 65%), radial-gradient(ellipse 55% 50% at 88% 18%, rgba(37, 99, 235, 0.24), transparent 62%), radial-gradient(ellipse 45% 40% at 50% 95%, rgba(245, 158, 11, 0.14), transparent 65%)',
-          }}
-          aria-hidden="true"
-        />
-        <div className="arena-grid-bg pointer-events-none absolute inset-0 opacity-30" aria-hidden="true" />
+  const [leadQuiz, ...secondaryQuizzes] = filteredArenaQuizzes;
 
-        <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+  return (
+    <main className="flex-1 bg-[#111B20] text-[#E8E8DE]">
+      {/* ====================================================================
+          HERO — ASYMMETRIC SPLIT EXHIBITION STAGE
+          ==================================================================== */}
+      <section className="relative overflow-hidden bg-[#111B20] border-b border-[#75838A]/25">
+        <div className="arena-grid-bg pointer-events-none absolute inset-0 opacity-45" aria-hidden="true" />
+
+        <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-14 lg:px-8">
           <div className="mb-6">
             <TabletNoticeBanner />
           </div>
 
-          <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12">
-            {/* Left Focal Proposition (5 cols) */}
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-col justify-between space-y-6 lg:col-span-5 lg:py-2"
-            >
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+            {/* Left Typography Column (7 cols) */}
+            <div className="flex flex-col justify-between space-y-8 lg:col-span-7">
               <div className="space-y-5">
-                <p className="text-xs font-bold tracking-wide text-amber-300">
+                <p className="font-mono text-xs font-semibold tracking-[0.18em] uppercase text-[#66D6CB]">
                   Indian Medical Association · Medical Students Network · 2026
                 </p>
 
-                <h1 className="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-[44px] lg:leading-[1.1]">
-                  Where India&apos;s{' '}
-                  <span className="bg-gradient-to-r from-teal-300 via-cyan-300 to-amber-300 bg-clip-text text-transparent">
-                    Sharpest Medical Minds
-                  </span>{' '}
-                  Compete Live.
+                <h1 className="font-display text-6xl font-extrabold leading-[0.9] tracking-tight uppercase sm:text-7xl lg:text-[84px]">
+                  <MaskedHeadingLine delay={0.04} className="text-[#E8E8DE]">
+                    THINK.
+                  </MaskedHeadingLine>
+                  <MaskedHeadingLine delay={0.14} className="text-[#E8E8DE]">
+                    CHALLENGE.
+                  </MaskedHeadingLine>
+                  <MaskedHeadingLine delay={0.24} className="text-[#B9D96B]">
+                    EXCEL.
+                  </MaskedHeadingLine>
                 </h1>
 
-                <p className="text-sm sm:text-base leading-relaxed text-slate-300">
-                  National Council, State, and Intercollege medical quizzes engineered around
-                  host-controlled buzzer rounds, millisecond clocks, clinical diagnostics, and
-                  auditorium-ready live leaderboards.
+                <p className="max-w-xl text-sm sm:text-base leading-relaxed text-[#E8E8DE]/80">
+                  The official IMA MSN National Council 2026 digital quiz arena. Engineered for
+                  host-controlled buzzer rounds, millisecond server clocks, clinical diagnostics,
+                  and verified intercollege merit.
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-3 pt-2">
                   <button
                     type="button"
                     onClick={() => onNavigate(primaryActionRoute)}
-                    className="group inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-gradient-to-r from-teal-400 via-emerald-400 to-cyan-400 px-6 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-teal-500/25 hover:brightness-105 active:scale-[0.99] transition-all whitespace-nowrap"
+                    className="group inline-flex min-h-[48px] items-center gap-2.5 rounded-sm bg-[#B9D96B] px-6 py-3 text-xs font-extrabold uppercase tracking-[0.14em] text-[#111B20] hover:brightness-105 active:scale-[0.99] transition-all whitespace-nowrap"
                   >
                     <span>
-                      {user ? `Open ${user.role.replace('_', ' ')} Dashboard` : 'Enter Quiz Arena'}
+                      {user
+                        ? `Open ${user.role.replace('_', ' ')} Dashboard`
+                        : 'Enter Quiz Arena'}
                     </span>
                     <ArrowRight
                       className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
@@ -194,270 +236,422 @@ export function HomePage({ onNavigate }: HomePageProps) {
                   </button>
 
                   <a
-                    href="#buzzer-warmup"
-                    className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-5 py-3 text-sm font-semibold text-white backdrop-blur-sm hover:bg-white/10 transition-colors whitespace-nowrap"
+                    href="#the-challenge"
+                    className="inline-flex min-h-[48px] items-center gap-2 rounded-sm border border-[#75838A]/45 bg-[#172329] px-5 py-3 text-xs font-semibold uppercase tracking-[0.12em] text-[#E8E8DE] hover:border-[#66D6CB] hover:text-[#66D6CB] transition-colors whitespace-nowrap"
                   >
-                    <Zap className="h-4 w-4 text-amber-300" aria-hidden="true" />
+                    <Zap className="h-3.5 w-3.5 text-[#B9D96B]" aria-hidden="true" />
                     Try 3-Case Warm-Up
                   </a>
                 </div>
               </div>
 
-              <div className="border-t border-white/15 pt-5 text-xs text-slate-300 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <span>Synchronized Host Rounds</span>
-                <span aria-hidden="true" className="text-teal-400">·</span>
-                <span>Google &amp; Email Sign-In</span>
-                <span aria-hidden="true" className="text-amber-400">·</span>
-                <span>Verified Official Merit</span>
+              {/* Architectural Telemetry Strip */}
+              <div className="grid grid-cols-2 border border-[#75838A]/30 bg-[#0C1317] sm:grid-cols-4">
+                {telemetryCells.map((cell, idx) => (
+                  <div
+                    key={cell.label}
+                    className={`p-4 ${
+                      idx > 0 ? 'border-t sm:border-t-0 sm:border-l border-[#75838A]/25' : ''
+                    } ${idx === 1 ? 'border-l sm:border-l border-[#75838A]/25' : ''} ${
+                      idx === 3 ? 'border-l border-[#75838A]/25' : ''
+                    }`}
+                  >
+                    <p className="font-mono text-[10px] tracking-[0.14em] uppercase text-[#75838A]">
+                      {cell.label}
+                    </p>
+                    <p
+                      className={`mt-1.5 font-display text-3xl font-bold tabular-nums leading-none ${cell.accent}`}
+                    >
+                      {cell.value}
+                    </p>
+                  </div>
+                ))}
               </div>
-            </motion.div>
+            </div>
 
-            {/* Right Running Championship Slideshow (7 cols) */}
+            {/* Right 3D Signature Graphic Column (5 cols) */}
             <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.48, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-7"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.6, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+              className="lg:col-span-5"
             >
-              <HeroSlideshow />
+              <SignatureHeroGraphic />
             </motion.div>
           </div>
+        </div>
+      </section>
 
-          {/* 4 Color-Coded Live Telemetry Counters */}
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-4"
-          >
-            {metricCards.map((item) => (
-              <div
-                key={item.label}
-                className={`rounded-2xl border p-4 sm:p-5 backdrop-blur-sm transition-transform duration-200 hover:-translate-y-0.5 ${item.accentBorder}`}
-              >
-                <p className={`text-xs font-medium ${item.labelColor}`}>{item.label}</p>
-                <p className={`mt-1.5 font-mono text-2xl sm:text-3xl font-extrabold tabular-nums ${item.valueColor}`}>
-                  {item.value}
+      {/* ====================================================================
+          01 / THE ARENA — UPCOMING & LIVE QUIZZES (WARM IVORY CANVAS)
+          ==================================================================== */}
+      <section className="relative bg-[#E8E8DE] text-[#111B20] border-b border-[#111B20]/15">
+        <div className="arena-grid-ivory pointer-events-none absolute inset-0 opacity-50" aria-hidden="true" />
+
+        <div className="relative mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8 space-y-8">
+          <EditorialSectionHeader
+            identifier="01 / THE ARENA"
+            title="Upcoming Championships"
+            subtitle="Live and upcoming official medical quiz examinations curated directly from IMA MSN registration records."
+            tone="ivory"
+            action={
+              <div className="flex flex-wrap items-center gap-1.5 border border-[#111B20]/20 bg-[#E8E8DE] p-1 rounded-sm">
+                {(
+                  [
+                    { value: 'ALL', label: 'All Scopes' },
+                    { value: 'NATIONAL_COUNCIL', label: 'National' },
+                    { value: 'STATE_LEVEL', label: 'State' },
+                    { value: 'INTERCOLLEGE', label: 'Intercollege' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.value}
+                    type="button"
+                    onClick={() => setScopeFilter(tab.value)}
+                    className={`min-h-[34px] rounded-sm px-3 text-xs font-semibold uppercase tracking-wider transition-colors whitespace-nowrap ${
+                      scopeFilter === tab.value
+                        ? 'bg-[#111B20] text-[#E8E8DE]'
+                        : 'text-[#111B20]/70 hover:text-[#111B20]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            }
+          />
+
+          {loadingFeed ? (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <div className="lg:col-span-7 h-72 rounded-sm border border-[#111B20]/15 bg-[#111B20]/5 animate-pulse" />
+              <div className="lg:col-span-5 h-72 rounded-sm border border-[#111B20]/15 bg-[#111B20]/5 animate-pulse" />
+            </div>
+          ) : filteredArenaQuizzes.length === 0 ? (
+            <div className="flex flex-col items-start justify-between gap-6 border border-[#111B20]/20 bg-[#F2F2EA] p-8 sm:flex-row sm:items-center rounded-sm">
+              <div className="space-y-2 max-w-xl">
+                <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#75838A]">
+                  Schedule Update
+                </p>
+                <h3 className="font-display text-2xl font-bold uppercase text-[#111B20]">
+                  {scopeFilter === 'ALL'
+                    ? 'No Public Championships Currently Open'
+                    : 'No Upcoming Quizzes In This Scope'}
+                </h3>
+                <p className="text-sm leading-relaxed text-[#111B20]/75">
+                  Sign in to view your registered invitations, track upcoming council releases, or
+                  practice with the interactive buzzer cases below.
                 </p>
               </div>
-            ))}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* 2. VIVID MEDICAL DISCIPLINES MARQUEE */}
-      <div className="overflow-hidden border-y border-teal-500/20 bg-gradient-to-r from-teal-900 via-sky-900 to-indigo-900 py-3.5 text-white">
-        <motion.div
-          animate={{ x: ['0%', '-50%'] }}
-          transition={{ duration: 26, repeat: Infinity, ease: 'linear' }}
-          className="flex w-max items-center gap-8 whitespace-nowrap text-xs font-semibold tracking-wide"
-        >
-          {[...MEDICAL_SPECIALTIES, ...MEDICAL_SPECIALTIES].map((item, idx) => (
-            <span key={`${item}-${idx}`} className="inline-flex items-center gap-8">
-              <span>{item}</span>
-              <span className="text-amber-300" aria-hidden="true">
-                /
-              </span>
-            </span>
-          ))}
-        </motion.div>
-      </div>
-
-      {/* 3. INTERACTIVE CLINICAL BUZZER WARM-UP (THE PLAYABLE SPARK) */}
-      <section id="buzzer-warmup" className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-        <InteractiveQuizSpark
-          onEnterArena={() => onNavigate(primaryActionRoute)}
-          actionLabel={user ? 'Open My Dashboard' : 'Sign In & Register Now'}
-        />
-      </section>
-
-      {/* 4. GENUINE LIVE & UPCOMING FIRESTORE QUIZZES SPOTLIGHT (ONLY REAL RECORDS) */}
-      {publicQuizzes.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8 space-y-5">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
-            <div className="space-y-1">
-              <p className="text-xs font-bold tracking-wide text-teal-700">
-                Live From Cloud Firestore
-              </p>
-              <h2 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-                Featured Championships Open Now
-              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate(primaryActionRoute)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-sm bg-[#111B20] px-5 text-xs font-bold uppercase tracking-wider text-[#E8E8DE] hover:bg-[#1E2E36] transition-colors whitespace-nowrap"
+              >
+                <span>{user ? 'Open Portal' : 'Sign In to Portal'}</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate(primaryActionRoute)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-bold text-white hover:bg-slate-800 transition-colors"
-            >
-              <span>{user ? 'View All in Portal' : 'Sign In to Register'}</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {publicQuizzes.map((quiz, idx) => (
-              <motion.article
-                key={quiz.id}
-                initial={{ opacity: 0, y: 12 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.28, delay: idx * 0.05 }}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs hover:-translate-y-1 hover:border-teal-500 hover:shadow-lg transition-all duration-200"
-              >
-                <FlyerImage flyer={quiz.flyer} title={quiz.title} category={quiz.category} />
-                <div className="flex flex-1 flex-col justify-between p-5 space-y-4">
-                  <div className="space-y-2">
-                    <div className="text-xs text-slate-500">
-                      <span
-                        className={`font-bold ${
-                          quiz.status === 'LIVE'
-                            ? 'text-rose-600'
-                            : quiz.registrationOpen
-                              ? 'text-teal-700'
-                              : 'text-slate-600'
-                        }`}
-                      >
-                        {quiz.status === 'LIVE'
-                          ? 'Live Now'
-                          : quiz.registrationOpen
-                            ? 'Registration Open'
-                            : quiz.status}
-                      </span>
-                      <span aria-hidden="true"> · </span>
-                      <span>{quiz.category}</span>
+          ) : (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-stretch">
+              {/* Asymmetric Featured Lead Quiz (7 cols) */}
+              {leadQuiz && (
+                <motion.article
+                  initial={{ opacity: 0, y: 14 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.35 }}
+                  className={`flex flex-col justify-between overflow-hidden rounded-sm border border-[#111B20]/25 bg-[#F4F4EC] ${
+                    secondaryQuizzes.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'
+                  }`}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-12 flex-1">
+                    <div className="sm:col-span-5 bg-[#111B20]">
+                      <FlyerImage
+                        flyer={leadQuiz.flyer}
+                        title={leadQuiz.title}
+                        category={leadQuiz.category}
+                        className="h-full min-h-[220px]"
+                      />
                     </div>
-                    <h3 className="font-display text-base font-bold text-slate-900 group-hover:text-teal-800 transition-colors">
-                      {quiz.title}
-                    </h3>
-                    {quiz.shortDescription && (
-                      <p className="text-sm text-slate-600 line-clamp-2">{quiz.shortDescription}</p>
-                    )}
-                  </div>
+                    <div className="sm:col-span-7 flex flex-col justify-between p-6 space-y-5">
+                      <div className="space-y-3">
+                        <div className="font-mono text-[11px] uppercase tracking-wider text-[#75838A]">
+                          <span
+                            className={`font-bold ${
+                              leadQuiz.status === 'LIVE' ? 'text-rose-700' : 'text-[#111B20]'
+                            }`}
+                          >
+                            {leadQuiz.status === 'LIVE'
+                              ? 'Live Broadcast'
+                              : leadQuiz.registrationOpen
+                                ? 'Registration Open'
+                                : leadQuiz.status}
+                          </span>
+                          <span aria-hidden="true"> · </span>
+                          <span>{leadQuiz.category}</span>
+                          <span aria-hidden="true"> · </span>
+                          <span>{leadQuiz.competitionScope.replace('_', ' ')}</span>
+                        </div>
 
-                  <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-600">
-                    <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-                      <Calendar className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
-                      {quiz.quizStartsAt
-                        ? new Date(quiz.quizStartsAt).toLocaleDateString()
-                        : 'Schedule TBA'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(primaryActionRoute)}
-                      className="font-bold text-teal-700 hover:text-teal-900 transition-colors"
+                        <h3 className="font-display text-3xl font-extrabold uppercase leading-tight text-[#111B20]">
+                          {leadQuiz.title}
+                        </h3>
+
+                        {leadQuiz.shortDescription && (
+                          <p className="text-sm leading-relaxed text-[#111B20]/75 line-clamp-3">
+                            {leadQuiz.shortDescription}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#111B20]/15 pt-4">
+                        <div className="flex items-center gap-4 font-mono text-xs text-[#111B20]/80 tabular-nums">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                            {leadQuiz.quizStartsAt
+                              ? new Date(leadQuiz.quizStartsAt).toLocaleDateString()
+                              : 'Schedule TBA'}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                            {leadQuiz.durationMinutes} min
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(primaryActionRoute)}
+                          className="inline-flex min-h-[40px] items-center gap-2 rounded-sm bg-[#111B20] px-4 text-xs font-bold uppercase tracking-wider text-[#B9D96B] hover:bg-[#1E2E36] transition-colors whitespace-nowrap"
+                        >
+                          <span>{user ? 'Open Quiz' : 'Register'}</span>
+                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </motion.article>
+              )}
+
+              {/* Secondary Schedule Stack (5 cols) */}
+              {secondaryQuizzes.length > 0 && (
+                <div className="lg:col-span-5 flex flex-col divide-y divide-[#111B20]/20 border border-[#111B20]/25 bg-[#F4F4EC] rounded-sm">
+                  {secondaryQuizzes.slice(0, 4).map((quiz) => (
+                    <article
+                      key={quiz.id}
+                      className="flex flex-col justify-between gap-3 p-5 hover:bg-[#EAEAE0] transition-colors"
                     >
-                      {user ? 'Open Quiz →' : 'Register →'}
-                    </button>
-                  </div>
-                </div>
-              </motion.article>
-            ))}
-          </div>
-        </section>
-      )}
+                      <div className="space-y-1.5">
+                        <p className="font-mono text-[11px] uppercase tracking-wider text-[#75838A]">
+                          <span
+                            className={`font-bold ${
+                              quiz.status === 'LIVE' ? 'text-rose-700' : 'text-[#111B20]'
+                            }`}
+                          >
+                            {quiz.status === 'LIVE'
+                              ? 'Live Now'
+                              : quiz.registrationOpen
+                                ? 'Registration Open'
+                                : quiz.status}
+                          </span>
+                          <span aria-hidden="true"> · </span>
+                          <span>{quiz.category}</span>
+                        </p>
+                        <h3 className="font-display text-xl font-bold uppercase text-[#111B20]">
+                          {quiz.title}
+                        </h3>
+                      </div>
 
-      {/* 5. INTERACTIVE "INSIDE A LIVE QUIZ ROUND" ARENA PREVIEW */}
-      <section
-        id="live-format"
-        className="border-t border-slate-200 bg-gradient-to-b from-white via-[#f4f7fb] to-[#eef4fb]"
-      >
-        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-          <div className="max-w-2xl space-y-2">
-            <p className="text-xs font-bold tracking-wide text-indigo-700">
-              Synchronized Round Engine
-            </p>
-            <h2 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-              Not a Solo Test Form. A True Live Arena.
-            </h2>
-            <p className="text-sm leading-relaxed text-slate-600">
-              Explore the three synchronized live-quiz phases orchestrated by your Quiz Master in
-              real time across all participating medical colleges.
-            </p>
-          </div>
-
-          <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3">
-            {LIVE_ROUND_STAGES.map((stage) => (
-              <div
-                key={stage.id}
-                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
-              >
-                <div className="space-y-2">
-                  <p className={`font-mono text-xs font-bold tabular-nums ${stage.accent}`}>
-                    Stage {stage.step}
-                  </p>
-                  <h3 className="font-display text-base font-bold text-slate-900">
-                    {stage.title}
-                  </h3>
-                  <p className="text-xs leading-relaxed text-slate-600">{stage.summary}</p>
+                      <div className="flex items-center justify-between text-xs text-[#111B20]/75 font-mono tabular-nums">
+                        <span>
+                          {quiz.quizStartsAt
+                            ? new Date(quiz.quizStartsAt).toLocaleDateString()
+                            : 'Schedule TBA'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(primaryActionRoute)}
+                          className="font-sans text-xs font-bold uppercase tracking-wider text-[#111B20] underline underline-offset-4 hover:text-[#1E2E36]"
+                        >
+                          {user ? 'Open →' : 'Register →'}
+                        </button>
+                      </div>
+                    </article>
+                  ))}
                 </div>
-              </div>
-            ))}
-          </div>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* 6. INSTITUTIONAL RIGOR & INTEGRITY BENTO */}
-      <section className="border-t border-slate-200 bg-white">
-        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+      {/* ====================================================================
+          02 / THE CHALLENGE — FEATURED CHAMPIONSHIP + STAGE + BUZZER WARM-UP
+          ==================================================================== */}
+      <section
+        id="the-challenge"
+        className="relative bg-[#111B20] text-[#E8E8DE] border-b border-[#75838A]/25"
+      >
+        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8 space-y-12">
+          <EditorialSectionHeader
+            identifier="02 / THE CHALLENGE"
+            title="Synchronized Championship Engine"
+            subtitle="Engineered around live host question release, trusted backend timers, and auditorium-grade live leaderboards."
+            tone="dark"
+          />
+
           <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-5 overflow-hidden rounded-3xl border border-slate-200 bg-slate-900 shadow-sm">
-              <img
+            {/* Left: Scientific Atlas + 3 Live Stage Pillars */}
+            <div className="lg:col-span-5 flex flex-col justify-between gap-6 border border-[#75838A]/30 bg-[#0C1317] p-6 rounded-sm">
+              <NeuralAtlasIllustration className="mx-auto w-full max-w-[340px]" />
+
+              <div className="divide-y divide-[#75838A]/20 border-t border-[#75838A]/25">
+                {LIVE_ROUND_STAGES.map((stage) => (
+                  <div key={stage.step} className="py-4 first:pt-4 last:pb-0 space-y-1">
+                    <p className="font-mono text-[11px] font-bold tracking-[0.16em] uppercase text-[#66D6CB] tabular-nums">
+                      Phase {stage.step}
+                    </p>
+                    <h3 className="font-display text-xl font-bold uppercase text-[#E8E8DE]">
+                      {stage.title}
+                    </h3>
+                    <p className="text-xs leading-relaxed text-[#E8E8DE]/75">{stage.summary}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Right: Exhibition Stage Photography Slideshow */}
+            <div className="lg:col-span-7">
+              <HeroSlideshow />
+            </div>
+          </div>
+
+          {/* Interactive Warm-Up Case Arena */}
+          <InteractiveQuizSpark
+            onEnterArena={() => onNavigate(primaryActionRoute)}
+            actionLabel={user ? 'Open My Dashboard' : 'Sign In & Register Now'}
+          />
+        </div>
+      </section>
+
+      {/* ====================================================================
+          COMPETITION DIVISIONS & INSTITUTIONAL INTEGRITY
+          ==================================================================== */}
+      <section className="relative bg-[#0C1317] text-[#E8E8DE] border-b border-[#75838A]/25">
+        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8 space-y-14">
+          {/* Categories Index */}
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-center">
+            <div className="lg:col-span-4 space-y-4">
+              <p className="font-mono text-xs font-bold tracking-[0.18em] uppercase text-[#B9D96B]">
+                Championship Divisions
+              </p>
+              <h2 className="font-display text-4xl font-extrabold uppercase tracking-tight text-[#E8E8DE]">
+                Three Competitive Tiers
+              </h2>
+              <p className="text-sm leading-relaxed text-[#E8E8DE]/75">
+                Every examination belongs to an official tier with verified college eligibility
+                and standardized scoring rules.
+              </p>
+              <div className="grid grid-cols-2 gap-4 pt-2 border-t border-[#75838A]/25">
+                <HeartAtlasIllustration tone="dark" className="w-full max-w-[150px]" />
+                <MolecularAtlasIllustration className="w-full max-w-[150px]" />
+              </div>
+            </div>
+
+            <div className="lg:col-span-8 divide-y divide-[#75838A]/25 border border-[#75838A]/30 bg-[#111B20] rounded-sm">
+              {COMPETITION_TIERS.map((tier) => (
+                <div
+                  key={tier.scope}
+                  className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="space-y-1.5 max-w-xl">
+                    <div className="flex items-center gap-3 font-mono text-xs text-[#66D6CB]">
+                      <span>{tier.code}</span>
+                      <span aria-hidden="true">/</span>
+                      <span className="text-[#75838A] tabular-nums">
+                        {scopeCountMap[tier.scope]} Active or Archived Events
+                      </span>
+                    </div>
+                    <h3 className="font-display text-2xl font-bold uppercase text-[#E8E8DE]">
+                      {tier.label}
+                    </h3>
+                    <p className="text-xs sm:text-sm leading-relaxed text-[#E8E8DE]/75">
+                      {tier.description}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(primaryActionRoute)}
+                    className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-sm border border-[#75838A]/45 px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#B9D96B] hover:text-[#B9D96B] transition-colors whitespace-nowrap"
+                  >
+                    <span>Explore</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Institutional Rigor Split */}
+          <div className="grid grid-cols-1 items-stretch gap-8 border-t border-[#75838A]/25 pt-12 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <ExpandingImageReveal
                 src={teamImg}
-                alt="Medical students collaborating over clinical quiz cases"
-                referrerPolicy="no-referrer"
-                className="h-full min-h-[290px] w-full object-cover transition-transform duration-500 hover:scale-[1.03]"
+                alt="Medical students collaborating over clinical diagnostic cases"
+                aspectClass="aspect-[4/3] lg:h-full"
+                caption="Clinical Reasoning · Verified Campus Representation"
               />
             </div>
 
             <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
               <div className="space-y-2">
-                <p className="text-xs font-bold tracking-wide text-teal-700">
-                  Built for Competitive Fairness
+                <p className="font-mono text-xs font-semibold tracking-[0.16em] uppercase text-[#66D6CB]">
+                  Examination Governance
                 </p>
-                <h2 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-                  Institutional Rigor From Registration to Official Merit Lists
+                <h2 className="font-display text-3xl font-extrabold uppercase tracking-tight text-[#E8E8DE] sm:text-4xl">
+                  Institutional Rigor From Entry To Official Merit Lists
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 border-t border-slate-200 pt-6">
-                <div className="rounded-2xl border border-indigo-100 bg-indigo-50/45 p-5 space-y-2">
-                  <div className="flex items-center gap-2 text-indigo-800">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="rounded-sm border border-[#75838A]/30 bg-[#111B20] p-5 space-y-2">
+                  <div className="flex items-center gap-2 text-[#66D6CB]">
                     <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <h3 className="font-display text-base font-bold text-slate-900">
+                    <h3 className="font-display text-xl font-bold uppercase text-[#E8E8DE]">
                       01. Fair Integrity Signals
                     </h3>
                   </div>
-                  <p className="text-xs sm:text-sm leading-relaxed text-slate-600">
-                    Monitors fullscreen transitions, focus loss, visibility switches, and clipboard
-                    attempts with dynamic participant watermarks—reviewed fairly by administrators
-                    without automatic penalties.
+                  <p className="text-xs sm:text-sm leading-relaxed text-[#E8E8DE]/75">
+                    Tracks fullscreen exits, tab switches, focus changes, and clipboard attempts
+                    with dynamic participant watermarks—reviewed transparently without arbitrary
+                    penalties.
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-amber-100 bg-amber-50/45 p-5 space-y-2">
-                  <div className="flex items-center gap-2 text-amber-800">
+                <div className="rounded-sm border border-[#75838A]/30 bg-[#111B20] p-5 space-y-2">
+                  <div className="flex items-center gap-2 text-[#B9D96B]">
                     <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <h3 className="font-display text-base font-bold text-slate-900">
-                      02. Server-Isolated Answer Keys
+                    <h3 className="font-display text-xl font-bold uppercase text-[#E8E8DE]">
+                      02. Server-Isolated Keys
                     </h3>
                   </div>
-                  <p className="text-xs sm:text-sm leading-relaxed text-slate-600">
-                    Answer keys never reach participant browsers during active play. Negative
-                    marking, speed bonuses, and tie-breakers are computed server-side with admin
-                    approval before results publish.
+                  <p className="text-xs sm:text-sm leading-relaxed text-[#E8E8DE]/75">
+                    Answer keys never reach participant devices during play. Marks, negative
+                    scoring, and tie-breakers execute server-side prior to Admin result publication.
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#071928] to-[#0d2d3d] px-6 py-5 text-white">
-                <p className="text-xs sm:text-sm font-medium text-slate-200">
-                  Ready to claim your official IMA MSN Participant ID and join the 2026 season?
+              <div className="flex flex-wrap items-center justify-between gap-4 border border-[#B9D96B]/40 bg-[#172329] px-6 py-5 rounded-sm">
+                <p className="text-xs sm:text-sm font-medium text-[#E8E8DE]">
+                  Claim your official IMA MSN Participant ID and join the 2026 championship calendar.
                 </p>
                 <button
                   type="button"
                   onClick={() => onNavigate(primaryActionRoute)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 px-5 text-xs font-extrabold text-slate-950 hover:brightness-105 transition-all whitespace-nowrap"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all whitespace-nowrap"
                 >
-                  {user ? 'Go to My Dashboard' : 'Join with Google or Email'}
+                  <span>{user ? 'Go to My Dashboard' : 'Join With Google or Email'}</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
@@ -465,6 +659,141 @@ export function HomePage({ onNavigate }: HomePageProps) {
           </div>
         </div>
       </section>
+
+      {/* ====================================================================
+          03 / THE ARCHIVE — PREVIOUS COMPLETED QUIZZES (WARM IVORY)
+          ==================================================================== */}
+      <section className="relative bg-[#E8E8DE] text-[#111B20] border-b border-[#111B20]/15">
+        <div className="relative mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8 space-y-8">
+          <EditorialSectionHeader
+            identifier="03 / THE ARCHIVE"
+            title="Previous Championships"
+            subtitle="Completed IMA MSN quiz examinations preserved in the official 2026 record."
+            tone="ivory"
+          />
+
+          {previousQuizzes.length === 0 ? (
+            <div className="flex flex-col items-start justify-between gap-4 border border-[#111B20]/20 bg-[#F4F4EC] p-7 sm:flex-row sm:items-center rounded-sm">
+              <div className="space-y-1">
+                <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#75838A]">
+                  Season Ledger
+                </p>
+                <p className="font-display text-2xl font-bold uppercase text-[#111B20]">
+                  Completed Examinations Will Appear Here
+                </p>
+                <p className="text-sm text-[#111B20]/75">
+                  Once an examination concludes and closes, its official archive record appears here.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {previousQuizzes.map((quiz) => (
+                <article
+                  key={quiz.id}
+                  className="flex flex-col justify-between overflow-hidden rounded-sm border border-[#111B20]/20 bg-[#F4F4EC]"
+                >
+                  <FlyerImage flyer={quiz.flyer} title={quiz.title} category={quiz.category} />
+                  <div className="flex flex-1 flex-col justify-between p-5 space-y-4">
+                    <div className="space-y-2">
+                      <p className="font-mono text-[11px] uppercase tracking-wider text-[#75838A]">
+                        <span>{quiz.category}</span>
+                        <span aria-hidden="true"> · </span>
+                        <span className="text-[#111B20] font-semibold">
+                          {quiz.resultsPublished ? 'Results Published' : 'Completed'}
+                        </span>
+                      </p>
+                      <h3 className="font-display text-2xl font-bold uppercase text-[#111B20]">
+                        {quiz.title}
+                      </h3>
+                      {quiz.shortDescription && (
+                        <p className="text-xs leading-relaxed text-[#111B20]/75 line-clamp-2">
+                          {quiz.shortDescription}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-[#111B20]/15 pt-3 text-xs font-mono text-[#111B20]/80 tabular-nums">
+                      <span>
+                        {quiz.endedAt
+                          ? new Date(quiz.endedAt).toLocaleDateString()
+                          : quiz.quizStartsAt
+                            ? new Date(quiz.quizStartsAt).toLocaleDateString()
+                            : 'Completed'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate(primaryActionRoute)}
+                        className="font-sans text-xs font-bold uppercase tracking-wider text-[#111B20] underline underline-offset-4"
+                      >
+                        {quiz.resultsPublished ? 'View Results →' : 'View in Portal →'}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ====================================================================
+          04 / THE PODIUM — VERIFIED RESULTS & HONORS (ONLY WHEN REAL PUBLISHED RESULTS EXIST)
+          ==================================================================== */}
+      {verifiedPublishedQuizzes.length > 0 && (
+        <section className="relative bg-[#111B20] text-[#E8E8DE] border-b border-[#75838A]/25">
+          <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8 space-y-10">
+            <EditorialSectionHeader
+              identifier="04 / THE PODIUM"
+              title="Verified Official Results"
+              subtitle="Examinations whose final standings and rank-wise merit tables have been audited and approved by Administration."
+              tone="dark"
+            />
+
+            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+              <div className="lg:col-span-4 flex flex-col items-center justify-center border border-[#75838A]/30 bg-[#0C1317] p-8 rounded-sm space-y-4 text-center">
+                <ChampionshipPodiumEmblem className="w-full max-w-[230px]" />
+                <p className="font-mono text-[11px] tracking-[0.16em] uppercase text-[#B9D96B]">
+                  {verifiedPublishedQuizzes.length} Verified Result Table
+                  {verifiedPublishedQuizzes.length === 1 ? '' : 's'} Published
+                </p>
+              </div>
+
+              <div className="lg:col-span-8 divide-y divide-[#75838A]/25 border border-[#75838A]/30 bg-[#172329] rounded-sm">
+                {verifiedPublishedQuizzes.map((quiz) => (
+                  <div
+                    key={quiz.id}
+                    className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="space-y-1">
+                      <p className="font-mono text-[11px] uppercase tracking-wider text-[#B9D96B]">
+                        Official Merit Published · {quiz.category}
+                      </p>
+                      <h3 className="font-display text-2xl font-bold uppercase text-[#E8E8DE]">
+                        {quiz.title}
+                      </h3>
+                      <p className="font-mono text-xs text-[#75838A] tabular-nums">
+                        {quiz.endedAt
+                          ? `Concluded ${new Date(quiz.endedAt).toLocaleDateString()}`
+                          : 'Verified Archive'}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(primaryActionRoute)}
+                      className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-sm bg-[#B9D96B] px-5 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all whitespace-nowrap"
+                    >
+                      <span>{user ? 'Inspect Official Standings' : 'Sign In for Merit List'}</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
     </main>
   );
 }

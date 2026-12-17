@@ -12,8 +12,6 @@ interface SlideItem {
   src: string;
   alt: string;
   kicker: string;
-  kickerColor: string;
-  accentBarClass: string;
   title: string;
   caption: string;
 }
@@ -24,8 +22,6 @@ const HERO_SLIDES: SlideItem[] = [
     src: stageImg,
     alt: 'Medical students seated in an auditorium during a national medical quiz championship stage finale',
     kicker: 'National Council Finale Stage',
-    kickerColor: 'text-teal-300',
-    accentBarClass: 'bg-gradient-to-r from-teal-400 to-cyan-300',
     title: 'One Host. One Clock. Every Campus Synced.',
     caption:
       'Questions release simultaneously across every participant device as the Quiz Master advances rounds live.',
@@ -35,8 +31,6 @@ const HERO_SLIDES: SlideItem[] = [
     src: buzzerImg,
     alt: 'Medical students in white clinical coats poised over illuminated quiz buzzers',
     kicker: 'High-Speed Clinical Buzzer',
-    kickerColor: 'text-rose-300',
-    accentBarClass: 'bg-gradient-to-r from-rose-400 to-amber-300',
     title: 'Precision Meets Split-Second Recall',
     caption:
       'Server-verified response timers capture accuracy and reaction speed down to the millisecond.',
@@ -46,8 +40,6 @@ const HERO_SLIDES: SlideItem[] = [
     src: diagnosticsImg,
     alt: 'Modern auditorium projection showing glowing teal cardiac ECG waveforms and radiological anatomy',
     kicker: 'Visual Diagnostic Rounds',
-    kickerColor: 'text-sky-300',
-    accentBarClass: 'bg-gradient-to-r from-sky-400 to-indigo-400',
     title: 'Built for Real Clinical Case Vignettes',
     caption:
       'From ECG strips and neuroimaging to rapid-fire pharmacology across national and state rounds.',
@@ -57,8 +49,6 @@ const HERO_SLIDES: SlideItem[] = [
     src: teamImg,
     alt: 'Medical students collaborating over clinical case questions in a contemporary atrium',
     kicker: 'Intercollege & State Qualifiers',
-    kickerColor: 'text-emerald-300',
-    accentBarClass: 'bg-gradient-to-r from-emerald-400 to-teal-300',
     title: 'Compete Across Medical Colleges Nationwide',
     caption:
       'Seamless registration, official IMA MSN Participant IDs, and transparent college-wise standings.',
@@ -68,8 +58,6 @@ const HERO_SLIDES: SlideItem[] = [
     src: trophyImg,
     alt: 'National championship trophy illuminated on an architectural stage podium',
     kicker: 'Verified Merit & Official Honors',
-    kickerColor: 'text-amber-300',
-    accentBarClass: 'bg-gradient-to-r from-amber-400 to-orange-400',
     title: 'Dynamic Live Leaderboards & Certified Results',
     caption:
       'Project live standings mid-quiz or publish admin-verified final scorecards with full answer reviews.',
@@ -102,16 +90,16 @@ export function HeroSlideshow() {
 
   return (
     <div
-      className="relative flex h-full min-h-[360px] sm:min-h-[430px] lg:min-h-[500px] w-full flex-col justify-end overflow-hidden rounded-2xl border border-white/15 bg-[#071522] shadow-2xl shadow-black/40"
+      className="relative flex h-full min-h-[340px] sm:min-h-[420px] lg:min-h-[480px] w-full flex-col justify-end overflow-hidden rounded-sm border border-[#75838A]/35 bg-[#0C1317]"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       aria-roledescription="carousel"
-      aria-label="IMA MSN Live Quiz Highlights"
+      aria-label="IMA MSN Live Championship Exhibition Highlights"
     >
       <AnimatePresence mode="sync" initial={false}>
         <motion.div
           key={current.id}
-          initial={{ opacity: 0, scale: 1.06 }}
+          initial={{ opacity: 0, scale: 1.04 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0 }}
           transition={{
@@ -129,15 +117,15 @@ export function HeroSlideshow() {
         </motion.div>
       </AnimatePresence>
 
-      {/* Rich cinema scrim + subtle teal/amber corner highlight */}
+      {/* Architectural cinema scrim */}
       <div
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#05101a]/95 via-[#071828]/45 to-[#06131f]/25"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#111B20] via-[#111B20]/55 to-[#111B20]/25"
         aria-hidden="true"
       />
 
-      {/* Top slide index & playback controls */}
+      {/* Top exhibition frame bar */}
       <div className="relative z-10 flex items-center justify-between px-5 pt-4 sm:px-6 sm:pt-5">
-        <span className="font-mono text-xs font-semibold tracking-wider text-amber-300 tabular-nums">
+        <span className="font-mono text-[11px] font-semibold tracking-[0.16em] uppercase text-[#B9D96B] tabular-nums">
           0{index + 1} / 0{HERO_SLIDES.length} · {current.kicker}
         </span>
 
@@ -146,7 +134,7 @@ export function HeroSlideshow() {
             type="button"
             onClick={() => setPaused((p) => !p)}
             aria-label={paused ? 'Play slideshow' : 'Pause slideshow'}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-slate-950/60 text-white backdrop-blur-md hover:bg-slate-900/90 transition-colors focus-visible:outline-2 focus-visible:outline-teal-300"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-[#75838A]/45 bg-[#111B20]/80 text-[#E8E8DE] hover:border-[#66D6CB] transition-colors"
           >
             {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
           </button>
@@ -154,7 +142,7 @@ export function HeroSlideshow() {
             type="button"
             onClick={goPrev}
             aria-label="Previous slide"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-slate-950/60 text-white backdrop-blur-md hover:bg-slate-900/90 transition-colors focus-visible:outline-2 focus-visible:outline-teal-300"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-[#75838A]/45 bg-[#111B20]/80 text-[#E8E8DE] hover:border-[#66D6CB] transition-colors"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -162,14 +150,14 @@ export function HeroSlideshow() {
             type="button"
             onClick={goNext}
             aria-label="Next slide"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-slate-950/60 text-white backdrop-blur-md hover:bg-slate-900/90 transition-colors focus-visible:outline-2 focus-visible:outline-teal-300"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-[#75838A]/45 bg-[#111B20]/80 text-[#E8E8DE] hover:border-[#66D6CB] transition-colors"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
       </div>
 
-      {/* Bottom editorial caption + colorful progress selectors */}
+      {/* Bottom caption & progress selector strip */}
       <div className="relative z-10 mt-auto p-5 sm:p-6 space-y-4">
         <AnimatePresence mode="wait">
           <motion.div
@@ -180,21 +168,20 @@ export function HeroSlideshow() {
             transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
             className="space-y-1.5 max-w-xl"
           >
-            <p className={`text-xs font-bold tracking-wide ${current.kickerColor}`}>
+            <p className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-[#66D6CB]">
               {current.kicker}
             </p>
-            <h2 className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+            <h3 className="font-display text-2xl font-bold tracking-tight uppercase text-[#E8E8DE] sm:text-3xl">
               {current.title}
-            </h2>
-            <p className="text-xs leading-relaxed text-slate-200 sm:text-sm">{current.caption}</p>
+            </h3>
+            <p className="text-xs leading-relaxed text-[#E8E8DE]/80 sm:text-sm">{current.caption}</p>
           </motion.div>
         </AnimatePresence>
 
-        {/* Interactive multi-slide thumbnail bar */}
         <div
-          className="grid grid-cols-5 gap-2.5 pt-1"
+          className="grid grid-cols-5 gap-2 pt-1"
           role="tablist"
-          aria-label="Choose slideshow highlight"
+          aria-label="Choose exhibition frame"
         >
           {HERO_SLIDES.map((slide, i) => {
             const isActive = i === index;
@@ -206,13 +193,13 @@ export function HeroSlideshow() {
                 aria-selected={isActive}
                 aria-label={`Slide ${i + 1}: ${slide.kicker}`}
                 onClick={() => setIndex(i)}
-                className="group relative flex flex-col gap-1.5 focus-visible:outline-2 focus-visible:outline-teal-300 rounded"
+                className="group relative flex flex-col gap-1.5 rounded-sm focus-visible:outline-2 focus-visible:outline-[#66D6CB]"
               >
                 <div
-                  className={`relative h-9 sm:h-11 w-full overflow-hidden rounded-lg border transition-all ${
+                  className={`relative h-9 sm:h-11 w-full overflow-hidden rounded-sm border transition-all ${
                     isActive
-                      ? 'border-amber-300 ring-1 ring-amber-300/60 opacity-100 scale-[1.02]'
-                      : 'border-white/20 opacity-60 hover:opacity-90'
+                      ? 'border-[#B9D96B] opacity-100'
+                      : 'border-[#75838A]/35 opacity-60 hover:opacity-90'
                   }`}
                 >
                   <img
@@ -222,7 +209,7 @@ export function HeroSlideshow() {
                     className="h-full w-full object-cover"
                   />
                 </div>
-                <span className="h-1 w-full overflow-hidden rounded-full bg-white/20">
+                <span className="h-[2px] w-full overflow-hidden bg-[#75838A]/30">
                   {isActive && (
                     <motion.span
                       key={`${current.id}-${paused ? 'paused' : 'play'}`}
@@ -233,11 +220,11 @@ export function HeroSlideshow() {
                         ease: 'linear',
                       }}
                       style={{ transformOrigin: 'left center' }}
-                      className={`block h-full w-full ${slide.accentBarClass}`}
+                      className="block h-full w-full bg-[#B9D96B]"
                     />
                   )}
                   {!isActive && i < index && (
-                    <span className="block h-full w-full bg-white/70" />
+                    <span className="block h-full w-full bg-[#66D6CB]/75" />
                   )}
                 </span>
               </button>

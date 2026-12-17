@@ -78,19 +78,16 @@ export function UserManagementSection({
 }: UserManagementSectionProps) {
   const [search, setSearch] = useState('');
 
-  // Create / Edit / Inspect modal state
   const [modalMode, setModalMode] = useState<'create' | 'edit' | 'view' | null>(null);
   const [selectedUser, setSelectedUser] = useState<AdminUserDirectoryEntry | null>(null);
   const [form, setForm] = useState<UserFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
-  // Ban modal state
   const [banTarget, setBanTarget] = useState<AdminUserDirectoryEntry | null>(null);
   const [banReason, setBanReason] = useState('');
   const [banBusy, setBanBusy] = useState(false);
 
-  // Delete confirmation modal state
   const [deleteTarget, setDeleteTarget] = useState<AdminUserDirectoryEntry | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
@@ -205,7 +202,11 @@ export function UserManagementSection({
     }
   };
 
-  const handleToggleBan = async (target: AdminUserDirectoryEntry, shouldBan: boolean, reason?: string) => {
+  const handleToggleBan = async (
+    target: AdminUserDirectoryEntry,
+    shouldBan: boolean,
+    reason?: string
+  ) => {
     setBanBusy(true);
     try {
       await apiRequest(`/api/admin/users/${target.id}/ban`, {
@@ -233,7 +234,10 @@ export function UserManagementSection({
     setDeleteBusy(true);
     try {
       await apiRequest(`/api/admin/users/${deleteTarget.id}`, { method: 'DELETE' });
-      onFeedback('success', `Permanently deleted account ${deleteTarget.fullName} (${deleteTarget.email}).`);
+      onFeedback(
+        'success',
+        `Permanently deleted account ${deleteTarget.fullName} (${deleteTarget.email}).`
+      );
       setDeleteTarget(null);
       await onChanged();
     } catch (err) {
@@ -246,20 +250,27 @@ export function UserManagementSection({
   const isProtected = (entry: AdminUserDirectoryEntry) =>
     Boolean(entry.isSuperAdmin || entry.id === currentUserId);
 
+  const labelClass =
+    'block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A6B1B6]';
+  const inputClass =
+    'mt-1 w-full min-h-[40px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-sm text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none disabled:opacity-50';
+
   return (
     <section className="space-y-5">
       {/* Directory Metrics Strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-px rounded-sm border border-[#75838A]/30 bg-[#75838A]/25 sm:grid-cols-5">
         {[
-          { label: 'Total Accounts', value: counts.total },
-          { label: 'Administrators', value: counts.admins },
-          { label: 'Quiz Masters', value: counts.quizMasters },
-          { label: 'Participants', value: counts.participants },
-          { label: 'Banned Accounts', value: counts.banned },
+          { label: 'Total Accounts', value: counts.total, text: 'text-[#E8E8DE]' },
+          { label: 'Administrators', value: counts.admins, text: 'text-[#B9D96B]' },
+          { label: 'Quiz Masters', value: counts.quizMasters, text: 'text-[#66D6CB]' },
+          { label: 'Participants', value: counts.participants, text: 'text-[#E8E8DE]' },
+          { label: 'Banned Accounts', value: counts.banned, text: 'text-rose-400' },
         ].map((item) => (
-          <div key={item.label} className="rounded-xl border border-slate-200 bg-white p-4">
-            <p className="text-xs text-slate-500">{item.label}</p>
-            <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-900">
+          <div key={item.label} className="bg-[#172329] p-4">
+            <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#75838A]">
+              {item.label}
+            </p>
+            <p className={`mt-1.5 font-mono text-2xl font-bold tabular-nums ${item.text}`}>
               {item.value}
             </p>
           </div>
@@ -267,11 +278,11 @@ export function UserManagementSection({
       </div>
 
       {/* Controls Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-sm border border-[#75838A]/30 bg-[#172329] p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
           <div className="relative flex-1 max-w-md">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#75838A]"
               aria-hidden="true"
             />
             <input
@@ -279,7 +290,7 @@ export function UserManagementSection({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by name, email, ID, college, mobile..."
-              className="w-full min-h-[40px] rounded-lg border border-slate-300 pl-9 pr-3 text-xs text-slate-900 focus:border-teal-800 focus:outline-none"
+              className="w-full min-h-[40px] rounded-sm border border-[#75838A]/35 bg-[#111B20] pl-9 pr-3 text-xs text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none"
             />
           </div>
 
@@ -287,7 +298,7 @@ export function UserManagementSection({
             aria-label="Filter by role"
             value={roleFilter}
             onChange={(e) => onFilterChange(e.target.value as 'ALL' | UserRole, statusFilter)}
-            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700"
+            className="min-h-[40px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-xs font-medium text-[#E8E8DE] focus:border-[#66D6CB] focus:outline-none"
           >
             <option value="ALL">All Roles</option>
             <option value="ADMIN">Administrators</option>
@@ -298,8 +309,10 @@ export function UserManagementSection({
           <select
             aria-label="Filter by status"
             value={statusFilter}
-            onChange={(e) => onFilterChange(roleFilter, e.target.value as 'ALL' | 'ACTIVE' | 'BANNED')}
-            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700"
+            onChange={(e) =>
+              onFilterChange(roleFilter, e.target.value as 'ALL' | 'ACTIVE' | 'BANNED')
+            }
+            className="min-h-[40px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-xs font-medium text-[#E8E8DE] focus:border-[#66D6CB] focus:outline-none"
           >
             <option value="ALL">All Statuses</option>
             <option value="ACTIVE">Active Only</option>
@@ -310,7 +323,7 @@ export function UserManagementSection({
         <button
           type="button"
           onClick={openCreateModal}
-          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-lg bg-teal-900 px-4 text-xs font-semibold text-white hover:bg-teal-800 transition-colors"
+          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] transition-colors"
         >
           <UserPlus className="h-4 w-4" aria-hidden="true" />
           Add User Account
@@ -318,10 +331,10 @@ export function UserManagementSection({
       </div>
 
       {/* Directory Table */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-hidden rounded-sm border border-[#75838A]/30 bg-[#172329]">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          <table className="min-w-full divide-y divide-[#75838A]/25 text-left text-xs">
+            <thead className="bg-[#0C1317] font-mono text-[11px] font-semibold uppercase tracking-wider text-[#75838A]">
               <tr>
                 <th className="px-4 py-3">User &amp; ID</th>
                 <th className="px-4 py-3">Role</th>
@@ -331,23 +344,26 @@ export function UserManagementSection({
                 <th className="px-4 py-3 text-right">Controls</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#75838A]/20">
               {filteredUsers.map((entry) => {
                 const locked = isProtected(entry);
                 return (
-                  <tr key={entry.id} className={entry.isBanned ? 'bg-red-50/40' : 'hover:bg-slate-50/60'}>
+                  <tr
+                    key={entry.id}
+                    className={entry.isBanned ? 'bg-rose-950/20' : 'hover:bg-[#111B20]/60'}
+                  >
                     <td className="px-4 py-3.5 align-top">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-semibold text-slate-900">{entry.fullName}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-[#E8E8DE]">{entry.fullName}</span>
                         {entry.isSuperAdmin && (
-                          <span className="inline-flex items-center gap-1 rounded bg-teal-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                          <span className="inline-flex items-center gap-1 rounded-sm border border-[#B9D96B]/40 bg-[#B9D96B]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#B9D96B]">
                             <Shield className="h-2.5 w-2.5" aria-hidden="true" />
                             Super Admin
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 text-slate-600">{entry.email}</p>
-                      <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                      <p className="mt-0.5 text-[#A6B1B6]">{entry.email}</p>
+                      <p className="mt-0.5 font-mono text-[11px] text-[#75838A]">
                         ID: {entry.id}
                         {entry.participantId ? ` · ${entry.participantId}` : ''}
                       </p>
@@ -355,26 +371,29 @@ export function UserManagementSection({
 
                     <td className="px-4 py-3.5 align-top whitespace-nowrap">
                       <span
-                        className={`inline-block rounded px-2 py-0.5 text-[11px] font-semibold ${
+                        className={`inline-block rounded-sm border px-2 py-0.5 font-mono text-[11px] font-semibold ${
                           entry.role === 'ADMIN'
-                            ? 'bg-slate-900 text-white'
+                            ? 'border-[#B9D96B]/40 bg-[#B9D96B]/12 text-[#B9D96B]'
                             : entry.role === 'QUIZ_MASTER'
-                              ? 'bg-teal-50 text-teal-900 border border-teal-200'
-                              : 'bg-slate-100 text-slate-700 border border-slate-200'
+                              ? 'border-[#66D6CB]/40 bg-[#66D6CB]/12 text-[#66D6CB]'
+                              : 'border-[#75838A]/35 bg-[#111B20] text-[#E8E8DE]'
                         }`}
                       >
                         {entry.role.replace('_', ' ')}
                       </span>
                     </td>
 
-                    <td className="px-4 py-3.5 align-top text-slate-600 max-w-xs">
+                    <td className="px-4 py-3.5 align-top text-[#A6B1B6] max-w-xs">
                       {entry.participantProfile ? (
                         <div className="space-y-0.5">
-                          <p className="font-medium text-slate-800">{entry.participantProfile.college}</p>
-                          <p className="text-[11px] text-slate-500">
-                            Batch {entry.participantProfile.batchYear} · {entry.participantProfile.state}
+                          <p className="font-medium text-[#E8E8DE]">
+                            {entry.participantProfile.college}
                           </p>
-                          <p className="font-mono text-[11px] text-slate-500">
+                          <p className="text-[11px] text-[#75838A]">
+                            Batch {entry.participantProfile.batchYear} ·{' '}
+                            {entry.participantProfile.state}
+                          </p>
+                          <p className="font-mono text-[11px] text-[#75838A]">
                             Mobile: {entry.participantProfile.mobileNumber}
                             {entry.participantProfile.studentId
                               ? ` · SID: ${entry.participantProfile.studentId}`
@@ -383,39 +402,39 @@ export function UserManagementSection({
                         </div>
                       ) : (
                         <div className="space-y-0.5">
-                          <p className="font-medium text-slate-800">
+                          <p className="font-medium text-[#E8E8DE]">
                             {entry.organization || 'IMA MSN National Council 2026'}
                           </p>
                           {entry.designation && (
-                            <p className="text-[11px] text-slate-500">{entry.designation}</p>
+                            <p className="text-[11px] text-[#75838A]">{entry.designation}</p>
                           )}
                         </div>
                       )}
                     </td>
 
-                    <td className="px-4 py-3.5 align-top whitespace-nowrap text-slate-600">
+                    <td className="px-4 py-3.5 align-top whitespace-nowrap font-mono text-[#A6B1B6]">
                       <p>{entry.registrationCount} registrations</p>
-                      <p className="text-[11px] text-slate-500">{entry.sessionCount} sessions</p>
+                      <p className="text-[11px] text-[#75838A]">{entry.sessionCount} sessions</p>
                     </td>
 
                     <td className="px-4 py-3.5 align-top">
                       {entry.isBanned ? (
                         <div className="space-y-1">
-                          <span className="inline-flex items-center gap-1 rounded bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800">
+                          <span className="inline-flex items-center gap-1 rounded-sm border border-rose-500/40 bg-rose-950/35 px-2 py-0.5 font-mono text-[11px] font-semibold text-rose-300">
                             BANNED
                           </span>
                           {entry.banReason && (
-                            <p className="text-[11px] text-red-700 max-w-[180px] leading-snug">
+                            <p className="text-[11px] text-rose-300 max-w-[180px] leading-snug">
                               {entry.banReason}
                             </p>
                           )}
                         </div>
                       ) : !entry.isActive ? (
-                        <span className="inline-flex items-center rounded bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                        <span className="inline-flex items-center rounded-sm border border-amber-400/40 bg-amber-950/30 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-300">
                           INACTIVE
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                        <span className="inline-flex items-center gap-1 text-[#B9D96B] font-semibold">
                           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Active
                         </span>
@@ -428,7 +447,7 @@ export function UserManagementSection({
                           type="button"
                           onClick={() => openInspectOrEdit(entry, 'view')}
                           title="View full user details"
-                          className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-sm border border-[#75838A]/35 bg-[#111B20] px-2.5 text-[11px] font-semibold text-[#E8E8DE] hover:border-[#66D6CB] transition-colors"
                         >
                           <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                           View
@@ -437,7 +456,7 @@ export function UserManagementSection({
                           type="button"
                           onClick={() => openInspectOrEdit(entry, 'edit')}
                           title="Edit user account"
-                          className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-sm border border-[#75838A]/35 bg-[#111B20] px-2.5 text-[11px] font-semibold text-[#E8E8DE] hover:border-[#66D6CB] transition-colors"
                         >
                           <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                           Edit
@@ -448,7 +467,7 @@ export function UserManagementSection({
                               type="button"
                               onClick={() => void handleToggleBan(entry, false)}
                               disabled={banBusy}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-sm border border-[#B9D96B]/40 bg-[#111B20] px-2.5 text-[11px] font-semibold text-[#B9D96B] hover:bg-[#B9D96B]/10"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                               Unban
@@ -460,7 +479,7 @@ export function UserManagementSection({
                                 setBanTarget(entry);
                                 setBanReason('');
                               }}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-sm border border-amber-400/40 bg-[#111B20] px-2.5 text-[11px] font-semibold text-amber-300 hover:bg-amber-950/30"
                             >
                               <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                               Ban
@@ -470,7 +489,7 @@ export function UserManagementSection({
                           <button
                             type="button"
                             onClick={() => setDeleteTarget(entry)}
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 text-[11px] font-semibold text-red-700 hover:bg-red-50"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-sm border border-rose-500/35 bg-[#111B20] px-2.5 text-[11px] font-semibold text-rose-400 hover:bg-rose-950/35"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             Delete
@@ -484,7 +503,7 @@ export function UserManagementSection({
 
               {filteredUsers.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-10 text-center text-[#75838A]">
                     {loadingList
                       ? 'Loading user accounts...'
                       : 'No user accounts match your current search or filter criteria.'}
@@ -496,8 +515,8 @@ export function UserManagementSection({
         </div>
 
         {(hasMore || loadingMore) && (
-          <div className="flex flex-col gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-slate-500">
+          <div className="flex flex-col gap-2 border-t border-[#75838A]/25 bg-[#0C1317] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-[#75838A]">
               Showing {users.length} loaded account{users.length === 1 ? '' : 's'}
               {search.trim() ? ' — load more to extend local search' : ''}.
             </p>
@@ -505,7 +524,7 @@ export function UserManagementSection({
               type="button"
               disabled={loadingMore}
               onClick={() => void onLoadMore()}
-              className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+              className="min-h-[36px] rounded-sm border border-[#75838A]/40 bg-[#172329] px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB] disabled:opacity-60 transition-colors"
             >
               {loadingMore ? 'Loading more...' : 'Load More Accounts'}
             </button>
@@ -516,14 +535,14 @@ export function UserManagementSection({
       {/* VIEW / CREATE / EDIT USER MODAL */}
       {modalMode && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C1317]/80 p-4 overflow-y-auto backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-xl rounded-xl border border-slate-200 bg-white shadow-xl my-8">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <div className="w-full max-w-xl rounded-sm border border-[#75838A]/40 bg-[#172329] shadow-2xl my-8">
+            <div className="flex items-center justify-between border-b border-[#75838A]/30 bg-[#0C1317] px-5 py-4">
               <div>
-                <h2 className="font-display text-base font-bold text-slate-900">
+                <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#E8E8DE]">
                   {modalMode === 'create'
                     ? 'Add New User Account'
                     : modalMode === 'edit'
@@ -531,7 +550,7 @@ export function UserManagementSection({
                       : `User Record · ${selectedUser?.fullName}`}
                 </h2>
                 {selectedUser && (
-                  <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                  <p className="mt-0.5 font-mono text-[11px] text-[#75838A]">
                     Account ID: {selectedUser.id}
                     {selectedUser.participantId ? ` · Participant ID: ${selectedUser.participantId}` : ''}
                   </p>
@@ -541,7 +560,7 @@ export function UserManagementSection({
                 type="button"
                 onClick={() => setModalMode(null)}
                 aria-label="Close modal"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-sm text-[#75838A] hover:bg-[#172329] hover:text-[#E8E8DE]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -550,24 +569,24 @@ export function UserManagementSection({
             {modalMode === 'view' && selectedUser ? (
               <div className="p-5 space-y-4 text-xs">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">Full Name</p>
-                    <p className="mt-0.5 font-semibold text-slate-900">{selectedUser.fullName}</p>
+                  <div className="rounded-sm border border-[#75838A]/25 bg-[#111B20] p-3">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">Full Name</p>
+                    <p className="mt-0.5 font-semibold text-[#E8E8DE]">{selectedUser.fullName}</p>
                   </div>
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">Email Address</p>
-                    <p className="mt-0.5 font-semibold text-slate-900">{selectedUser.email}</p>
+                  <div className="rounded-sm border border-[#75838A]/25 bg-[#111B20] p-3">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">Email Address</p>
+                    <p className="mt-0.5 font-semibold text-[#E8E8DE]">{selectedUser.email}</p>
                   </div>
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">Role</p>
-                    <p className="mt-0.5 font-semibold text-slate-900">
+                  <div className="rounded-sm border border-[#75838A]/25 bg-[#111B20] p-3">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">Role</p>
+                    <p className="mt-0.5 font-semibold text-[#66D6CB]">
                       {selectedUser.role.replace('_', ' ')}
                       {selectedUser.isSuperAdmin ? ' (Super Admin)' : ''}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">Portal Access Status</p>
-                    <p className="mt-0.5 font-semibold text-slate-900">
+                  <div className="rounded-sm border border-[#75838A]/25 bg-[#111B20] p-3">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">Portal Access Status</p>
+                    <p className="mt-0.5 font-semibold text-[#E8E8DE]">
                       {selectedUser.isBanned
                         ? `BANNED${selectedUser.banReason ? ` — ${selectedUser.banReason}` : ''}`
                         : selectedUser.isActive
@@ -575,70 +594,79 @@ export function UserManagementSection({
                           : 'Inactive'}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">Organization / Institution</p>
-                    <p className="mt-0.5 font-semibold text-slate-900">
+                  <div className="rounded-sm border border-[#75838A]/25 bg-[#111B20] p-3">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">Organization / Institution</p>
+                    <p className="mt-0.5 font-semibold text-[#E8E8DE]">
                       {selectedUser.organization || '—'}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                    <p className="text-[11px] text-slate-500">Designation</p>
-                    <p className="mt-0.5 font-semibold text-slate-900">
+                  <div className="rounded-sm border border-[#75838A]/25 bg-[#111B20] p-3">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">Designation</p>
+                    <p className="mt-0.5 font-semibold text-[#E8E8DE]">
                       {selectedUser.designation || '—'}
                     </p>
                   </div>
                 </div>
 
                 {selectedUser.participantProfile && (
-                  <div className="rounded-lg border border-teal-200 bg-teal-50/40 p-4 space-y-2">
-                    <p className="font-semibold text-teal-900">Participant Profile Details</p>
-                    <div className="grid grid-cols-2 gap-2 text-slate-700">
+                  <div className="rounded-sm border border-[#66D6CB]/35 bg-[#111B20] p-4 space-y-2">
+                    <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#66D6CB]">
+                      Participant Profile Details
+                    </p>
+                    <div className="grid grid-cols-2 gap-2 text-[#A6B1B6]">
                       <p>
-                        <span className="text-slate-500">Participant ID:</span>{' '}
-                        <span className="font-mono font-semibold">
+                        <span className="text-[#75838A]">Participant ID:</span>{' '}
+                        <span className="font-mono font-semibold text-[#E8E8DE]">
                           {selectedUser.participantProfile.participantId}
                         </span>
                       </p>
                       <p>
-                        <span className="text-slate-500">Mobile:</span>{' '}
-                        <span className="font-mono">{selectedUser.participantProfile.mobileNumber}</span>
+                        <span className="text-[#75838A]">Mobile:</span>{' '}
+                        <span className="font-mono text-[#E8E8DE]">
+                          {selectedUser.participantProfile.mobileNumber}
+                        </span>
                       </p>
                       <p className="col-span-2">
-                        <span className="text-slate-500">Medical College:</span>{' '}
-                        {selectedUser.participantProfile.college}
+                        <span className="text-[#75838A]">Medical College:</span>{' '}
+                        <span className="text-[#E8E8DE]">{selectedUser.participantProfile.college}</span>
                       </p>
                       <p>
-                        <span className="text-slate-500">Batch Year:</span>{' '}
-                        {selectedUser.participantProfile.batchYear}
+                        <span className="text-[#75838A]">Batch Year:</span>{' '}
+                        <span className="text-[#E8E8DE]">{selectedUser.participantProfile.batchYear}</span>
                       </p>
                       <p>
-                        <span className="text-slate-500">State / UT:</span>{' '}
-                        {selectedUser.participantProfile.state}
+                        <span className="text-[#75838A]">State / UT:</span>{' '}
+                        <span className="text-[#E8E8DE]">{selectedUser.participantProfile.state}</span>
                       </p>
                       <p>
-                        <span className="text-slate-500">Student ID:</span>{' '}
-                        {selectedUser.participantProfile.studentId || '—'}
+                        <span className="text-[#75838A]">Student ID:</span>{' '}
+                        <span className="text-[#E8E8DE]">
+                          {selectedUser.participantProfile.studentId || '—'}
+                        </span>
                       </p>
                       <p>
-                        <span className="text-slate-500">Activity:</span>{' '}
-                        {selectedUser.registrationCount} registrations · {selectedUser.sessionCount} sessions
+                        <span className="text-[#75838A]">Activity:</span>{' '}
+                        <span className="text-[#E8E8DE]">
+                          {selectedUser.registrationCount} registrations · {selectedUser.sessionCount}{' '}
+                          sessions
+                        </span>
                       </p>
                     </div>
                   </div>
                 )}
 
-                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <div className="flex justify-end gap-2 pt-2 border-t border-[#75838A]/25">
                   <button
                     type="button"
                     onClick={() => openInspectOrEdit(selectedUser, 'edit')}
-                    className="min-h-[40px] rounded-lg bg-teal-900 px-4 text-xs font-semibold text-white hover:bg-teal-800"
+                    className="min-h-[40px] rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] transition-colors"
                   >
                     Edit Details
                   </button>
                   <button
                     type="button"
                     onClick={() => setModalMode(null)}
-                    className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="min-h-[40px] rounded-sm border border-[#75838A]/40 bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB]"
                   >
                     Close
                   </button>
@@ -649,7 +677,7 @@ export function UserManagementSection({
                 {modalError && (
                   <div
                     role="alert"
-                    className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800"
+                    className="rounded-sm border border-rose-500/40 bg-rose-950/35 px-3.5 py-2.5 text-xs font-medium text-rose-200"
                   >
                     {modalError}
                   </div>
@@ -657,7 +685,7 @@ export function UserManagementSection({
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="adm-u-name" className="block text-xs font-semibold text-slate-700">
+                    <label htmlFor="adm-u-name" className={labelClass}>
                       Full Name *
                     </label>
                     <input
@@ -666,11 +694,11 @@ export function UserManagementSection({
                       required
                       value={form.fullName}
                       onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                      className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 px-3 text-sm"
+                      className={inputClass}
                     />
                   </div>
                   <div>
-                    <label htmlFor="adm-u-email" className="block text-xs font-semibold text-slate-700">
+                    <label htmlFor="adm-u-email" className={labelClass}>
                       Email Address *
                     </label>
                     <input
@@ -680,14 +708,14 @@ export function UserManagementSection({
                       disabled={Boolean(selectedUser?.isSuperAdmin)}
                       value={form.email}
                       onChange={(e) => setForm({ ...form, email: e.target.value })}
-                      className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-100"
+                      className={inputClass}
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="adm-u-role" className="block text-xs font-semibold text-slate-700">
+                    <label htmlFor="adm-u-role" className={labelClass}>
                       Assigned Role *
                     </label>
                     <select
@@ -695,7 +723,7 @@ export function UserManagementSection({
                       disabled={Boolean(selectedUser?.isSuperAdmin)}
                       value={form.role}
                       onChange={(e) => setForm({ ...form, role: e.target.value as UserRole })}
-                      className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-100"
+                      className={inputClass}
                     >
                       <option value="ADMIN">Administrator</option>
                       <option value="QUIZ_MASTER">Quiz Master</option>
@@ -703,8 +731,10 @@ export function UserManagementSection({
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="adm-u-pass" className="block text-xs font-semibold text-slate-700">
-                      {modalMode === 'create' ? 'Password (min 6 chars) *' : 'Reset Password (leave blank to keep)'}
+                    <label htmlFor="adm-u-pass" className={labelClass}>
+                      {modalMode === 'create'
+                        ? 'Password (min 6 chars) *'
+                        : 'Reset Password (leave blank)'}
                     </label>
                     <input
                       id="adm-u-pass"
@@ -714,14 +744,14 @@ export function UserManagementSection({
                       value={form.password}
                       onChange={(e) => setForm({ ...form, password: e.target.value })}
                       placeholder={modalMode === 'edit' ? 'Unchanged' : 'Enter password'}
-                      className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 px-3 text-sm"
+                      className={inputClass}
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="adm-u-org" className="block text-xs font-semibold text-slate-700">
+                    <label htmlFor="adm-u-org" className={labelClass}>
                       Organization / Medical College
                     </label>
                     <input
@@ -729,11 +759,11 @@ export function UserManagementSection({
                       type="text"
                       value={form.organization}
                       onChange={(e) => setForm({ ...form, organization: e.target.value })}
-                      className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 px-3 text-sm"
+                      className={inputClass}
                     />
                   </div>
                   <div>
-                    <label htmlFor="adm-u-desig" className="block text-xs font-semibold text-slate-700">
+                    <label htmlFor="adm-u-desig" className={labelClass}>
                       Designation
                     </label>
                     <input
@@ -741,17 +771,19 @@ export function UserManagementSection({
                       type="text"
                       value={form.designation}
                       onChange={(e) => setForm({ ...form, designation: e.target.value })}
-                      className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 px-3 text-sm"
+                      className={inputClass}
                     />
                   </div>
                 </div>
 
                 {form.role === 'PARTICIPANT' && (
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-3">
-                    <p className="text-xs font-semibold text-slate-800">Participant Academic Details</p>
+                  <div className="rounded-sm border border-[#75838A]/30 bg-[#111B20] p-3.5 space-y-3">
+                    <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#66D6CB]">
+                      Participant Academic Details
+                    </p>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
-                        <label htmlFor="adm-u-mobile" className="block text-xs font-medium text-slate-700">
+                        <label htmlFor="adm-u-mobile" className={labelClass}>
                           Mobile Number
                         </label>
                         <input
@@ -759,11 +791,11 @@ export function UserManagementSection({
                           type="tel"
                           value={form.mobileNumber}
                           onChange={(e) => setForm({ ...form, mobileNumber: e.target.value })}
-                          className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                          className="mt-1 w-full min-h-[38px] rounded-sm border border-[#75838A]/35 bg-[#172329] px-3 text-sm text-[#E8E8DE] focus:border-[#66D6CB] focus:outline-none"
                         />
                       </div>
                       <div>
-                        <label htmlFor="adm-u-college" className="block text-xs font-medium text-slate-700">
+                        <label htmlFor="adm-u-college" className={labelClass}>
                           Medical College
                         </label>
                         <input
@@ -771,11 +803,11 @@ export function UserManagementSection({
                           type="text"
                           value={form.college}
                           onChange={(e) => setForm({ ...form, college: e.target.value })}
-                          className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                          className="mt-1 w-full min-h-[38px] rounded-sm border border-[#75838A]/35 bg-[#172329] px-3 text-sm text-[#E8E8DE] focus:border-[#66D6CB] focus:outline-none"
                         />
                       </div>
                       <div>
-                        <label htmlFor="adm-u-batch" className="block text-xs font-medium text-slate-700">
+                        <label htmlFor="adm-u-batch" className={labelClass}>
                           Batch Year
                         </label>
                         <input
@@ -783,11 +815,11 @@ export function UserManagementSection({
                           type="text"
                           value={form.batchYear}
                           onChange={(e) => setForm({ ...form, batchYear: e.target.value })}
-                          className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                          className="mt-1 w-full min-h-[38px] rounded-sm border border-[#75838A]/35 bg-[#172329] px-3 text-sm text-[#E8E8DE] focus:border-[#66D6CB] focus:outline-none"
                         />
                       </div>
                       <div>
-                        <label htmlFor="adm-u-state" className="block text-xs font-medium text-slate-700">
+                        <label htmlFor="adm-u-state" className={labelClass}>
                           State / UT
                         </label>
                         <input
@@ -795,11 +827,11 @@ export function UserManagementSection({
                           type="text"
                           value={form.state}
                           onChange={(e) => setForm({ ...form, state: e.target.value })}
-                          className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                          className="mt-1 w-full min-h-[38px] rounded-sm border border-[#75838A]/35 bg-[#172329] px-3 text-sm text-[#E8E8DE] focus:border-[#66D6CB] focus:outline-none"
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label htmlFor="adm-u-sid" className="block text-xs font-medium text-slate-700">
+                        <label htmlFor="adm-u-sid" className={labelClass}>
                           Student ID
                         </label>
                         <input
@@ -807,27 +839,31 @@ export function UserManagementSection({
                           type="text"
                           value={form.studentId}
                           onChange={(e) => setForm({ ...form, studentId: e.target.value })}
-                          className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                          className="mt-1 w-full min-h-[38px] rounded-sm border border-[#75838A]/35 bg-[#172329] px-3 text-sm text-[#E8E8DE] focus:border-[#66D6CB] focus:outline-none"
                         />
                       </div>
                     </div>
                   </div>
                 )}
 
-                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <div className="flex justify-end gap-2 pt-2 border-t border-[#75838A]/25">
                   <button
                     type="button"
                     onClick={() => setModalMode(null)}
-                    className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="min-h-[40px] rounded-sm border border-[#75838A]/40 bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="min-h-[40px] rounded-lg bg-teal-900 px-5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+                    className="min-h-[40px] rounded-sm bg-[#B9D96B] px-5 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
                   >
-                    {saving ? 'Saving...' : modalMode === 'create' ? 'Create Account' : 'Save Changes'}
+                    {saving
+                      ? 'Saving...'
+                      : modalMode === 'create'
+                        ? 'Create Account'
+                        : 'Save Changes'}
                   </button>
                 </div>
               </form>
@@ -839,20 +875,21 @@ export function UserManagementSection({
       {/* BAN USER MODAL */}
       {banTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C1317]/80 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl space-y-4">
-            <h2 className="font-display text-base font-bold text-slate-900">
+          <div className="w-full max-w-md rounded-sm border border-[#75838A]/40 bg-[#172329] p-5 shadow-2xl space-y-4">
+            <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#E8E8DE]">
               Ban User from Portal
             </h2>
-            <p className="text-xs leading-relaxed text-slate-600">
-              Banning <strong>{banTarget.fullName}</strong> ({banTarget.email}) immediately blocks
-              login access and terminates any active API or live quiz session.
+            <p className="text-xs leading-relaxed text-[#A6B1B6]">
+              Banning <strong className="text-[#E8E8DE]">{banTarget.fullName}</strong> (
+              {banTarget.email}) immediately blocks login access and terminates any active API or
+              live quiz session.
             </p>
             <div>
-              <label htmlFor="ban-reason-input" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="ban-reason-input" className={labelClass}>
                 Ban Reason (optional)
               </label>
               <input
@@ -861,14 +898,14 @@ export function UserManagementSection({
                 value={banReason}
                 onChange={(e) => setBanReason(e.target.value)}
                 placeholder="e.g., Examination code violation"
-                className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 px-3 text-sm"
+                className={inputClass}
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setBanTarget(null)}
-                className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="min-h-[40px] rounded-sm border border-[#75838A]/40 bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE]"
               >
                 Cancel
               </button>
@@ -876,7 +913,7 @@ export function UserManagementSection({
                 type="button"
                 disabled={banBusy}
                 onClick={() => void handleToggleBan(banTarget, true, banReason)}
-                className="min-h-[40px] rounded-lg bg-red-700 px-4 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+                className="min-h-[40px] rounded-sm bg-rose-600 px-4 text-xs font-bold uppercase tracking-wider text-white hover:bg-rose-500 disabled:opacity-60"
               >
                 {banBusy ? 'Banning...' : 'Confirm Ban'}
               </button>
@@ -888,24 +925,24 @@ export function UserManagementSection({
       {/* DELETE USER CONFIRMATION MODAL */}
       {deleteTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C1317]/80 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl space-y-4">
-            <h2 className="font-display text-base font-bold text-slate-900">
+          <div className="w-full max-w-md rounded-sm border border-[#75838A]/40 bg-[#172329] p-5 shadow-2xl space-y-4">
+            <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#E8E8DE]">
               Permanently Delete User
             </h2>
-            <p className="text-xs leading-relaxed text-slate-600">
-              Delete <strong>{deleteTarget.fullName}</strong> ({deleteTarget.email}) and their
-              associated participant profile, registrations, and session records? This action cannot
-              be undone.
+            <p className="text-xs leading-relaxed text-[#A6B1B6]">
+              Delete <strong className="text-[#E8E8DE]">{deleteTarget.fullName}</strong> (
+              {deleteTarget.email}) and their associated participant profile, registrations, and
+              session records? This action cannot be undone.
             </p>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="min-h-[40px] rounded-sm border border-[#75838A]/40 bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE]"
               >
                 Cancel
               </button>
@@ -913,7 +950,7 @@ export function UserManagementSection({
                 type="button"
                 disabled={deleteBusy}
                 onClick={() => void handleDeleteUser()}
-                className="min-h-[40px] rounded-lg bg-red-700 px-4 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+                className="min-h-[40px] rounded-sm bg-rose-600 px-4 text-xs font-bold uppercase tracking-wider text-white hover:bg-rose-500 disabled:opacity-60"
               >
                 {deleteBusy ? 'Deleting...' : 'Delete Permanently'}
               </button>

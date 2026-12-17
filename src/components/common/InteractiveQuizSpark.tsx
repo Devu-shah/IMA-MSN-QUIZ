@@ -5,7 +5,6 @@ import { ArrowRight, CheckCircle2, Flame, RotateCcw, Timer, Trophy, XCircle } fr
 interface WarmupQuestion {
   id: string;
   specialty: string;
-  accentText: string;
   stem: string;
   options: string[];
   correctIndex: number;
@@ -16,7 +15,6 @@ const WARMUP_QUESTIONS: WarmupQuestion[] = [
   {
     id: 'cardio-ecg',
     specialty: 'Cardiology · ECG Localization',
-    accentText: 'text-rose-300',
     stem: 'A 54-year-old presents with crushing retrosternal chest pain. ECG shows ST-segment elevation in leads II, III, and aVF with reciprocal ST depression in aVL and lead I. Which vessel is most likely occluded?',
     options: [
       'Left Anterior Descending Artery',
@@ -31,7 +29,6 @@ const WARMUP_QUESTIONS: WarmupQuestion[] = [
   {
     id: 'tox-organophosphate',
     specialty: 'Emergency Pharmacology · Toxicology',
-    accentText: 'text-amber-300',
     stem: 'A farmer arrives with pinpoint pupils, bronchorrhea, bradycardia, and muscle fasciculations after pesticide exposure. After securing the airway, which pair targets both muscarinic and nicotinic toxicity?',
     options: [
       'Flumazenil and Naloxone',
@@ -46,7 +43,6 @@ const WARMUP_QUESTIONS: WarmupQuestion[] = [
   {
     id: 'neuro-weber',
     specialty: 'Neuroanatomy · Brainstem Syndromes',
-    accentText: 'text-sky-300',
     stem: 'A patient develops ipsilateral ptosis with a "down and out" pupil-involving oculomotor palsy alongside contralateral spastic hemiparesis of the arm and leg. Where is the lesion located?',
     options: [
       'Lateral Medulla (PICA territory)',
@@ -124,56 +120,53 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
   };
 
   const progressRatio = secondsLeft / QUESTION_SECONDS;
-  const radius = 22;
+  const radius = 21;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - progressRatio);
   const timerStroke =
-    secondsLeft <= 5 ? '#f43f5e' : secondsLeft <= 10 ? '#f59e0b' : '#2dd4bf';
+    secondsLeft <= 5 ? '#f43f5e' : secondsLeft <= 10 ? '#f59e0b' : '#66D6CB';
 
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-slate-800 bg-[#06141f] p-6 sm:p-8 text-white shadow-2xl">
-      {/* Vivid arena ambient glow */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-75"
-        style={{
-          background:
-            'radial-gradient(circle at 90% 10%, rgba(20, 184, 166, 0.2), transparent 45%), radial-gradient(circle at 10% 90%, rgba(245, 158, 11, 0.14), transparent 45%)',
-        }}
-        aria-hidden="true"
-      />
+    <div className="relative overflow-hidden rounded-sm border border-[#75838A]/35 bg-[#172329] p-6 sm:p-8 text-[#E8E8DE]">
+      <div className="arena-grid-bg pointer-events-none absolute inset-0 opacity-30" aria-hidden="true" />
 
       <div className="relative z-10 space-y-6">
         {/* Top bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#75838A]/25 pb-5">
           <div className="space-y-1">
-            <p className="text-xs font-bold tracking-wide text-amber-300">
-              Interactive Clinical Buzzer Warm-Up · Format Demo
+            <p className="font-mono text-[11px] font-semibold tracking-[0.16em] uppercase text-[#66D6CB]">
+              Clinical Buzzer Warm-Up · Interactive Format Preview
             </p>
-            <h3 className="font-display text-lg font-bold text-white sm:text-xl">
-              Test Your Split-Second Recall Right Now
+            <h3 className="font-display text-2xl font-bold tracking-tight uppercase text-[#E8E8DE] sm:text-3xl">
+              Test Your Split-Second Recall
             </h3>
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-amber-300 tabular-nums">
-              <Flame className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-[#B9D96B] tabular-nums">
+              <Flame className="h-4 w-4 text-[#B9D96B]" aria-hidden="true" />
               <span>Streak {streak}</span>
             </div>
-            <div className="h-5 w-px bg-white/15" aria-hidden="true" />
-            <div className="font-mono text-xs font-semibold text-teal-200 tabular-nums">
+            <div className="h-4 w-px bg-[#75838A]/35" aria-hidden="true" />
+            <div className="font-mono text-xs font-semibold text-[#E8E8DE] tabular-nums">
               Score {score}/{WARMUP_QUESTIONS.length}
             </div>
 
             {!finished && (
-              <div className="relative flex h-12 w-12 items-center justify-center" aria-label={`${secondsLeft} seconds remaining`}>
+              <div
+                className={`relative flex h-12 w-12 items-center justify-center ${
+                  secondsLeft > 0 && secondsLeft <= 5 && !answered ? 'animate-pulse' : ''
+                }`}
+                aria-label={`${secondsLeft} seconds remaining`}
+              >
                 <svg className="h-12 w-12 -rotate-90" viewBox="0 0 52 52">
                   <circle
                     cx="26"
                     cy="26"
                     r={radius}
                     fill="none"
-                    stroke="rgba(255,255,255,0.12)"
-                    strokeWidth="4"
+                    stroke="rgba(117, 131, 138, 0.25)"
+                    strokeWidth="3.5"
                   />
                   <motion.circle
                     cx="26"
@@ -181,14 +174,14 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                     r={radius}
                     fill="none"
                     stroke={timerStroke}
-                    strokeWidth="4"
-                    strokeLinecap="round"
+                    strokeWidth="3.5"
+                    strokeLinecap="square"
                     strokeDasharray={circumference}
                     animate={{ strokeDashoffset: dashOffset }}
                     transition={{ duration: 0.35, ease: 'easeOut' }}
                   />
                 </svg>
-                <span className="absolute font-mono text-xs font-bold tabular-nums text-white">
+                <span className="absolute font-mono text-xs font-bold tabular-nums text-[#E8E8DE]">
                   {secondsLeft}s
                 </span>
               </div>
@@ -206,21 +199,21 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
               transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
               className="py-6 text-center space-y-5"
             >
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-lg shadow-amber-500/25">
-                <Trophy className="h-8 w-8" aria-hidden="true" />
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-sm border border-[#B9D96B]/60 bg-[#B9D96B]/15 text-[#B9D96B]">
+                <Trophy className="h-7 w-7" aria-hidden="true" />
               </div>
 
               <div className="space-y-2">
-                <p className="font-mono text-xs font-semibold text-teal-300 uppercase tracking-wider">
+                <p className="font-mono text-xs font-semibold text-[#66D6CB] uppercase tracking-[0.18em]">
                   Warm-Up Complete
                 </p>
-                <h4 className="font-display text-2xl font-extrabold text-white sm:text-3xl">
-                  You Scored {score} out of {WARMUP_QUESTIONS.length}
+                <h4 className="font-display text-3xl font-extrabold uppercase text-[#E8E8DE] sm:text-4xl">
+                  You Scored {score} Out Of {WARMUP_QUESTIONS.length}
                 </h4>
-                <p className="mx-auto max-w-lg text-sm text-slate-300">
+                <p className="mx-auto max-w-lg text-sm leading-relaxed text-[#E8E8DE]/75">
                   {score === WARMUP_QUESTIONS.length
-                    ? 'Clean sweep! Step into the official National Council portal to register for upcoming live championships.'
-                    : 'Great warm-up! Official rounds combine speed bonuses, clinical media vignettes, and live college-wide rankings.'}
+                    ? 'Clean sweep. Enter the official IMA MSN National Council 2026 arena to register for live rounds.'
+                    : 'Official championship rounds pair server-synced clocks with clinical vignettes and college-wide rankings.'}
                 </p>
               </div>
 
@@ -228,7 +221,7 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                 <button
                   type="button"
                   onClick={onEnterArena}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 via-emerald-500 to-cyan-500 px-6 text-sm font-bold text-slate-950 shadow-lg shadow-teal-500/20 hover:brightness-105 transition-all"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-sm bg-[#B9D96B] px-6 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all"
                 >
                   <span>{actionLabel}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -236,7 +229,7 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-5 text-sm font-semibold text-white hover:bg-white/10 transition-colors"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-sm border border-[#75838A]/45 bg-[#111B20] px-5 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB] transition-colors"
                 >
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
                   Replay Warm-Up
@@ -252,14 +245,14 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
               transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
               className="space-y-5"
             >
-              <div className="flex items-center justify-between text-xs">
-                <span className={`font-semibold ${current.accentText}`}>{current.specialty}</span>
-                <span className="font-mono text-slate-400 tabular-nums">
+              <div className="flex items-center justify-between text-xs border-b border-[#75838A]/15 pb-3">
+                <span className="font-mono text-[#66D6CB] tracking-wide">{current.specialty}</span>
+                <span className="font-mono text-[#75838A] tabular-nums">
                   Case 0{qIndex + 1} / 0{WARMUP_QUESTIONS.length}
                 </span>
               </div>
 
-              <p className="font-display text-base font-bold leading-relaxed text-white sm:text-xl">
+              <p className="text-base font-medium leading-relaxed text-[#E8E8DE] sm:text-lg max-w-4xl">
                 {current.stem}
               </p>
 
@@ -272,26 +265,26 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                       key={opt}
                       type="button"
                       disabled={answered}
-                      whileHover={answered ? undefined : { y: -2 }}
-                      whileTap={answered ? undefined : { scale: 0.985 }}
+                      whileHover={answered ? undefined : { y: -1 }}
+                      whileTap={answered ? undefined : { scale: 0.99 }}
                       onClick={() => handleSelectOption(idx)}
-                      className={`flex min-h-[56px] items-center gap-3 rounded-xl border px-4 py-3 text-left text-xs sm:text-sm font-medium transition-colors ${
+                      className={`flex min-h-[54px] items-center gap-3 rounded-sm border px-4 py-3 text-left text-xs sm:text-sm font-medium transition-colors ${
                         answered && isRight
-                          ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100 font-semibold'
+                          ? 'border-[#B9D96B] bg-[#B9D96B]/15 text-[#E8E8DE] font-semibold'
                           : isPickedWrong
-                            ? 'border-rose-400 bg-rose-500/20 text-rose-100 font-semibold'
+                            ? 'border-rose-400 bg-rose-500/15 text-rose-100 font-semibold'
                             : answered
-                              ? 'border-white/10 bg-white/5 text-slate-400 opacity-70'
-                              : 'border-white/15 bg-white/5 text-slate-100 hover:border-teal-400/70 hover:bg-teal-500/10'
+                              ? 'border-[#75838A]/20 bg-[#111B20]/50 text-[#75838A]'
+                              : 'border-[#75838A]/35 bg-[#111B20] text-[#E8E8DE] hover:border-[#66D6CB] hover:bg-[#111B20]/80'
                       }`}
                     >
                       <span
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold ${
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-sm font-mono text-xs font-bold ${
                           answered && isRight
-                            ? 'bg-emerald-400 text-slate-950'
+                            ? 'bg-[#B9D96B] text-[#111B20]'
                             : isPickedWrong
-                              ? 'bg-rose-400 text-slate-950'
-                              : 'bg-white/10 text-teal-200'
+                              ? 'bg-rose-400 text-[#111B20]'
+                              : 'border border-[#75838A]/40 bg-[#172329] text-[#66D6CB]'
                         }`}
                       >
                         {String.fromCharCode(65 + idx)}
@@ -306,29 +299,29 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                 <motion.div
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className={`rounded-2xl border p-4 space-y-3 ${
+                  className={`rounded-sm border p-4 space-y-3 ${
                     isCorrect
-                      ? 'border-emerald-400/40 bg-emerald-500/10'
-                      : 'border-amber-400/40 bg-amber-500/10'
+                      ? 'border-[#B9D96B]/50 bg-[#111B20]'
+                      : 'border-amber-400/45 bg-[#111B20]'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-xs font-bold text-white">
+                    <span className="inline-flex items-center gap-2 text-xs font-bold text-[#E8E8DE]">
                       {isCorrect ? (
                         <>
-                          <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                          Spot On! Clinical Answer Verified
+                          <CheckCircle2 className="h-4 w-4 text-[#B9D96B]" aria-hidden="true" />
+                          Verified Correct Response
                         </>
                       ) : secondsLeft === 0 && selectedIdx === null ? (
                         <>
-                          <Timer className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                          <Timer className="h-4 w-4 text-amber-300" aria-hidden="true" />
                           Time Expired — Correct Option is{' '}
                           {String.fromCharCode(65 + current.correctIndex)}
                         </>
                       ) : (
                         <>
                           <XCircle className="h-4 w-4 text-rose-400" aria-hidden="true" />
-                          Close! Correct Option is{' '}
+                          Incorrect — Correct Option is{' '}
                           {String.fromCharCode(65 + current.correctIndex)}
                         </>
                       )}
@@ -337,15 +330,15 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                     <button
                       type="button"
                       onClick={handleNext}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-white px-4 text-xs font-bold text-slate-950 hover:bg-teal-50 transition-colors"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all"
                     >
                       <span>
-                        {qIndex + 1 < WARMUP_QUESTIONS.length ? 'Next Case' : 'See Warm-Up Score'}
+                        {qIndex + 1 < WARMUP_QUESTIONS.length ? 'Next Case' : 'See Summary'}
                       </span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
-                  <p className="text-xs leading-relaxed text-slate-200">{current.pearl}</p>
+                  <p className="text-xs leading-relaxed text-[#E8E8DE]/80">{current.pearl}</p>
                 </motion.div>
               )}
             </motion.div>

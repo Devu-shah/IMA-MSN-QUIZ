@@ -39,32 +39,28 @@ export function FlyerImage({ flyer, title, category, className = 'aspect-[16/9]'
 
   return (
     <div
-      className={`relative overflow-hidden bg-[#081a28] border-b border-slate-200/80 ${className}`}
+      className={`relative overflow-hidden bg-[#0E161A] border-b border-[#75838A]/25 ${className}`}
     >
-      {/* Expressive midnight-emerald-gold poster layer shown cleanly when no external flyer loads */}
       <div
-        className={`relative flex h-full w-full flex-col justify-between p-5 text-white ${
+        className={`relative flex h-full w-full flex-col justify-between p-5 text-[#E8E8DE] arena-grid-bg ${
           activeUrl && !imageReady && stage !== 'placeholder' ? 'skeleton-shimmer' : ''
         }`}
-        style={{
-          background:
-            'radial-gradient(circle at 85% 15%, rgba(20, 184, 166, 0.36), transparent 55%), radial-gradient(circle at 15% 85%, rgba(37, 99, 235, 0.28), transparent 55%), linear-gradient(135deg, #071926 0%, #0d2a3d 100%)',
-        }}
       >
-        <div className="flex items-center justify-between gap-2 text-xs font-medium text-teal-200">
+        <div className="flex items-center justify-between gap-2 font-mono text-[11px] font-semibold tracking-[0.16em] text-[#66D6CB] uppercase">
           <span>
-            IMA MSN National Council 2026{category ? ` · ${category}` : ''}
+            IMA MSN 2026{category ? ` · ${category}` : ''}
           </span>
+          <span className="text-[#75838A]">EXAM</span>
         </div>
         <div>
-          <p className="font-display text-base font-bold text-white line-clamp-2">
+          <p className="font-display text-xl font-bold tracking-wide text-[#E8E8DE] uppercase line-clamp-2">
             {title || 'Examination Event'}
           </p>
-          <p className="mt-1 text-xs text-slate-300">
+          <p className="mt-1 font-mono text-[11px] text-[#75838A]">
             {flyer?.originalUrl
               ? stage === 'placeholder'
-                ? 'External flyer link unavailable — verify public sharing permissions.'
-                : 'Loading external event flyer...'
+                ? 'External flyer link unavailable — verify sharing permissions.'
+                : 'Loading event flyer...'
               : 'Official National Council Quiz Event'}
           </p>
         </div>

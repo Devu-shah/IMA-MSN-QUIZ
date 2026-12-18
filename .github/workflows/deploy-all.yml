@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+
   workflow_dispatch:
 
 permissions:
@@ -15,11 +16,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+
+  # ==========================================
+  # 1. VALIDATE AND BUILD
+  # ==========================================
+
   validate:
     name: Validate and Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
@@ -31,30 +39,37 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Frontend type check
+      - name: Frontend TypeScript Check
         run: npm run lint
 
-      - name: Worker type check
+      - name: Worker TypeScript Check
         run: npm run lint:worker
 
-      - name: Shared tests
+      - name: Run Shared Tests
         run: npm test
 
-      - name: Worker tests
+      - name: Run Worker Tests
         run: npm run test:worker
 
-      - name: Build frontend
+      - name: Build Frontend
         run: npm run build
 
       - name: Build Worker
         run: npm run build:worker
 
+
+  # ==========================================
+  # 2. DEPLOY CLOUDFLARE WORKER
+  # ==========================================
+
   deploy_worker:
     name: Deploy Cloudflare Worker
     needs: validate
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
@@ -66,14 +81,23 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 deploy --config worker/wrangler.toml
+        run: |
+          npx --yes wrangler@4 deploy \
+            --config worker/wrangler.toml
 
-  deploy_hosting:
+
+  # ==========================================
+  # 3. DEPLOY FIREBASE HOSTING
+  # ==========================================
+
+  deploy_firebase:
     name: Deploy Firebase Hosting
     needs: validate
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
@@ -85,37 +109,46 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build website
+      - name: Build Website
         run: npm run build
 
-      - name: Authenticate with Google
-        uses: google-github-actions/auth@v2
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
         with:
-          credentials_json: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ima-msn-national
+          channelId: live
 
-      - name: Deploy Firebase Hosting
-        run: |
-          npx --yes firebase-tools deploy \
-            --only hosting \
-            --project ima-msn-national \
-            --non-interactive
+
+  # ==========================================
+  # 4. VERIFY DEPLOYMENT
+  # ==========================================
 
   verify_backend:
-    name: Verify Deployment
+    name: Verify Backend and Firestore
     needs:
       - deploy_worker
-      - deploy_hosting
+      - deploy_firebase
+
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+
     steps:
-      - name: Check Worker health
+      - name: Check Cloudflare Worker
         run: |
+          echo "Checking Cloudflare Worker..."
+
           curl --fail --silent --show-error \
             --max-time 20 \
             https://ima-msn-quiz-api.theprogrammerdevansh.workers.dev/health
 
-      - name: Check Firestore connectivity
+          echo "Worker is responding successfully."
+
+      - name: Check Firestore Connectivity
         env:
           HEALTH_SECRET: ${{ secrets.WORKER_HEALTH_CHECK_SECRET }}
+
         run: |
           if [ -z "$HEALTH_SECRET" ]; then
             echo "::error::WORKER_HEALTH_CHECK_SECRET is missing."
@@ -129,11 +162,23 @@ jobs:
             --header "X-Health-Check-Secret: $HEALTH_SECRET" \
             https://ima-msn-quiz-api.theprogrammerdevansh.workers.dev/api/health/ready)
 
-          if [ "$CODE" != "200" ] || ! grep -q '"status":"ready"' response.json; then
+          if [ "$CODE" != "200" ]; then
             echo "::error::Firestore readiness check failed. HTTP $CODE"
-            cat response.json
             exit 1
           fi
 
-          echo "Cloudflare Worker and Firestore are ready."
-          
+          if ! grep -q '"status":"ready"' response.json; then
+            echo "::error::Unexpected readiness response."
+            exit 1
+          fi
+
+          echo "Firestore connectivity verified."
+
+      - name: Deployment Summary
+        if: always()
+        run: |
+          echo "## IMA MSN Deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Cloudflare Worker deployment: completed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Firebase Hosting deployment: completed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Backend verification: see previous steps" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Time: $(date -u)" >> "$GITHUB_STEP_SUMMARY"

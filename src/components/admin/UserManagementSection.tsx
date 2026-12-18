@@ -15,7 +15,15 @@ import type {
   UserDirectoryCounts,
   UserRole,
 } from '../../../shared/types';
-import { ApiError, apiRequest } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
+import { ApiError } from '../../lib/api';
+import { mapFirebaseAuthError, sendFirebasePasswordReset } from '../../lib/firebaseAuth';
+import {
+  banOrUnbanAdminUser,
+  createAdminUser,
+  deleteAdminUser,
+  updateAdminUser,
+} from '../../services/adminService';
 
 interface UserManagementSectionProps {
   users: AdminUserDirectoryEntry[];
@@ -76,12 +84,14 @@ export function UserManagementSection({
   onChanged,
   onFeedback,
 }: UserManagementSectionProps) {
+  const { user: currentUser } = useAuth();
   const [search, setSearch] = useState('');
 
   const [modalMode, setModalMode] = useState<'create' | 'edit' | 'view' | null>(null);
   const [selectedUser, setSelectedUser] = useState<AdminUserDirectoryEntry | null>(null);
   const [form, setForm] = useState<UserFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
   const [banTarget, setBanTarget] = useState<AdminUserDirectoryEntry | null>(null);
@@ -151,13 +161,13 @@ export function UserManagementSection({
 
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentUser) return;
     setSaving(true);
     setModalError(null);
     try {
       if (modalMode === 'create') {
-        await apiRequest('/api/admin/users', {
-          method: 'POST',
-          body: {
+        await createAdminUser(
+          {
             fullName: form.fullName,
             email: form.email,
             password: form.password,
@@ -170,15 +180,15 @@ export function UserManagementSection({
             state: form.state,
             studentId: form.studentId,
           },
-        });
+          currentUser
+        );
         onFeedback('success', `Created ${form.role.replace('_', ' ')} account for ${form.fullName}.`);
       } else if (modalMode === 'edit' && selectedUser) {
-        await apiRequest(`/api/admin/users/${selectedUser.id}`, {
-          method: 'PUT',
-          body: {
+        await updateAdminUser(
+          selectedUser.id,
+          {
             fullName: form.fullName,
             email: form.email,
-            password: form.password || undefined,
             role: form.role,
             organization: form.organization,
             designation: form.designation,
@@ -189,16 +199,32 @@ export function UserManagementSection({
             state: form.state,
             studentId: form.studentId,
           },
-        });
+          currentUser
+        );
         onFeedback('success', `Updated account details for ${form.fullName}.`);
       }
       setModalMode(null);
       setSelectedUser(null);
       await onChanged();
     } catch (err) {
-      setModalError(err instanceof ApiError ? err.message : 'Unable to save user changes.');
+      setModalError(
+        err instanceof ApiError || err instanceof Error ? err.message : 'Unable to save user changes.'
+      );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSendPasswordReset = async (email: string) => {
+    setSendingReset(true);
+    setModalError(null);
+    try {
+      await sendFirebasePasswordReset(email);
+      onFeedback('success', `Password reset link sent to ${email}.`);
+    } catch (err) {
+      setModalError(mapFirebaseAuthError(err).message);
+    } finally {
+      setSendingReset(false);
     }
   };
 
@@ -207,12 +233,10 @@ export function UserManagementSection({
     shouldBan: boolean,
     reason?: string
   ) => {
+    if (!currentUser) return;
     setBanBusy(true);
     try {
-      await apiRequest(`/api/admin/users/${target.id}/ban`, {
-        method: 'POST',
-        body: { banned: shouldBan, reason },
-      });
+      await banOrUnbanAdminUser(target.id, shouldBan, reason, currentUser);
       onFeedback(
         'success',
         shouldBan
@@ -223,17 +247,20 @@ export function UserManagementSection({
       setBanReason('');
       await onChanged();
     } catch (err) {
-      onFeedback('error', err instanceof ApiError ? err.message : 'Failed to update ban status.');
+      onFeedback(
+        'error',
+        err instanceof ApiError || err instanceof Error ? err.message : 'Failed to update ban status.'
+      );
     } finally {
       setBanBusy(false);
     }
   };
 
   const handleDeleteUser = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !currentUser) return;
     setDeleteBusy(true);
     try {
-      await apiRequest(`/api/admin/users/${deleteTarget.id}`, { method: 'DELETE' });
+      await deleteAdminUser(deleteTarget.id, currentUser);
       onFeedback(
         'success',
         `Permanently deleted account ${deleteTarget.fullName} (${deleteTarget.email}).`
@@ -241,7 +268,10 @@ export function UserManagementSection({
       setDeleteTarget(null);
       await onChanged();
     } catch (err) {
-      onFeedback('error', err instanceof ApiError ? err.message : 'Failed to delete user account.');
+      onFeedback(
+        'error',
+        err instanceof ApiError || err instanceof Error ? err.message : 'Failed to delete user account.'
+      );
     } finally {
       setDeleteBusy(false);
     }
@@ -731,21 +761,35 @@ export function UserManagementSection({
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="adm-u-pass" className={labelClass}>
-                      {modalMode === 'create'
-                        ? 'Password (min 6 chars) *'
-                        : 'Reset Password (leave blank)'}
-                    </label>
-                    <input
-                      id="adm-u-pass"
-                      type="password"
-                      required={modalMode === 'create'}
-                      minLength={modalMode === 'create' ? 6 : undefined}
-                      value={form.password}
-                      onChange={(e) => setForm({ ...form, password: e.target.value })}
-                      placeholder={modalMode === 'edit' ? 'Unchanged' : 'Enter password'}
-                      className={inputClass}
-                    />
+                    {modalMode === 'create' ? (
+                      <>
+                        <label htmlFor="adm-u-pass" className={labelClass}>
+                          Password (min 6 chars) *
+                        </label>
+                        <input
+                          id="adm-u-pass"
+                          type="password"
+                          required
+                          minLength={6}
+                          value={form.password}
+                          onChange={(e) => setForm({ ...form, password: e.target.value })}
+                          placeholder="Enter initial password"
+                          className={inputClass}
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <span className={labelClass}>Password Reset</span>
+                        <button
+                          type="button"
+                          disabled={sendingReset || !selectedUser?.email}
+                          onClick={() => selectedUser && void handleSendPasswordReset(selectedUser.email)}
+                          className="mt-1 w-full min-h-[40px] rounded-sm border border-[#66D6CB]/50 bg-[#111B20] px-3 text-xs font-semibold uppercase tracking-wider text-[#66D6CB] hover:bg-[#66D6CB]/10 disabled:opacity-60 transition-colors"
+                        >
+                          {sendingReset ? 'Sending Link...' : 'Send Reset Email'}
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
 

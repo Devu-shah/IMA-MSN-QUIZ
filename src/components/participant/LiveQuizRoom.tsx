@@ -14,9 +14,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { LiveParticipantSnapshot } from '../../../shared/types';
-import { ApiError, apiRequest } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
+import { ApiError } from '../../lib/api';
 import { useIntegrityMonitor } from '../../hooks/useIntegrityMonitor';
 import { useLiveQuizSync } from '../../hooks/useLiveQuizSync';
+import { submitLiveQuizAnswer } from '../../services/liveQuizService';
 import { DynamicLeaderboardView } from '../live/DynamicLeaderboardView';
 import { NeuralAtlasIllustration } from '../graphics/ScientificAtlas';
 
@@ -33,14 +35,13 @@ function formatClock(ms: number): string {
 }
 
 export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomProps) {
+  const { user } = useAuth();
   const { snapshot, setSnapshot, connectionStatus, serverOffsetMs, lastSyncError } =
     useLiveQuizSync<LiveParticipantSnapshot>({
       quizId: initialSnapshot.quiz.id,
       role: 'PARTICIPANT',
       enabled: true,
       initialSnapshot,
-      fetchFallbackUrl: `/api/live/${initialSnapshot.quiz.id}/join`,
-      fetchFallbackMethod: 'POST',
     });
 
   const activeData = snapshot ?? initialSnapshot;
@@ -115,23 +116,17 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
   });
 
   const handleSubmitAnswer = async () => {
-    if (!currentQuestion || selectedIdx === null || submitting) return;
+    if (!currentQuestion || selectedIdx === null || submitting || !user) return;
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const res = await apiRequest<{
-        saved: boolean;
-        questionId: string;
-        selectedOptionIndex: number;
-        submittedAt: number;
-        responseTimeMs: number;
-      }>(`/api/live/${quiz.id}/respond`, {
-        method: 'POST',
-        body: {
-          questionId: currentQuestion.id,
-          selectedOptionIndex: selectedIdx,
-          idempotencyKey: `${activeData.sessionId}_${currentQuestion.id}_${selectedIdx}`,
-        },
+      const res = await submitLiveQuizAnswer({
+        quizId: quiz.id,
+        user,
+        sessionId: activeData.sessionId,
+        questionId: currentQuestion.id,
+        selectedOptionIndex: selectedIdx,
+        idempotencyKey: `${activeData.sessionId}_${currentQuestion.id}_${selectedIdx}`,
       });
 
       setSnapshot({
@@ -147,7 +142,11 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
           : [...activeData.myAnsweredQuestionIds, res.questionId],
       });
     } catch (err) {
-      setSubmitError(err instanceof ApiError ? err.message : 'Unable to submit answer. Please retry.');
+      setSubmitError(
+        err instanceof ApiError || err instanceof Error
+          ? err.message
+          : 'Unable to submit answer. Please retry.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -196,7 +195,7 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
               </h1>
               <p className="text-sm text-[#E8E8DE]/75">
                 The Quiz Master has ended <strong className="text-[#E8E8DE]">{quiz.title}</strong>. All your submitted answers
-                have been securely recorded and scored on the backend.
+                have been securely recorded in Cloud Firestore.
               </p>
             </div>
 

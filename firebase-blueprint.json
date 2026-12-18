@@ -5,8 +5,8 @@
       "description": "Role-based identity record for ADMIN, QUIZ_MASTER, and PARTICIPANT users.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "format": "email", "maxLength": 254 },
         "fullName": { "type": "string", "minLength": 1, "maxLength": 140 },
         "name": { "type": "string", "maxLength": 140 },
@@ -18,8 +18,12 @@
         "mobile": { "type": "string", "maxLength": 24 },
         "participantId": { "type": "string", "maxLength": 64 },
         "accountStatus": { "type": "string", "enum": ["ACTIVE", "BANNED", "INACTIVE"] },
+        "authProviders": { "type": "array" },
         "isActive": { "type": "boolean" },
         "isBanned": { "type": "boolean" },
+        "banReason": { "type": "string", "maxLength": 500 },
+        "bannedAt": { "type": "number" },
+        "bannedBy": { "type": "string", "maxLength": 300 },
         "isSuperAdmin": { "type": "boolean" },
         "createdAt": { "type": "number" },
         "updatedAt": { "type": "number" },
@@ -32,8 +36,8 @@
       "description": "Protected personal and medical college registration details for a student participant.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "participantId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "fullName": { "type": "string", "minLength": 1, "maxLength": 140 },
         "email": { "type": "string", "format": "email", "maxLength": 254 },
@@ -53,7 +57,7 @@
       "description": "Quiz and examination event configuration, schedule, and publication status.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "title": { "type": "string", "minLength": 1, "maxLength": 200 },
         "shortDescription": { "type": "string", "maxLength": 600 },
         "organizingCommittee": { "type": "string", "maxLength": 200 },
@@ -75,25 +79,25 @@
           "enum": ["NOT_PREPARED", "AWAITING_APPROVAL", "APPROVED_PUBLISHED", "REJECTED"]
         },
         "assignedQuizMasterIds": { "type": "array" },
-        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 300 },
         "createdAt": { "type": "number" },
         "updatedAt": { "type": "number" }
       },
-      "required": ["id", "title", "status", "resultApprovalStatus", "createdBy", "createdAt", "updatedAt"]
+      "required": ["id", "title", "status", "resultApprovalStatus", "assignedQuizMasterIds", "createdBy", "createdAt", "updatedAt"]
     },
     "Question": {
       "title": "Question",
       "description": "Participant-visible question stem and options without answer key.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "quizId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "orderIndex": { "type": "number" },
         "stem": { "type": "string", "minLength": 1, "maxLength": 4000 },
         "options": { "type": "array" },
         "marks": { "type": "number" },
         "timerSeconds": { "type": "number" },
-        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 300 },
         "createdAt": { "type": "number" },
         "updatedAt": { "type": "number" }
       },
@@ -101,15 +105,15 @@
     },
     "AnswerKey": {
       "title": "AnswerKey",
-      "description": "Isolated correct option index and explanation readable only by admins, assigned quiz masters, and backend scoring.",
+      "description": "Isolated correct option index and explanation readable by admins, assigned quiz masters, and participants only post-reveal or post-approval.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "quizId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "questionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "questionId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "correctOptionIndex": { "type": "number" },
         "explanation": { "type": "string", "maxLength": 4000 },
-        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 300 },
         "updatedAt": { "type": "number" }
       },
       "required": ["id", "quizId", "questionId", "correctOptionIndex"]
@@ -119,13 +123,13 @@
       "description": "Reusable medical question bank item owned by a Quiz Master or shared with council.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "subject": { "type": "string", "maxLength": 120 },
         "category": { "type": "string", "maxLength": 120 },
         "stem": { "type": "string", "maxLength": 4000 },
         "options": { "type": "array" },
         "correctOptionIndex": { "type": "number" },
-        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "isSharedWithCouncil": { "type": "boolean" },
         "createdAt": { "type": "number" },
         "updatedAt": { "type": "number" }
@@ -137,11 +141,18 @@
       "description": "Deterministic participant registration record per quiz.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "quizId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "participantId": { "type": "string", "maxLength": 64 },
+        "fullName": { "type": "string", "maxLength": 140 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "mobileNumber": { "type": "string", "maxLength": 24 },
+        "college": { "type": "string", "maxLength": 200 },
+        "batchYear": { "type": "string", "maxLength": 20 },
+        "state": { "type": "string", "maxLength": 80 },
+        "studentId": { "type": "string", "maxLength": 64 },
         "status": { "type": "string", "enum": ["REGISTERED", "CANCELLED"] },
         "registeredAt": { "type": "number" }
       },
@@ -149,42 +160,46 @@
     },
     "QuizSession": {
       "title": "QuizSession",
-      "description": "Server-authoritative examination session state.",
+      "description": "Participant examination session state with immutable timing and randomization maps.",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "quizId": { "type": "string" },
-        "userId": { "type": "string" },
+        "id": { "type": "string", "maxLength": 300 },
+        "quizId": { "type": "string", "maxLength": 300 },
+        "userId": { "type": "string", "maxLength": 300 },
+        "participantId": { "type": "string", "maxLength": 64 },
+        "participantName": { "type": "string", "maxLength": 140 },
         "status": { "type": "string", "enum": ["IN_PROGRESS", "SUBMITTED", "AUTO_SUBMITTED"] },
-        "startedAt": { "type": "number" }
+        "startedAt": { "type": "number" },
+        "deadlineAt": { "type": "number" }
       },
-      "required": ["id", "quizId", "userId", "status", "startedAt"]
+      "required": ["id", "quizId", "userId", "participantId", "participantName", "status", "startedAt", "deadlineAt"]
     },
     "ResponseRecord": {
       "title": "ResponseRecord",
-      "description": "Server-graded participant question response.",
+      "description": "Idempotent participant question response graded by Host/Admin.",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "quizId": { "type": "string" },
-        "sessionId": { "type": "string" },
-        "userId": { "type": "string" },
-        "questionId": { "type": "string" },
+        "id": { "type": "string", "maxLength": 300 },
+        "quizId": { "type": "string", "maxLength": 300 },
+        "sessionId": { "type": "string", "maxLength": 300 },
+        "userId": { "type": "string", "maxLength": 300 },
+        "questionId": { "type": "string", "maxLength": 300 },
+        "isCorrect": { "type": "boolean" },
         "awardedMarks": { "type": "number" },
-        "submittedAt": { "type": "number" }
+        "updatedAt": { "type": "number" }
       },
-      "required": ["id", "quizId", "userId", "questionId", "submittedAt"]
+      "required": ["id", "quizId", "sessionId", "userId", "questionId", "updatedAt"]
     },
     "IntegrityEvent": {
       "title": "IntegrityEvent",
       "description": "Append-only examination integrity signal log.",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "quizId": { "type": "string" },
-        "sessionId": { "type": "string" },
-        "userId": { "type": "string" },
-        "eventType": { "type": "string" },
+        "id": { "type": "string", "maxLength": 300 },
+        "quizId": { "type": "string", "maxLength": 300 },
+        "sessionId": { "type": "string", "maxLength": 300 },
+        "userId": { "type": "string", "maxLength": 300 },
+        "eventType": { "type": "string", "maxLength": 64 },
         "timestamp": { "type": "number" }
       },
       "required": ["id", "quizId", "sessionId", "userId", "eventType", "timestamp"]
@@ -194,47 +209,56 @@
       "description": "Finalized quiz report subject to Admin publication approval.",
       "type": "object",
       "properties": {
-        "quizId": { "type": "string" },
+        "id": { "type": "string", "maxLength": 300 },
+        "quizId": { "type": "string", "maxLength": 300 },
+        "quizTitle": { "type": "string", "maxLength": 200 },
         "approvalStatus": { "type": "string", "enum": ["NOT_PREPARED", "AWAITING_APPROVAL", "APPROVED_PUBLISHED", "REJECTED"] },
+        "leaderboard": { "type": "array" },
         "publishedAt": { "type": "number" }
       },
-      "required": ["quizId", "approvalStatus"]
+      "required": ["id", "quizId", "quizTitle", "approvalStatus", "leaderboard"]
     },
     "LiveSession": {
       "title": "LiveSession",
-      "description": "Single-document live host state per quiz for low-cost synchronized delivery.",
+      "description": "Single-document real-time host state per quiz synchronized via onSnapshot().",
       "type": "object",
       "properties": {
-        "quizId": { "type": "string" },
+        "quizId": { "type": "string", "maxLength": 300 },
         "status": { "type": "string", "enum": ["WAITING", "LIVE", "PAUSED", "ENDED"] },
-        "stage": { "type": "string" },
+        "stage": { "type": "string", "maxLength": 64 },
         "currentQuestionIndex": { "type": "number" },
         "submittedCount": { "type": "number" },
         "displayLeaderboard": { "type": "boolean" },
         "participantCanViewLeaderboard": { "type": "boolean" },
         "updatedAt": { "type": "number" }
       },
-      "required": ["quizId", "status", "updatedAt"]
+      "required": ["quizId", "status", "stage", "updatedAt"]
     },
     "LiveResponse": {
       "title": "LiveResponse",
-      "description": "Idempotent live quiz submission graded server-side.",
+      "description": "Idempotent live quiz submission locked by shared questionDeadlineAt and graded by Host.",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "quizId": { "type": "string" },
-        "questionId": { "type": "string" },
-        "userId": { "type": "string" },
-        "submittedAt": { "type": "number" }
+        "id": { "type": "string", "maxLength": 300 },
+        "quizId": { "type": "string", "maxLength": 300 },
+        "questionId": { "type": "string", "maxLength": 300 },
+        "sessionId": { "type": "string", "maxLength": 300 },
+        "userId": { "type": "string", "maxLength": 300 },
+        "selectedOptionIndex": { "type": "number" },
+        "isCorrect": { "type": "boolean" },
+        "awardedMarks": { "type": "number" },
+        "isGraded": { "type": "boolean" },
+        "submittedAt": { "type": "number" },
+        "responseTimeMs": { "type": "number" }
       },
-      "required": ["id", "quizId", "questionId", "userId", "submittedAt"]
+      "required": ["id", "quizId", "questionId", "sessionId", "userId", "selectedOptionIndex", "submittedAt", "responseTimeMs"]
     },
     "LiveLeaderboard": {
       "title": "LiveLeaderboard",
-      "description": "Backend-maintained dynamic live leaderboard rankings.",
+      "description": "Host-synchronized dynamic live leaderboard rankings.",
       "type": "object",
       "properties": {
-        "quizId": { "type": "string" },
+        "quizId": { "type": "string", "maxLength": 300 },
         "entries": { "type": "array" },
         "updatedAt": { "type": "number" }
       },
@@ -245,29 +269,33 @@
       "description": "Per-participant official result visible only after Admin report approval.",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "quizId": { "type": "string" },
-        "userId": { "type": "string" },
-        "uid": { "type": "string" },
-        "participantId": { "type": "string" },
+        "id": { "type": "string", "maxLength": 300 },
+        "quizId": { "type": "string", "maxLength": 300 },
+        "userId": { "type": "string", "maxLength": 300 },
+        "uid": { "type": "string", "maxLength": 300 },
+        "participantId": { "type": "string", "maxLength": 64 },
         "approvalStatus": { "type": "string", "enum": ["NOT_PREPARED", "AWAITING_APPROVAL", "APPROVED_PUBLISHED", "REJECTED"] },
         "totalScore": { "type": "number" },
         "rank": { "type": "number" },
         "updatedAt": { "type": "number" }
       },
-      "required": ["quizId", "userId", "approvalStatus", "totalScore", "rank"]
+      "required": ["id", "quizId", "userId", "approvalStatus", "totalScore", "rank", "updatedAt"]
     },
     "AuditLog": {
       "title": "AuditLog",
       "description": "Immutable administrative audit log record.",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "actorId": { "type": "string" },
-        "action": { "type": "string" },
+        "id": { "type": "string", "maxLength": 300 },
+        "actorId": { "type": "string", "maxLength": 300 },
+        "actorRole": { "type": "string", "enum": ["ADMIN", "QUIZ_MASTER", "PARTICIPANT"] },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetType": { "type": "string", "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 300 },
+        "summary": { "type": "string", "maxLength": 1000 },
         "timestamp": { "type": "number" }
       },
-      "required": ["id", "actorId", "action", "timestamp"]
+      "required": ["id", "actorId", "actorRole", "action", "targetType", "targetId", "summary", "timestamp"]
     }
   },
   "firestore": {
@@ -289,7 +317,7 @@
     },
     "/answer_keys/{questionId}": {
       "schema": { "$ref": "#/entities/AnswerKey" },
-      "description": "Isolated answer keys restricted from participants."
+      "description": "Isolated answer keys restricted from participants until reveal or result publication."
     },
     "/question_bank/{itemId}": {
       "schema": { "$ref": "#/entities/QuestionBankItem" },
@@ -301,11 +329,11 @@
     },
     "/quiz_sessions/{sessionId}": {
       "schema": { "$ref": "#/entities/QuizSession" },
-      "description": "Authoritative individual quiz sessions."
+      "description": "Authoritative individual and live quiz sessions."
     },
     "/responses/{responseId}": {
       "schema": { "$ref": "#/entities/ResponseRecord" },
-      "description": "Authoritative individual quiz responses."
+      "description": "Individual and synchronized quiz responses."
     },
     "/integrity_events/{eventId}": {
       "schema": { "$ref": "#/entities/IntegrityEvent" },

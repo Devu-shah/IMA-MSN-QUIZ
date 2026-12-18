@@ -1,10 +1,11 @@
 // ============================================================================
-// FIREBASE AUTHENTICATION CLIENT WRAPPER
+// FIREBASE AUTHENTICATION CLIENT WRAPPER (SPARK-ONLY)
 // Supports:
 //   - Google Sign-In (popup with select_account prompt & cancellation handling)
 //   - Email & Password Login / Registration
 //   - Password Reset emails (Forgot Password)
 //   - Cross-provider Account Linking (Email/Password <-> Google)
+//   - Non-disruptive Admin provisioning of new Email/Password accounts via secondary app
 // ============================================================================
 
 import {
@@ -18,11 +19,12 @@ import {
   updateProfile,
   type AuthError,
   type OAuthCredential,
+  type User as FirebaseUser,
 } from 'firebase/auth';
-import { getPendingFirebaseHandles } from './firebase';
+import { getPendingFirebaseHandles, withSecondaryAuthApp } from './firebase';
 
 export type GoogleSignInOutcome =
-  | { status: 'SUCCESS'; idToken: string; email: string; displayName: string; uid: string }
+  | { status: 'SUCCESS'; user: FirebaseUser; email: string; displayName: string; uid: string }
   | { status: 'CANCELLED' }
   | {
       status: 'NEEDS_LINKING';
@@ -120,10 +122,9 @@ export async function signInWithGooglePopup(): Promise<GoogleSignInOutcome> {
 
   try {
     const result = await signInWithPopup(auth, provider);
-    const idToken = await result.user.getIdToken();
     return {
       status: 'SUCCESS',
-      idToken,
+      user: result.user,
       email: result.user.email ?? '',
       displayName: result.user.displayName ?? '',
       uid: result.user.uid,
@@ -159,7 +160,7 @@ export async function signInWithEmailPasswordFirebase(
   email: string,
   password: string,
   pendingGoogleCredential?: OAuthCredential | null
-): Promise<{ idToken: string; uid: string; email: string; displayName: string }> {
+): Promise<{ user: FirebaseUser; uid: string; email: string; displayName: string }> {
   const auth = getAuthOrThrow();
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
   if (pendingGoogleCredential) {
@@ -169,9 +170,8 @@ export async function signInWithEmailPasswordFirebase(
       // Ignore if already linked to the same provider
     }
   }
-  const idToken = await cred.user.getIdToken(true);
   return {
-    idToken,
+    user: cred.user,
     uid: cred.user.uid,
     email: cred.user.email ?? email.trim().toLowerCase(),
     displayName: cred.user.displayName ?? '',
@@ -182,19 +182,52 @@ export async function registerWithEmailPasswordFirebase(
   email: string,
   password: string,
   fullName: string
-): Promise<{ idToken: string; uid: string; email: string; displayName: string }> {
+): Promise<{ user: FirebaseUser; uid: string; email: string; displayName: string }> {
   const auth = getAuthOrThrow();
   const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
   if (fullName.trim()) {
     await updateProfile(cred.user, { displayName: fullName.trim() });
   }
-  const idToken = await cred.user.getIdToken(true);
   return {
-    idToken,
+    user: cred.user,
     uid: cred.user.uid,
     email: cred.user.email ?? email.trim().toLowerCase(),
     displayName: fullName.trim(),
   };
+}
+
+/**
+ * Provisions a Firebase Auth Email/Password user via a secondary FirebaseApp
+ * so the active Admin stays signed in. Note: on Firebase Spark without Admin SDK,
+ * changing or deleting existing Firebase Auth credentials for another user requires
+ * sending a password reset email or managing them in Firebase Console Authentication.
+ */
+export async function provisionAuthUserViaSecondaryApp(
+  email: string,
+  password: string,
+  fullName: string
+): Promise<{ uid: string; email: string }> {
+  return withSecondaryAuthApp(async (secondaryAuth) => {
+    try {
+      const cred = await createUserWithEmailAndPassword(
+        secondaryAuth,
+        email.trim().toLowerCase(),
+        password
+      );
+      if (fullName.trim()) {
+        await updateProfile(cred.user, { displayName: fullName.trim() });
+      }
+      const result = {
+        uid: cred.user.uid,
+        email: cred.user.email ?? email.trim().toLowerCase(),
+      };
+      await signOut(secondaryAuth);
+      return result;
+    } catch (err) {
+      const mapped = mapFirebaseAuthError(err);
+      throw new Error(mapped.message);
+    }
+  });
 }
 
 export async function sendFirebasePasswordReset(email: string): Promise<void> {

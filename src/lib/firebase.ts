@@ -2,9 +2,10 @@
 // FIREBASE WEB SDK CONFIGURATION & STRUCTURED ERROR HANDLING
 // Loads provisioned firebase-applet-config.json (with optional VITE_FIREBASE_*
 // overrides) and explicitly passes firestoreDatabaseId to getFirestore().
+// Spark-only architecture: zero Cloud Functions, zero Admin SDK.
 // ============================================================================
 
-import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
+import { deleteApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
 import appletConfig from '../../firebase-applet-config.json';
@@ -55,7 +56,7 @@ const pickConfigValue = (envVal: string | undefined, jsonVal: string | undefined
   return '';
 };
 
-const RAW_FIREBASE_CONFIG = {
+export const RAW_FIREBASE_CONFIG = {
   apiKey: pickConfigValue(import.meta.env.VITE_FIREBASE_API_KEY, appletConfig.apiKey),
   authDomain: pickConfigValue(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN, appletConfig.authDomain),
   projectId: pickConfigValue(import.meta.env.VITE_FIREBASE_PROJECT_ID, appletConfig.projectId),
@@ -126,7 +127,8 @@ export function getPendingFirebaseHandles(): {
   }
 
   if (!cachedApp) {
-    cachedApp = getApps().length > 0 ? getApps()[0] : initializeApp(RAW_FIREBASE_CONFIG);
+    cachedApp =
+      getApps().find((a) => a.name === '[DEFAULT]') ?? initializeApp(RAW_FIREBASE_CONFIG);
     cachedAuth = getAuth(cachedApp);
     cachedDb =
       FIREBASE_DATABASE_ID === '(default)'
@@ -140,6 +142,26 @@ export function getPendingFirebaseHandles(): {
   }
 
   return { app: cachedApp, auth: cachedAuth, db: cachedDb, status };
+}
+
+/**
+ * Creates a temporary named secondary FirebaseApp for provisioning new user accounts
+ * (e.g. Quiz Masters or Participants) from the Admin Dashboard without signing out the
+ * currently logged-in Administrator.
+ */
+export async function withSecondaryAuthApp<T>(fn: (secondaryAuth: Auth) => Promise<T>): Promise<T> {
+  const status = getFirebaseClientStatus();
+  if (!status.isConfigured) {
+    throw new Error('Firebase Web SDK is not configured.');
+  }
+  const appName = `admin-provisioner-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const secondaryApp = initializeApp(RAW_FIREBASE_CONFIG, appName);
+  const secondaryAuth = getAuth(secondaryApp);
+  try {
+    return await fn(secondaryAuth);
+  } finally {
+    await deleteApp(secondaryApp).catch(() => {});
+  }
 }
 
 export function handleFirestoreError(

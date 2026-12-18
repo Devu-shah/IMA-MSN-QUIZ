@@ -6,14 +6,21 @@ import {
   Shield,
   WifiOff,
 } from 'lucide-react';
+import { doc, onSnapshot } from 'firebase/firestore';
 import type {
   ExaminationConfig,
   IntegrityRiskLevel,
+  QuizEvent,
   QuizSessionRecord,
   QuizStatus,
 } from '../../../shared/types';
-import { apiRequest } from '../../lib/api';
+import { getPendingFirebaseHandles } from '../../lib/firebase';
 import { useIntegrityMonitor } from '../../hooks/useIntegrityMonitor';
+import {
+  openExamQuestion,
+  submitExamAnswer,
+  submitExamSession,
+} from '../../services/examService';
 
 export interface ParticipantExamQuestion {
   id: string;
@@ -86,6 +93,11 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
 
   const submittedRef = useRef(false);
+  const sessionRef = useRef<QuizSessionRecord>(session);
+  const liveQuizRef = useRef<QuizEvent>({
+    ...(quiz as unknown as QuizEvent),
+    status: quizStatus,
+  });
   const currentQuestion = questions[currentIdx];
 
   const integrity = useIntegrityMonitor({
@@ -106,26 +118,21 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
       try {
         for (const [qId, optIdx] of Object.entries(pendingAnswers)) {
           try {
-            await apiRequest(`/api/exam/${quiz.id}/respond`, {
-              method: 'POST',
-              body: {
-                questionId: qId,
-                selectedDisplayOptionIndex: optIdx,
-                idempotencyKey: `${session.id}_${qId}_${optIdx}`,
-              },
+            await submitExamAnswer({
+              quiz: liveQuizRef.current,
+              session: sessionRef.current,
+              questionId: qId,
+              selectedDisplayOptionIndex: optIdx,
+              idempotencyKey: `${session.id}_${qId}_${optIdx}`,
             });
           } catch {
             // Continue final submission even if a queued write fails
           }
         }
 
-        const res = await apiRequest<{
-          session: QuizSessionRecord;
-          answeredCount: number;
-          totalQuestions: number;
-        }>(`/api/exam/${quiz.id}/submit`, {
-          method: 'POST',
-          body: { autoSubmitted },
+        const res = await submitExamSession({
+          sessionId: session.id,
+          autoSubmitted,
         });
 
         setSubmittedSummary({
@@ -146,7 +153,7 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
         setConfirmSubmitOpen(false);
       }
     },
-    [pendingAnswers, quiz.id, session.id]
+    [pendingAnswers, session.id]
   );
 
   useEffect(() => {
@@ -154,10 +161,9 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
     setQuestionStartedLocalMs(Date.now());
     setQuestionRemainingMs(currentQuestion.timerSeconds * 1000);
 
-    apiRequest(`/api/exam/${quiz.id}/open-question`, {
-      method: 'POST',
-      body: { questionId: currentQuestion.id },
-    }).catch(() => {});
+    void openExamQuestion(sessionRef.current, currentQuestion.id).then((updated) => {
+      sessionRef.current = updated;
+    });
   }, [currentQuestion?.id, quiz.id, submittedSummary]);
 
   useEffect(() => {
@@ -203,40 +209,56 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
 
   useEffect(() => {
     if (submittedSummary) return;
-    const pollMs = quiz.config.mode === 'SYNCHRONIZED' ? 4000 : 12000;
-    const timer = window.setInterval(async () => {
-      if (!navigator.onLine) return;
-      try {
-        const state = await apiRequest<{
-          serverNow: number;
-          quizStatus: QuizStatus;
-          sessionStatus: QuizSessionRecord['status'];
-          deadlineAt: number;
-          synchronizedCurrentQuestionIndex: number;
-        }>(`/api/exam/${quiz.id}/state`);
+    const { db } = getPendingFirebaseHandles();
+    if (!db) return;
 
-        serverOffsetMsRef.current = state.serverNow - Date.now();
-        setQuizStatus(state.quizStatus);
-        setDeadlineAt(state.deadlineAt);
+    const unsubQuiz = onSnapshot(
+      doc(db, 'quizzes', quiz.id),
+      (snap) => {
+        if (!snap.exists()) return;
+        const nextQuiz = snap.data() as QuizEvent;
+        liveQuizRef.current = nextQuiz;
+        serverOffsetMsRef.current = 0;
+        setQuizStatus(nextQuiz.status);
 
         if (quiz.config.mode === 'SYNCHRONIZED') {
           const syncedIdx = Math.min(
             questions.length - 1,
-            Math.max(0, state.synchronizedCurrentQuestionIndex)
+            Math.max(0, nextQuiz.config.synchronizedCurrentQuestionIndex ?? 0)
           );
           setCurrentIdx(syncedIdx);
         }
 
-        if (state.sessionStatus !== 'IN_PROGRESS' || state.quizStatus === 'COMPLETED') {
+        if (nextQuiz.status === 'COMPLETED') {
           void handleSubmitExam(true);
         }
-      } catch {
-        // Silent retry on next interval
+      },
+      () => {
+        // Keep active session running during transient listener issues
       }
-    }, pollMs);
+    );
 
-    return () => window.clearInterval(timer);
-  }, [quiz.id, quiz.config.mode, questions.length, submittedSummary, handleSubmitExam]);
+    const unsubSession = onSnapshot(
+      doc(db, 'quiz_sessions', session.id),
+      (snap) => {
+        if (!snap.exists()) return;
+        const nextSess = snap.data() as QuizSessionRecord;
+        sessionRef.current = nextSess;
+        setDeadlineAt(nextSess.deadlineAt);
+        if (nextSess.status !== 'IN_PROGRESS') {
+          void handleSubmitExam(true);
+        }
+      },
+      () => {
+        // Silent retry handled by Firestore SDK
+      }
+    );
+
+    return () => {
+      unsubQuiz();
+      unsubSession();
+    };
+  }, [quiz.id, quiz.config.mode, session.id, questions.length, submittedSummary, handleSubmitExam]);
 
   useEffect(() => {
     if (!integrity.isOnline || Object.keys(pendingAnswers).length === 0 || submittedSummary) return;
@@ -244,13 +266,12 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
     (async () => {
       for (const [qId, optIdx] of entries) {
         try {
-          await apiRequest(`/api/exam/${quiz.id}/respond`, {
-            method: 'POST',
-            body: {
-              questionId: qId,
-              selectedDisplayOptionIndex: optIdx,
-              idempotencyKey: `${session.id}_${qId}_${optIdx}`,
-            },
+          await submitExamAnswer({
+            quiz: liveQuizRef.current,
+            session: sessionRef.current,
+            questionId: qId,
+            selectedDisplayOptionIndex: optIdx,
+            idempotencyKey: `${session.id}_${qId}_${optIdx}`,
           });
           setPendingAnswers((prev) => {
             const copy = { ...prev };
@@ -262,7 +283,7 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
         }
       }
     })();
-  }, [integrity.isOnline, pendingAnswers, quiz.id, session.id, submittedSummary]);
+  }, [integrity.isOnline, pendingAnswers, session.id, submittedSummary]);
 
   const handleSelectOption = async (displayIdx: number) => {
     if (!currentQuestion || quizStatus === 'PAUSED' || submittedSummary) return;
@@ -277,13 +298,12 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
 
     setSavingQuestionId(currentQuestion.id);
     try {
-      await apiRequest(`/api/exam/${quiz.id}/respond`, {
-        method: 'POST',
-        body: {
-          questionId: currentQuestion.id,
-          selectedDisplayOptionIndex: displayIdx,
-          idempotencyKey: `${session.id}_${currentQuestion.id}_${displayIdx}`,
-        },
+      await submitExamAnswer({
+        quiz: liveQuizRef.current,
+        session: sessionRef.current,
+        questionId: currentQuestion.id,
+        selectedDisplayOptionIndex: displayIdx,
+        idempotencyKey: `${session.id}_${currentQuestion.id}_${displayIdx}`,
       });
     } catch (err) {
       setPendingAnswers((prev) => ({ ...prev, [currentQuestion.id]: displayIdx }));

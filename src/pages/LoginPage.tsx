@@ -44,7 +44,7 @@ const INPUT_CLASS =
   'mt-1.5 w-full min-h-[44px] rounded-sm border border-[#75838A]/45 bg-[#111B20] px-3.5 text-sm text-[#E8E8DE] placeholder-[#75838A] focus:border-[#66D6CB] focus:outline-none transition-colors';
 
 export function LoginPage({ onNavigate }: LoginPageProps) {
-  const { user, login, loginWithFirebaseIdToken, registerParticipant } = useAuth();
+  const { user, login, syncFirebaseUser, registerParticipant } = useAuth();
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
 
   // Shared credentials state
@@ -98,7 +98,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
         return;
       }
 
-      const synced = await loginWithFirebaseIdToken(outcome.idToken);
+      const synced = await syncFirebaseUser(outcome.user);
       onNavigate(getRouteForRole(synced.user.role));
     } catch (err) {
       setError(

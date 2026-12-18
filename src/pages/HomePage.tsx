@@ -14,7 +14,7 @@ import type { QuizEvent } from '../../shared/types';
 type CompetitionScope = QuizEvent['competitionScope'];
 import { useAuth } from '../context/AuthContext';
 import { getRouteForRole, type AppRoute } from '../hooks/useRouter';
-import { apiRequest } from '../lib/api';
+import { getParticipantQuizFeed } from '../services/quizCatalogService';
 import { FlyerImage } from '../components/common/FlyerImage';
 import { HeroSlideshow } from '../components/common/HeroSlideshow';
 import { InteractiveQuizSpark } from '../components/common/InteractiveQuizSpark';
@@ -42,19 +42,19 @@ const LIVE_ROUND_STAGES = [
     step: '01',
     title: 'Host Releases Question Live',
     summary:
-      'Every registered campus advances in lockstep. Unreleased stems remain sealed server-side until triggered by the Quiz Master.',
+      'Every registered campus advances in lockstep. Unreleased stems remain protected in Cloud Firestore until released by the Quiz Master.',
   },
   {
     step: '02',
-    title: 'Server Clock & Speed Precision',
+    title: 'Synchronized Clocks & Speed Precision',
     summary:
-      'Synchronized deadlines keep every participant on an identical clock, recording reaction speed down to the millisecond.',
+      'Shared Firestore deadlines keep every participant on an identical clock, recording reaction speed down to the millisecond.',
   },
   {
     step: '03',
     title: 'Auditorium-Ready Standings',
     summary:
-      'Scores and tie-breakers recalculate on trusted backend logic, projected only when authorized by the host.',
+      'Scores and tie-breakers calculate deterministically under host control, projected only when authorized.',
   },
 ];
 
@@ -97,9 +97,11 @@ export function HomePage({ onNavigate }: HomePageProps) {
   useEffect(() => {
     let active = true;
     setLoadingFeed(true);
-    apiRequest<ParticipantQuizFeedResponse>(
-      '/api/participant/quizzes/feed?upcomingLimit=6&previousLimit=6'
-    )
+    getParticipantQuizFeed({
+      upcomingLimit: 6,
+      previousLimit: 6,
+      userId: user?.id ?? null,
+    })
       .then((res) => {
         if (!active) return;
         setFeed(res);
@@ -113,7 +115,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [user?.id]);
 
   const primaryActionRoute: AppRoute = user ? getRouteForRole(user.role) : '/login';
 
@@ -632,12 +634,12 @@ export function HomePage({ onNavigate }: HomePageProps) {
                   <div className="flex items-center gap-2 text-[#B9D96B]">
                     <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <h3 className="font-display text-xl font-bold uppercase text-[#E8E8DE]">
-                      02. Server-Isolated Keys
+                      02. Rule-Isolated Keys
                     </h3>
                   </div>
                   <p className="text-xs sm:text-sm leading-relaxed text-[#E8E8DE]/75">
-                    Answer keys never reach participant devices during play. Marks, negative
-                    scoring, and tie-breakers execute server-side prior to Admin result publication.
+                    Answer keys are protected by Cloud Firestore Security Rules during active
+                    play. Marks, negative scoring, and tie-breakers resolve prior to Admin result publication.
                   </p>
                 </div>
               </div>

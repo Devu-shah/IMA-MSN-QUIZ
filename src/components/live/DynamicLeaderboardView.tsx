@@ -151,7 +151,7 @@ export function DynamicLeaderboardView({
             <div className="space-y-1">
               <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#B9D96B]">
                 <Trophy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Live Standings · Verified Backend Rankings</span>
+                <span>Live Standings · Verified Live Rankings</span>
               </div>
               <h2
                 className={`font-display font-extrabold tracking-tight uppercase text-[#E8E8DE] ${
@@ -274,8 +274,8 @@ export function DynamicLeaderboardView({
             No Validated Participant Scores Yet
           </p>
           <p className="mx-auto max-w-md text-xs text-[#E8E8DE]/70">
-            As soon as participants submit answers to live questions, the backend calculates scores
-            and updates rankings here automatically.
+            As soon as participants submit answers to live questions, validated scores calculate and
+            rankings synchronize here automatically.
           </p>
         </div>
       ) : (

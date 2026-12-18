@@ -4,36 +4,36 @@ import { useAuth } from '../context/AuthContext';
 import { getFirebaseClientStatus } from '../lib/firebase';
 import { BRANDING_CONFIG } from '../config/branding';
 
-const SECRET_FIELDS = [
+const ENV_FIELDS = [
   {
     name: 'VITE_MSN_LOGO_URL',
     scope: 'Client (Public HTTPS)',
-    required: 'Optional (uses neutral placeholder until set)',
+    required: 'Optional (uses bundled emblem until set)',
     purpose: 'Official IMA MSN logo displayed exclusively in the sticky top navigation bar.',
   },
   {
     name: 'VITE_FIREBASE_API_KEY',
     scope: 'Client Web SDK',
-    required: 'Required for Firebase',
+    required: 'Required (or firebase-applet-config.json)',
     purpose: 'Firebase Web App API key from Project Settings.',
   },
   {
     name: 'VITE_FIREBASE_AUTH_DOMAIN',
     scope: 'Client Web SDK',
-    required: 'Required for Firebase',
+    required: 'Required (or firebase-applet-config.json)',
     purpose: 'Firebase Authentication domain (<project-id>.firebaseapp.com).',
   },
   {
     name: 'VITE_FIREBASE_PROJECT_ID',
     scope: 'Client Web SDK',
-    required: 'Required for Firebase',
+    required: 'Required (or firebase-applet-config.json)',
     purpose: 'Cloud Firestore & Firebase Project ID.',
   },
   {
     name: 'VITE_FIREBASE_STORAGE_BUCKET',
     scope: 'Client Web SDK',
     required: 'Optional (Flyers stay external)',
-    purpose: 'Firebase Storage bucket (kept unused for flyers to minimize costs).',
+    purpose: 'Firebase Storage bucket (kept unused for flyers to stay within free Spark quotas).',
   },
   {
     name: 'VITE_FIREBASE_MESSAGING_SENDER_ID',
@@ -44,7 +44,7 @@ const SECRET_FIELDS = [
   {
     name: 'VITE_FIREBASE_APP_ID',
     scope: 'Client Web SDK',
-    required: 'Required for Firebase',
+    required: 'Required (or firebase-applet-config.json)',
     purpose: 'Registered Firebase Web Application ID.',
   },
   {
@@ -54,60 +54,30 @@ const SECRET_FIELDS = [
     purpose: 'Google Analytics Measurement ID (if enabled).',
   },
   {
-    name: 'FIREBASE_PROJECT_ID',
-    scope: 'Server-Only Secret',
-    required: 'Required for Backend Firestore',
-    purpose: 'Server-side Firebase Admin project identifier.',
-  },
-  {
-    name: 'FIREBASE_DATABASE_ID',
-    scope: 'Server-Only Secret',
-    required: 'Optional (defaults to "(default)")',
-    purpose: 'Defaults to "(default)" Cloud Firestore database. Set only if targeting a non-default database ID.',
-  },
-  {
-    name: 'FIREBASE_SERVICE_ACCOUNT_JSON',
-    scope: 'Server-Only Secret',
-    required: 'Required (or split email + key)',
-    purpose: 'Full Firebase Admin Service Account JSON for trusted backend scoring & audit writes.',
-  },
-  {
-    name: 'FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY',
-    scope: 'Server-Only Secret',
-    required: 'Alternative to JSON',
-    purpose: 'Split service account credentials if your secrets manager prefers separate fields.',
-  },
-  {
-    name: 'SESSION_SECRET',
-    scope: 'Server-Only Secret',
-    required: 'Required in Production',
-    purpose: 'Minimum 32-byte random secret for HMAC-SHA256 bearer session token signing.',
-  },
-  {
-    name: 'ADMIN_BOOTSTRAP_PASSCODE',
-    scope: 'Server-Only Secret',
-    required: 'Recommended in Production',
-    purpose: 'Optional server passcode gating the one-time initial Administrator account claim.',
+    name: 'VITE_FIREBASE_DATABASE_ID',
+    scope: 'Client Web SDK',
+    required: 'Optional (defaults to applet config)',
+    purpose: 'Target Cloud Firestore database ID for Firebase Spark client SDK.',
   },
 ];
 
 const FIRESTORE_COLLECTIONS = [
-  { name: 'users', access: 'Self read; Admin manage', purpose: 'Role-based identity records (ADMIN, QUIZ_MASTER, PARTICIPANT), Firebase uid, authProviders, accountStatus, and timestamps.' },
+  { name: 'users', access: 'Self read/update (safe fields); Admin manage', purpose: 'Role-based identity records (ADMIN, QUIZ_MASTER, PARTICIPANT), Firebase uid, authProviders, accountStatus, and timestamps.' },
   { name: 'participants', access: 'Owner & Admin only', purpose: 'Protected participant personal details, college, batch, mobile, unique Participant ID.' },
-  { name: 'quizzes', access: 'Published public read; Admin create/delete; Assigned QM config', purpose: 'Event catalog, dynamic flyer metadata, examination config, schedule.' },
-  { name: 'questions', access: 'Admin, Assigned QM, Registered Participant (LIVE only)', purpose: 'Question stems, options, marks, timers — strictly zero answer keys.' },
-  { name: 'answer_keys', access: 'Admin & Assigned QM only (NEVER Participants)', purpose: 'Isolated correct option indices and explanations for trusted backend scoring.' },
+  { name: 'quizzes', access: 'Published public read; Admin create/delete; Assigned QM config & live state', purpose: 'Event catalog, dynamic flyer metadata, examination config, schedule, and registration counter.' },
+  { name: 'questions', access: 'Admin, Assigned QM, Registered Participant (Active / Post-Approval)', purpose: 'Question stems, options, marks, timers — zero answer keys.' },
+  { name: 'answer_keys', access: 'Admin & Assigned QM only; Participants ONLY post-reveal / post-approval', purpose: 'Isolated correct option indices and explanations enforced via Cloud Firestore Security Rules.' },
   { name: 'question_bank', access: 'Owner, Council-shared QMs, Admin', purpose: 'Reusable subject/category medical MCQ bank.' },
-  { name: 'registrations', access: 'Deterministic ID quizId_userId prevents duplicates', purpose: 'Event registration roster with capacity tracking and CSV export.' },
-  { name: 'quiz_sessions', access: 'Trusted backend writes only', purpose: 'Server-authoritative start/deadline timestamps, randomized question/option maps.' },
-  { name: 'responses', access: 'Trusted backend writes only', purpose: 'Idempotent question responses, server response durations, server-graded marks.' },
-  { name: 'integrity_events', access: 'Admin & Assigned QM read; backend append-only', purpose: 'Debounced, structured browser integrity logs for human review.' },
-  { name: 'quiz_reports', access: 'Participants read ONLY when APPROVED_PUBLISHED', purpose: 'Precomputed final rankings, score statistics, and Admin approval audit.' },
-  { name: 'live_sessions', access: 'Admin, Assigned QM, Registered Participant read; backend write only', purpose: 'Single-document real-time host control state (released question, deadline, pause, Display Leaderboard toggle).' },
-  { name: 'live_responses', access: 'Owner, Admin, Assigned QM read; backend write only', purpose: 'Idempotent live question answers graded strictly server-side against isolated answer_keys.' },
-  { name: 'live_leaderboards', access: 'Admin & QM read; Participants ONLY when host enables view', purpose: 'Backend-maintained dynamic live rankings updated atomically as validated answers arrive.' },
-  { name: 'quiz_results', access: 'Owner read ONLY after Admin approval; backend write only', purpose: 'Finalized official per-participant scorecards generated when the host ends the live session.' },
-  { name: 'audit_logs', access: 'Admin read; backend append-only', purpose: 'Immutable record of administrative, examination, and live-host lifecycle actions.' },
+  { name: 'registrations', access: 'Deterministic ID quizId_userId prevents duplicates', purpose: 'Event registration roster with atomic capacity tracking and client-side CSV export.' },
+  { name: 'quiz_sessions', access: 'Owner (immutable startedAt/deadlineAt/order), Assigned QM, Admin', purpose: 'Authoritative session start/deadline timestamps and randomized question/option maps.' },
+  { name: 'responses', access: 'Participant create/update within deadline (no score fields); Host/Admin grade', purpose: 'Idempotent question responses with security-rule blocking on self-grading.' },
+  { name: 'integrity_events', access: 'Admin & Assigned QM read; Participant append-only create', purpose: 'Debounced, structured browser integrity logs for human review.' },
+  { name: 'quiz_reports', access: 'Admin & Assigned QM; Participants read ONLY when APPROVED_PUBLISHED', purpose: 'Precomputed final rankings, score statistics, and Admin approval audit.' },
+  { name: 'live_sessions', access: 'Admin, Assigned QM read/write; Registered Participant onSnapshot read', purpose: 'Single-document real-time host control state (released question, deadline, pause, Display Leaderboard toggle).' },
+  { name: 'live_responses', access: 'Participant create strictly before deadline (isGraded: false); Host/Admin grade', purpose: 'Idempotent live question answers locked by shared questionDeadlineAt and Firestore Security Rules.' },
+  { name: 'live_leaderboards', access: 'Admin & QM read/write; Participants ONLY when host enables view', purpose: 'Host-synchronized dynamic live rankings updated via onSnapshot() as validated answers are graded.' },
+  { name: 'quiz_results', access: 'Owner read ONLY after Admin approval; Host prepare, Admin approve', purpose: 'Finalized official per-participant scorecards generated when the host ends the live session.' },
+  { name: 'audit_logs', access: 'Admin read; Admin/QM append-only create', purpose: 'Immutable record of administrative, examination, and live-host lifecycle actions.' },
 ];
 
 interface DocsPageProps {
@@ -127,16 +97,18 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
     <Wrapper className={wrapperClass}>
       <div className="space-y-2">
         <p className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-[#66D6CB]">
-          Architecture, Firebase Setup &amp; Security Documentation
+          Firebase Spark Architecture &amp; Security Documentation
         </p>
         <h1 className="font-display text-3xl font-bold uppercase tracking-wide text-[#E8E8DE] sm:text-4xl">
-          Firebase Configuration, Database Schema &amp; Security Boundaries
+          Firebase Configuration, Database Schema &amp; Security Rules
         </h1>
         <p className="text-sm text-[#A6B1B6] max-w-3xl leading-relaxed">
-          Administrator reference specification for Firebase Authentication (Google &amp;
-          Email/Password), the provisioned Cloud Firestore database (
-          <code className="font-mono text-[#66D6CB]">{clientStatus.databaseId}</code>), Security
-          Rules, cost optimization, and browser examination integrity boundaries.
+          Administrator reference specification for the 100% free Firebase Spark deployment: Firebase
+          Hosting (<code className="font-mono text-[#66D6CB]">dist/</code>), Firebase Authentication
+          (Google &amp; Email/Password), Cloud Firestore (
+          <code className="font-mono text-[#66D6CB]">{clientStatus.databaseId}</code>), real-time{' '}
+          <code className="font-mono text-[#66D6CB]">onSnapshot()</code> synchronization, and
+          Security Rules enforcement — with zero Cloud Functions, Cloud Run, or paid servers.
         </p>
       </div>
 
@@ -168,16 +140,16 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
             ) : (
               <Clock className="h-4 w-4 text-amber-400" aria-hidden="true" />
             )}
-            <span>Backend Firestore Admin</span>
+            <span>Cloud Firestore Persistence</span>
           </div>
           <p className="mt-2 font-display text-lg font-bold uppercase text-[#E8E8DE]">
-            {platformStatus?.firebaseServerConfigured ? 'Configured' : 'Pending Credentials'}
+            {platformStatus?.firebaseServerConfigured ? 'Spark Plan Active' : 'Connecting'}
           </p>
           <p className="mt-1 text-xs text-[#A6B1B6]">
             Active mode:{' '}
             {platformStatus?.persistenceMode === 'FIRESTORE'
-              ? `Cloud Firestore (${platformStatus.databaseId || '(default)'})`
-              : 'Local server store (zero demo data)'}
+              ? `Direct Spark SDK (${platformStatus.databaseId || '(default)'})`
+              : 'Pending Firebase config'}
           </p>
         </div>
 
@@ -204,11 +176,11 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
       <section className="rounded-sm border border-[#66D6CB]/35 bg-[#172329] p-6 space-y-4">
         <div>
           <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#E8E8DE]">
-            Firebase Console Manual Checklist (One-Time Project Setup)
+            Firebase Spark Console Checklist (One-Time Project Setup)
           </h2>
           <p className="mt-1 text-xs text-[#A6B1B6]">
-            Verify these settings in Firebase Console whenever deploying or testing Google Sign-In
-            and Firestore persistence:
+            Verify these settings in Firebase Console whenever deploying or testing Google Sign-In,
+            Email/Password Auth, and Firestore Security Rules on the free Spark tier:
           </p>
         </div>
         <ol className="list-decimal pl-5 space-y-2 text-sm text-[#A6B1B6]">
@@ -219,36 +191,39 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
             <code className="font-mono text-xs text-[#66D6CB]">{clientStatus.projectId ?? 'ima-msn-national'}</code>.
           </li>
           <li>
-            <strong className="text-[#E8E8DE]">Authentication Sign-In Providers:</strong> Google Sign-In is configured
-            automatically. In Firebase Console → Authentication → Sign-in method, verify{' '}
-            <strong className="text-[#E8E8DE]">Email/Password</strong> is enabled if participants register with email/password.
+            <strong className="text-[#E8E8DE]">Authentication Sign-In Providers:</strong> Verify{' '}
+            <strong className="text-[#E8E8DE]">Google</strong> and{' '}
+            <strong className="text-[#E8E8DE]">Email/Password</strong> are enabled in Firebase Console → Authentication → Sign-in method.
           </li>
           <li>
             <strong className="text-[#E8E8DE]">Authorized Domains for Google Sign-In &amp; Password Reset:</strong> In
             Authentication → Settings → Authorized domains, verify all active hostnames and Firebase Hosting domains are listed.
           </li>
           <li>
-            <strong className="text-[#E8E8DE]">Firestore Security Rules:</strong> Deployed from{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">firestore.rules</code> so only verified admins,
-            assigned quiz masters, and registered participants obey role boundaries.
+            <strong className="text-[#E8E8DE]">Firestore Security Rules &amp; Indexes:</strong> Deploy{' '}
+            <code className="font-mono text-xs text-[#66D6CB]">firebase/firestore.rules</code> and{' '}
+            <code className="font-mono text-xs text-[#66D6CB]">firebase/firestore.indexes.json</code> via{' '}
+            <code className="font-mono text-xs text-[#66D6CB]">firebase deploy --only hosting,firestore</code>.
           </li>
           <li>
             <strong className="text-[#E8E8DE]">Account Linking &amp; Role Safety:</strong> New self-signups via Google or
-            Email/Password are strictly assigned <code className="font-mono text-xs text-[#66D6CB]">PARTICIPANT</code>.
-            Returning users signing in with a verified email across providers reuse their existing profile without duplicating records.
+            Email/Password are strictly assigned <code className="font-mono text-xs text-[#66D6CB]">PARTICIPANT</code> by
+            Firestore Security Rules. Only verified Super Admins and Admins can create or promote{' '}
+            <code className="font-mono text-xs text-[#66D6CB]">ADMIN</code> or{' '}
+            <code className="font-mono text-xs text-[#66D6CB]">QUIZ_MASTER</code> accounts.
           </li>
         </ol>
       </section>
 
-      {/* Secret Fields Table */}
+      {/* Client Environment Fields Table */}
       <section className="rounded-sm border border-[#75838A]/30 bg-[#172329] overflow-hidden">
         <div className="border-b border-[#75838A]/25 px-6 py-4">
           <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#E8E8DE]">
-            Environment &amp; Secret Fields (.env.example)
+            Client Environment Variables (.env.example)
           </h2>
           <p className="mt-1 text-xs text-[#A6B1B6]">
-            Managed through environment secrets. Secret values are never committed to source code
-            or exposed in frontend UI.
+            Zero private server secrets required. Public Firebase Web SDK configuration loads from{' '}
+            <code className="font-mono text-[#66D6CB]">firebase-applet-config.json</code> or Vite build variables.
           </p>
         </div>
         <div className="overflow-x-auto">
@@ -262,7 +237,7 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#75838A]/20">
-              {SECRET_FIELDS.map((field) => (
+              {ENV_FIELDS.map((field) => (
                 <tr key={field.name} className="hover:bg-[#111B20]/60">
                   <td className="px-4 py-3 font-mono font-medium text-[#66D6CB] whitespace-nowrap">
                     {field.name}
@@ -286,7 +261,7 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
               Cloud Firestore Schema &amp; Security Rules (firestore.rules)
             </h2>
             <p className="text-xs text-[#A6B1B6]">
-              16 isolated collections with strict RBAC, host-gated live questions, and separated answer_keys.
+              16 isolated collections with strict RBAC, rule-enforced question deadlines, and separated answer_keys.
             </p>
           </div>
         </div>
@@ -314,32 +289,33 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
         </div>
       </section>
 
-      {/* Cost Optimization & Spark vs Blaze Notice */}
+      {/* Cost Optimization & Free Spark Plan Architecture */}
       <section className="rounded-sm border border-[#75838A]/30 bg-[#172329] p-6 space-y-3">
         <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#E8E8DE]">
-          Cost Optimization &amp; Firebase Functions Architecture
+          100% Free Firebase Spark Plan Architecture
         </h2>
         <ul className="list-disc pl-5 space-y-2 text-sm text-[#A6B1B6]">
           <li>
             <strong className="text-[#E8E8DE]">Zero Per-Second Database Writes:</strong> Synchronized live countdown timers are
-            driven by a single server-authoritative <code className="font-mono text-xs text-[#66D6CB]">questionDeadlineAt</code> timestamp in{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">live_sessions</code> — clients render smooth countdowns locally without polling.
+            driven by a single shared <code className="font-mono text-xs text-[#66D6CB]">questionDeadlineAt</code> timestamp in{' '}
+            <code className="font-mono text-xs text-[#66D6CB]">live_sessions</code> — clients render smooth countdowns locally via{' '}
+            <code className="font-mono text-xs text-[#66D6CB]">onSnapshot()</code> and Security Rules reject late submissions using{' '}
+            <code className="font-mono text-xs text-[#66D6CB]">request.time</code>.
           </li>
           <li>
             <strong className="text-[#E8E8DE]">Filtered, Paginated Queries &amp; Single-Document Live Sync:</strong> Participant
-            quiz feeds query only published/completed quizzes with explicit page limits, and
-            single-document <code className="font-mono text-xs text-[#66D6CB]">live_sessions</code> /{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">live_leaderboards</code> reads supplement real-time listeners without unnecessary collection scans.
+            quiz feeds query only published/completed quizzes with explicit page limits, while{' '}
+            <code className="font-mono text-xs text-[#66D6CB]">live_sessions</code> and{' '}
+            <code className="font-mono text-xs text-[#66D6CB]">live_leaderboards</code> avoid WebSocket servers or collection scans.
           </li>
           <li>
-            <strong className="text-[#E8E8DE]">External Event Flyers:</strong> Event flyers remain externally hosted (Google
-            Drive or HTTPS URL) instead of consuming Firebase Storage bandwidth.
+            <strong className="text-[#E8E8DE]">External Event Flyers &amp; Client-Side CSV Exports:</strong> Event flyers stay
+            externally hosted and CSV rosters/scorecards are generated directly in-browser without Storage or Cloud Functions charges.
           </li>
           <li>
-            <strong className="text-[#E8E8DE]">Firebase Hosting + Cloud Functions Gen 2:</strong> Frontend assets deploy from{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">dist/</code> to Firebase Hosting with{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">/api/**</code> rewritten to the Cloud Functions Gen 2{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">api</code> endpoint in <code className="font-mono text-xs text-[#66D6CB]">asia-south1</code>.
+            <strong className="text-[#E8E8DE]">Static Hosting Only (No Blaze Required):</strong> Frontend assets deploy from{' '}
+            <code className="font-mono text-xs text-[#66D6CB]">dist/</code> to Firebase Hosting with SPA rewrites to{' '}
+            <code className="font-mono text-xs text-[#66D6CB]">/index.html</code> — zero Cloud Functions, Cloud Run, or Cloud Tasks.
           </li>
         </ul>
       </section>

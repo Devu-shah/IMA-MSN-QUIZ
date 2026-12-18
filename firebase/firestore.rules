@@ -1,7 +1,9 @@
 rules_version = '2';
 
 // ============================================================================
-// IMA MSN NATIONAL COUNCIL 2026 — HARDENED CLOUD FIRESTORE SECURITY RULES
+// IMA MSN NATIONAL COUNCIL 2026 — FIREBASE SPARK SECURITY RULES
+// Strictly enforces RBAC, participant isolation, question/answer_key gating,
+// deadline-enforced submissions, anti-self-grading, and approval publication.
 // ============================================================================
 
 service cloud.firestore {
@@ -16,7 +18,7 @@ service cloud.firestore {
     // Global Identity & Validation Primitives
     // ------------------------------------------------------------------------
     function isValidId(id) {
-      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() > 0 && id.size() <= 300 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -31,12 +33,9 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isSuperAdmin() {
-      return isVerifiedUser()
+      return isSignedIn()
+        && request.auth.token.email_verified == true
         && request.auth.token.email == 'devanshshah768@gmail.com';
     }
 
@@ -68,11 +67,26 @@ service cloud.firestore {
       return hasRole('QUIZ_MASTER');
     }
 
+    function quizExists(quizId) {
+      return isValidId(quizId) && exists(/databases/$(database)/documents/quizzes/$(quizId));
+    }
+
+    function quizDoc(quizId) {
+      return get(/databases/$(database)/documents/quizzes/$(quizId));
+    }
+
+    function liveSessionExists(quizId) {
+      return isValidId(quizId) && exists(/databases/$(database)/documents/live_sessions/$(quizId));
+    }
+
+    function liveSessionDoc(quizId) {
+      return get(/databases/$(database)/documents/live_sessions/$(quizId));
+    }
+
     function isAssignedQuizMaster(quizId) {
       return isQuizMaster()
-        && isValidId(quizId)
-        && exists(/databases/$(database)/documents/quizzes/$(quizId))
-        && request.auth.uid in get(/databases/$(database)/documents/quizzes/$(quizId)).data.assignedQuizMasterIds;
+        && quizExists(quizId)
+        && request.auth.uid in quizDoc(quizId).data.assignedQuizMasterIds;
     }
 
     function isRegisteredForQuiz(quizId) {
@@ -83,10 +97,9 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/registrations/$(quizId + '_' + request.auth.uid)).data.status == 'REGISTERED';
     }
 
-    function isQuizLive(quizId) {
-      return isValidId(quizId)
-        && exists(/databases/$(database)/documents/quizzes/$(quizId))
-        && get(/databases/$(database)/documents/quizzes/$(quizId)).data.status == 'LIVE';
+    function isQuizLiveOrPaused(quizId) {
+      return quizExists(quizId)
+        && quizDoc(quizId).data.status in ['LIVE', 'PAUSED'];
     }
 
     // ------------------------------------------------------------------------
@@ -110,7 +123,8 @@ service cloud.firestore {
         && (!('name' in data) || (data.name is string && data.name.size() <= 140))
         && (!('college' in data) || (data.college is string && data.college.size() <= 200))
         && (!('batchYear' in data) || (data.batchYear is string && data.batchYear.size() <= 20))
-        && (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 24));
+        && (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 24))
+        && (!('authProviders' in data) || (data.authProviders is list && data.authProviders.size() <= 10));
     }
 
     function isValidParticipantPayload(data) {
@@ -143,7 +157,7 @@ service cloud.firestore {
         && data.resultApprovalStatus in ['NOT_PREPARED', 'AWAITING_APPROVAL', 'APPROVED_PUBLISHED', 'REJECTED']
         && data.assignedQuizMasterIds is list
         && data.assignedQuizMasterIds.size() <= 20
-        && data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128
+        && isValidId(data.createdBy)
         && data.createdAt is number
         && data.updatedAt is number
         && (!('shortDescription' in data) || (data.shortDescription is string && data.shortDescription.size() <= 600))
@@ -159,6 +173,7 @@ service cloud.firestore {
         && data.orderIndex is number && data.orderIndex >= 0
         && data.stem is string && data.stem.size() > 0 && data.stem.size() <= 4000
         && data.options is list && data.options.size() >= 2 && data.options.size() <= 6
+        && data.options[0] is string
         && data.marks is number && data.marks >= 0
         && data.timerSeconds is number && data.timerSeconds >= 5 && data.timerSeconds <= 600;
     }
@@ -179,6 +194,7 @@ service cloud.firestore {
         && isValidId(data.ownerId)
         && data.stem is string && data.stem.size() > 0 && data.stem.size() <= 4000
         && data.options is list && data.options.size() >= 2 && data.options.size() <= 6
+        && data.options[0] is string
         && data.correctOptionIndex is int && data.correctOptionIndex >= 0 && data.correctOptionIndex <= 5
         && (!('isSharedWithCouncil' in data) || data.isSharedWithCouncil is bool)
         && (!('subject' in data) || (data.subject is string && data.subject.size() <= 120))
@@ -188,14 +204,139 @@ service cloud.firestore {
     function isValidRegistrationPayload(data) {
       return data.keys().hasAll(['id', 'quizId', 'userId', 'status', 'registeredAt'])
         && data.keys().hasOnly([
-          'id', 'quizId', 'userId', 'uid', 'participantId', 'participantName',
-          'email', 'mobileNumber', 'college', 'batchYear', 'state', 'status', 'registeredAt'
+          'id', 'quizId', 'userId', 'uid', 'participantId', 'fullName', 'participantName',
+          'email', 'mobileNumber', 'college', 'batchYear', 'state', 'studentId', 'status', 'registeredAt'
         ])
         && isValidId(data.id)
         && isValidId(data.quizId)
         && isValidId(data.userId)
         && data.status in ['REGISTERED', 'CANCELLED']
-        && data.registeredAt is number;
+        && data.registeredAt is number
+        && (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 140))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 254))
+        && (!('mobileNumber' in data) || (data.mobileNumber is string && data.mobileNumber.size() <= 24))
+        && (!('college' in data) || (data.college is string && data.college.size() <= 200))
+        && (!('batchYear' in data) || (data.batchYear is string && data.batchYear.size() <= 20))
+        && (!('state' in data) || (data.state is string && data.state.size() <= 80))
+        && (!('studentId' in data) || (data.studentId is string && data.studentId.size() <= 64));
+    }
+
+    function isValidQuizSessionPayload(data) {
+      return data.keys().hasAll(['id', 'quizId', 'userId', 'participantId', 'participantName', 'startedAt', 'deadlineAt', 'status'])
+        && data.keys().hasOnly([
+          'id', 'quizId', 'userId', 'participantId', 'participantName', 'college', 'batchYear',
+          'questionOrder', 'optionMaps', 'startedAt', 'deadlineAt', 'lastActiveAt',
+          'currentQuestionIndex', 'questionOpenedAt', 'submittedAt', 'autoSubmitted',
+          'status', 'deviceInfo'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.quizId)
+        && isValidId(data.userId)
+        && isValidId(data.participantId)
+        && data.participantName is string && data.participantName.size() > 0 && data.participantName.size() <= 140
+        && data.status in ['IN_PROGRESS', 'SUBMITTED', 'AUTO_SUBMITTED']
+        && data.startedAt is number
+        && data.deadlineAt is number;
+    }
+
+    function isValidResponsePayload(data) {
+      return data.keys().hasAll(['id', 'quizId', 'sessionId', 'userId', 'questionId', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'quizId', 'sessionId', 'userId', 'participantId', 'questionId',
+          'selectedOriginalOptionIndex', 'deliveredAt', 'answeredAt', 'responseTimeMs',
+          'isCorrect', 'awardedMarks', 'idempotencyKey', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.quizId)
+        && isValidId(data.sessionId)
+        && isValidId(data.userId)
+        && isValidId(data.questionId)
+        && data.updatedAt is number;
+    }
+
+    function isValidIntegrityEventPayload(data) {
+      return data.keys().hasAll(['id', 'quizId', 'sessionId', 'userId', 'eventType', 'timestamp'])
+        && data.keys().hasOnly([
+          'id', 'participantId', 'userId', 'quizId', 'sessionId', 'eventType',
+          'timestamp', 'clientTimestamp', 'questionId', 'interruptionDurationMs',
+          'severity', 'metadata'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.quizId)
+        && isValidId(data.sessionId)
+        && isValidId(data.userId)
+        && data.eventType in [
+          'FULLSCREEN_EXIT', 'FOCUS_LOST', 'FOCUS_RESTORED', 'TAB_HIDDEN', 'TAB_VISIBLE',
+          'PICTURE_IN_PICTURE_CHANGE', 'PAGE_INTERRUPTION', 'COPY_ATTEMPT',
+          'PASTE_ATTEMPT', 'CONTEXT_MENU_ATTEMPT'
+        ]
+        && data.timestamp is number;
+    }
+
+    function isValidQuizReportPayload(data) {
+      return data.keys().hasAll(['id', 'quizId', 'quizTitle', 'approvalStatus', 'leaderboard'])
+        && isValidId(data.id)
+        && isValidId(data.quizId)
+        && data.quizTitle is string && data.quizTitle.size() > 0 && data.quizTitle.size() <= 200
+        && data.approvalStatus in ['NOT_PREPARED', 'AWAITING_APPROVAL', 'APPROVED_PUBLISHED', 'REJECTED']
+        && data.leaderboard is list;
+    }
+
+    function isValidLiveSessionPayload(data) {
+      return data.keys().hasAll(['quizId', 'status', 'stage', 'updatedAt'])
+        && isValidId(data.quizId)
+        && data.status in ['WAITING', 'LIVE', 'PAUSED', 'ENDED']
+        && data.stage is string && data.stage.size() > 0 && data.stage.size() <= 64
+        && data.updatedAt is number;
+    }
+
+    function isValidLiveResponsePayload(data) {
+      return data.keys().hasAll(['id', 'quizId', 'questionId', 'sessionId', 'userId', 'selectedOptionIndex', 'submittedAt', 'responseTimeMs'])
+        && data.keys().hasOnly([
+          'id', 'quizId', 'questionId', 'sessionId', 'userId', 'participantId', 'participantName',
+          'college', 'batchYear', 'selectedOptionIndex', 'releasedAt', 'submittedAt',
+          'responseTimeMs', 'isCorrect', 'awardedMarks', 'maxMarks', 'isGraded', 'idempotencyKey'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.quizId)
+        && isValidId(data.questionId)
+        && isValidId(data.sessionId)
+        && isValidId(data.userId)
+        && data.selectedOptionIndex is int && data.selectedOptionIndex >= 0 && data.selectedOptionIndex <= 5
+        && data.submittedAt is number
+        && data.responseTimeMs is number && data.responseTimeMs >= 0;
+    }
+
+    function isValidLiveLeaderboardPayload(data) {
+      return data.keys().hasAll(['quizId', 'entries', 'updatedAt'])
+        && data.keys().hasOnly(['quizId', 'entries', 'updatedAt'])
+        && isValidId(data.quizId)
+        && data.entries is list
+        && data.updatedAt is number;
+    }
+
+    function isValidQuizResultPayload(data) {
+      return data.keys().hasAll(['id', 'quizId', 'userId', 'approvalStatus', 'totalScore', 'rank', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.quizId)
+        && isValidId(data.userId)
+        && data.approvalStatus in ['NOT_PREPARED', 'AWAITING_APPROVAL', 'APPROVED_PUBLISHED', 'REJECTED']
+        && data.totalScore is number
+        && data.rank is number
+        && data.updatedAt is number;
+    }
+
+    function isValidAuditLogPayload(data) {
+      return data.keys().hasAll(['id', 'actorId', 'actorRole', 'action', 'targetType', 'targetId', 'summary', 'timestamp'])
+        && data.keys().hasOnly(['id', 'actorId', 'actorName', 'actorRole', 'action', 'targetType', 'targetId', 'summary', 'metadata', 'timestamp'])
+        && isValidId(data.id)
+        && isValidId(data.actorId)
+        && data.actorRole in ['ADMIN', 'QUIZ_MASTER', 'PARTICIPANT']
+        && data.action is string && data.action.size() > 0 && data.action.size() <= 120
+        && data.targetType is string && data.targetType.size() > 0 && data.targetType.size() <= 64
+        && isValidId(data.targetId)
+        && data.summary is string && data.summary.size() > 0 && data.summary.size() <= 1000
+        && data.timestamp is number;
     }
 
     // ------------------------------------------------------------------------
@@ -209,11 +350,10 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isValidId(userId) && isValidUserPayload(incoming()) && (
         isAdmin()
-        || (isVerifiedUser()
+        || (isSignedIn()
             && request.auth.uid == userId
             && incoming().id == request.auth.uid
             && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
-            && (!('email' in request.auth.token) || incoming().email == request.auth.token.email)
             && !('passwordHash' in incoming())
             && !('passwordSalt' in incoming())
             && !('bannedAt' in incoming())
@@ -226,13 +366,17 @@ service cloud.firestore {
       );
       allow update: if isValidId(userId) && isValidUserPayload(incoming()) && (
         isAdmin()
-        || (isVerifiedUser()
+        || (isSignedIn()
             && isNotBanned()
             && (request.auth.uid == userId || existing().uid == request.auth.uid)
-            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'name', 'college', 'batchYear', 'mobile', 'updatedAt', 'lastLoginAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'name', 'college', 'batchYear', 'mobile',
+              'participantId', 'authProviders', 'uid', 'updatedAt', 'lastLoginAt'
+            ])
             && incoming().role == existing().role
             && incoming().isActive == existing().isActive
             && incoming().isBanned == existing().isBanned
+            && incoming().isSuperAdmin == existing().isSuperAdmin
             && incoming().createdAt == existing().createdAt
             && incoming().id == existing().id
             && incoming().email == existing().email)
@@ -251,7 +395,7 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isValidId(userId) && isValidParticipantPayload(incoming()) && (
         isAdmin()
-        || (isVerifiedUser()
+        || (isSignedIn()
             && request.auth.uid == userId
             && incoming().id == request.auth.uid
             && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
@@ -259,7 +403,7 @@ service cloud.firestore {
       );
       allow update: if isValidId(userId) && isValidParticipantPayload(incoming()) && (
         isAdmin()
-        || (isVerifiedUser()
+        || (isSignedIn()
             && isNotBanned()
             && (request.auth.uid == userId || existing().uid == request.auth.uid)
             && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'mobileNumber', 'college', 'batchYear', 'state', 'studentId', 'updatedAt'])
@@ -272,7 +416,7 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------------
-    // 3. quizzes — Event catalog & examination configuration
+    // 3. quizzes — Event catalog, live status & atomic registration count
     // ------------------------------------------------------------------------
     match /quizzes/{quizId} {
       allow get: if isValidId(quizId) && (
@@ -289,14 +433,27 @@ service cloud.firestore {
 
       allow update: if isValidId(quizId) && isValidQuizPayload(incoming()) && (
         isAdmin()
-        || (isVerifiedUser()
-            && isAssignedQuizMaster(quizId)
-            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'instructions', 'config', 'status', 'updatedAt'])
+        || (isAssignedQuizMaster(quizId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'instructions', 'durationMinutes', 'config', 'status',
+              'questionCount', 'startedAt', 'pausedAt', 'endedAt',
+              'resultApprovalStatus', 'resultRejectionReason', 'updatedAt'
+            ])
             && incoming().assignedQuizMasterIds == existing().assignedQuizMasterIds
-            && incoming().resultApprovalStatus == existing().resultApprovalStatus
             && incoming().registrationOpen == existing().registrationOpen
+            && incoming().registeredCount == existing().registeredCount
             && incoming().createdBy == existing().createdBy
-            && incoming().createdAt == existing().createdAt)
+            && incoming().createdAt == existing().createdAt
+            && (incoming().resultApprovalStatus == existing().resultApprovalStatus
+                || incoming().resultApprovalStatus == 'AWAITING_APPROVAL'))
+        || (isSignedIn()
+            && isNotBanned()
+            && existing().status in ['PUBLISHED', 'READY', 'LIVE']
+            && existing().registrationOpen == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['registeredCount', 'updatedAt'])
+            && incoming().registeredCount == (('registeredCount' in existing() && existing().registeredCount is number) ? existing().registeredCount + 1 : 1)
+            && (!('participantCapacity' in existing()) || !(existing().participantCapacity is number) || incoming().registeredCount <= existing().participantCapacity)
+            && existsAfter(/databases/$(database)/documents/registrations/$(quizId + '_' + request.auth.uid)))
       );
     }
 
@@ -307,41 +464,64 @@ service cloud.firestore {
       allow get: if isValidId(questionId) && (
         isAdmin()
         || isAssignedQuizMaster(existing().quizId)
-        || (isRegisteredForQuiz(existing().quizId)
-            && isQuizLive(existing().quizId)
-            && (get(/databases/$(database)/documents/quizzes/$(existing().quizId)).data.config.mode != 'SYNCHRONIZED'
-                || (exists(/databases/$(database)/documents/live_sessions/$(existing().quizId))
-                    && get(/databases/$(database)/documents/live_sessions/$(existing().quizId)).data.currentQuestionId == questionId)))
+        || (isRegisteredForQuiz(existing().quizId) && (
+              (isQuizLiveOrPaused(existing().quizId)
+               && (quizDoc(existing().quizId).data.config.mode != 'SYNCHRONIZED'
+                   || (liveSessionExists(existing().quizId)
+                       && liveSessionDoc(existing().quizId).data.currentQuestionId == questionId)))
+              || (quizDoc(existing().quizId).data.resultApprovalStatus == 'APPROVED_PUBLISHED'
+                  && quizDoc(existing().quizId).data.config.answerDisclosurePolicy in ['AFTER_RESULT_APPROVAL', 'IMMEDIATE_AFTER_SUBMISSION'])
+           ))
       );
-      allow list: if isAdmin() || isAssignedQuizMaster(existing().quizId);
+      allow list: if isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isRegisteredForQuiz(existing().quizId) && (
+              (isQuizLiveOrPaused(existing().quizId)
+               && quizDoc(existing().quizId).data.config.mode != 'SYNCHRONIZED')
+              || (quizDoc(existing().quizId).data.resultApprovalStatus == 'APPROVED_PUBLISHED'
+                  && quizDoc(existing().quizId).data.config.answerDisclosurePolicy in ['AFTER_RESULT_APPROVAL', 'IMMEDIATE_AFTER_SUBMISSION'])
+           ));
 
       allow create: if isValidId(questionId)
         && isValidQuestionPayload(incoming())
-        && isVerifiedUser()
         && (isAdmin() || isAssignedQuizMaster(incoming().quizId));
       allow update: if isValidId(questionId)
         && isValidQuestionPayload(incoming())
-        && isVerifiedUser()
         && (isAdmin()
             || (isAssignedQuizMaster(existing().quizId) && incoming().quizId == existing().quizId));
-      allow delete: if isValidId(questionId) && isVerifiedUser() && (isAdmin() || isAssignedQuizMaster(existing().quizId));
+      allow delete: if isValidId(questionId) && (isAdmin() || isAssignedQuizMaster(existing().quizId));
     }
 
     // ------------------------------------------------------------------------
-    // 5. answer_keys — STRICTLY ISOLATED FROM PARTICIPANTS
+    // 5. answer_keys — Isolated until Host Answer Reveal or Admin Approval
     // ------------------------------------------------------------------------
     match /answer_keys/{questionId} {
-      allow get, list: if isAdmin() || isAssignedQuizMaster(existing().quizId);
+      allow get: if isValidId(questionId) && (
+        isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isRegisteredForQuiz(existing().quizId) && (
+              (isQuizLiveOrPaused(existing().quizId)
+               && liveSessionExists(existing().quizId)
+               && liveSessionDoc(existing().quizId).data.currentQuestionId == existing().questionId
+               && liveSessionDoc(existing().quizId).data.answerRevealed == true)
+              || (quizDoc(existing().quizId).data.resultApprovalStatus == 'APPROVED_PUBLISHED'
+                  && quizDoc(existing().quizId).data.config.answerDisclosurePolicy in ['AFTER_RESULT_APPROVAL', 'IMMEDIATE_AFTER_SUBMISSION'])
+           ))
+      );
+      allow list: if isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isRegisteredForQuiz(existing().quizId)
+            && quizDoc(existing().quizId).data.resultApprovalStatus == 'APPROVED_PUBLISHED'
+            && quizDoc(existing().quizId).data.config.answerDisclosurePolicy in ['AFTER_RESULT_APPROVAL', 'IMMEDIATE_AFTER_SUBMISSION']);
+
       allow create: if isValidId(questionId)
         && isValidAnswerKeyPayload(incoming())
-        && isVerifiedUser()
         && (isAdmin() || isAssignedQuizMaster(incoming().quizId));
       allow update: if isValidId(questionId)
         && isValidAnswerKeyPayload(incoming())
-        && isVerifiedUser()
         && (isAdmin()
             || (isAssignedQuizMaster(existing().quizId) && incoming().quizId == existing().quizId));
-      allow delete: if isValidId(questionId) && isVerifiedUser() && (isAdmin() || isAssignedQuizMaster(existing().quizId));
+      allow delete: if isValidId(questionId) && (isAdmin() || isAssignedQuizMaster(existing().quizId));
     }
 
     // ------------------------------------------------------------------------
@@ -352,14 +532,11 @@ service cloud.firestore {
         || (isQuizMaster() && (existing().ownerId == request.auth.uid || existing().isSharedWithCouncil == true));
       allow create: if isValidId(itemId)
         && isValidQuestionBankPayload(incoming())
-        && isVerifiedUser()
         && (isAdmin() || (isQuizMaster() && incoming().ownerId == request.auth.uid));
       allow update: if isValidId(itemId)
         && isValidQuestionBankPayload(incoming())
-        && isVerifiedUser()
         && (isAdmin() || (isQuizMaster() && existing().ownerId == request.auth.uid && incoming().ownerId == existing().ownerId));
       allow delete: if isValidId(itemId)
-        && isVerifiedUser()
         && (isAdmin() || (isQuizMaster() && existing().ownerId == request.auth.uid));
     }
 
@@ -378,19 +555,40 @@ service cloud.firestore {
 
       allow create: if isValidId(regId)
         && isValidRegistrationPayload(incoming())
-        && isVerifiedUser()
+        && isSignedIn()
         && isNotBanned()
         && regId == incoming().quizId + '_' + request.auth.uid
         && incoming().userId == request.auth.uid
+        && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
         && incoming().status == 'REGISTERED'
-        && exists(/databases/$(database)/documents/quizzes/$(incoming().quizId))
-        && get(/databases/$(database)/documents/quizzes/$(incoming().quizId)).data.registrationOpen == true;
+        && quizExists(incoming().quizId)
+        && quizDoc(incoming().quizId).data.registrationOpen == true
+        && quizDoc(incoming().quizId).data.status in ['PUBLISHED', 'READY', 'LIVE']
+        && getAfter(/databases/$(database)/documents/quizzes/$(incoming().quizId)).data.registeredCount ==
+           (('registeredCount' in quizDoc(incoming().quizId).data && quizDoc(incoming().quizId).data.registeredCount is number)
+             ? quizDoc(incoming().quizId).data.registeredCount + 1 : 1);
 
-      allow update, delete: if isValidId(regId) && isAdmin();
+      allow update: if isValidId(regId) && isValidRegistrationPayload(incoming()) && (
+        isAdmin()
+        || (isSignedIn()
+            && isNotBanned()
+            && existing().userId == request.auth.uid
+            && existing().status == 'CANCELLED'
+            && incoming().userId == existing().userId
+            && incoming().quizId == existing().quizId
+            && incoming().status == 'REGISTERED'
+            && quizExists(incoming().quizId)
+            && quizDoc(incoming().quizId).data.registrationOpen == true
+            && getAfter(/databases/$(database)/documents/quizzes/$(incoming().quizId)).data.registeredCount ==
+               (('registeredCount' in quizDoc(incoming().quizId).data && quizDoc(incoming().quizId).data.registeredCount is number)
+                 ? quizDoc(incoming().quizId).data.registeredCount + 1 : 1))
+      );
+
+      allow delete: if isValidId(regId) && isAdmin();
     }
 
     // ------------------------------------------------------------------------
-    // 8–16. Server-authoritative examination & live collections
+    // 8. quiz_sessions — Participant exam & live room session state
     // ------------------------------------------------------------------------
     match /quiz_sessions/{sessionId} {
       allow get: if isValidId(sessionId) && (
@@ -401,9 +599,42 @@ service cloud.firestore {
       allow list: if isAdmin()
         || (isSignedIn() && existing().userId == request.auth.uid)
         || isAssignedQuizMaster(existing().quizId);
-      allow write: if false;
+
+      allow create: if isValidId(sessionId) && isValidQuizSessionPayload(incoming()) && (
+        isAdmin()
+        || isAssignedQuizMaster(incoming().quizId)
+        || (isRegisteredForQuiz(incoming().quizId)
+            && incoming().userId == request.auth.uid
+            && incoming().status == 'IN_PROGRESS'
+            && incoming().submittedAt == null
+            && incoming().autoSubmitted == false)
+      );
+
+      allow update: if isValidId(sessionId) && isValidQuizSessionPayload(incoming()) && (
+        isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isSignedIn()
+            && isNotBanned()
+            && existing().userId == request.auth.uid
+            && existing().status == 'IN_PROGRESS'
+            && incoming().quizId == existing().quizId
+            && incoming().userId == existing().userId
+            && incoming().startedAt == existing().startedAt
+            && incoming().deadlineAt == existing().deadlineAt
+            && incoming().questionOrder == existing().questionOrder
+            && incoming().optionMaps == existing().optionMaps
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastActiveAt', 'currentQuestionIndex', 'questionOpenedAt',
+              'submittedAt', 'autoSubmitted', 'status', 'deviceInfo'
+            ]))
+      );
+
+      allow delete: if isValidId(sessionId) && isAdmin();
     }
 
+    // ------------------------------------------------------------------------
+    // 9. responses — Participant answers (self-grading strictly blocked)
+    // ------------------------------------------------------------------------
     match /responses/{responseId} {
       allow get: if isValidId(responseId) && (
         isAdmin()
@@ -413,22 +644,75 @@ service cloud.firestore {
       allow list: if isAdmin()
         || isAssignedQuizMaster(existing().quizId)
         || (isSignedIn() && existing().userId == request.auth.uid);
-      allow write: if false;
+
+      allow create, update: if isValidId(responseId) && isValidResponsePayload(incoming()) && (
+        isAdmin()
+        || isAssignedQuizMaster(incoming().quizId)
+        || (isSignedIn()
+            && isNotBanned()
+            && incoming().userId == request.auth.uid
+            && responseId == incoming().sessionId + '_' + incoming().questionId
+            && !('isCorrect' in incoming())
+            && !('awardedMarks' in incoming())
+            && exists(/databases/$(database)/documents/quiz_sessions/$(incoming().sessionId))
+            && get(/databases/$(database)/documents/quiz_sessions/$(incoming().sessionId)).data.userId == request.auth.uid
+            && get(/databases/$(database)/documents/quiz_sessions/$(incoming().sessionId)).data.quizId == incoming().quizId
+            && get(/databases/$(database)/documents/quiz_sessions/$(incoming().sessionId)).data.status == 'IN_PROGRESS'
+            && request.time.toMillis() <= get(/databases/$(database)/documents/quiz_sessions/$(incoming().sessionId)).data.deadlineAt + 5000)
+      );
+
+      allow delete: if isValidId(responseId) && isAdmin();
     }
 
+    // ------------------------------------------------------------------------
+    // 10. integrity_events — Append-only examination integrity signals
+    // ------------------------------------------------------------------------
     match /integrity_events/{eventId} {
-      allow get, list: if isAdmin() || isAssignedQuizMaster(existing().quizId);
-      allow write: if false;
+      allow get: if isValidId(eventId) && (
+        isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isValidId(eventId)
+        && isValidIntegrityEventPayload(incoming())
+        && isSignedIn()
+        && isNotBanned()
+        && incoming().userId == request.auth.uid
+        && exists(/databases/$(database)/documents/quiz_sessions/$(incoming().sessionId))
+        && get(/databases/$(database)/documents/quiz_sessions/$(incoming().sessionId)).data.userId == request.auth.uid
+        && get(/databases/$(database)/documents/quiz_sessions/$(incoming().sessionId)).data.quizId == incoming().quizId;
+
+      allow update: if false;
+      allow delete: if isValidId(eventId) && isAdmin();
     }
 
+    // ------------------------------------------------------------------------
+    // 11. quiz_reports — Prepared reports, participant read ONLY on approval
+    // ------------------------------------------------------------------------
     match /quiz_reports/{quizId} {
-      // Restricted strictly to Administrators & assigned Quiz Masters so unpublished/internal audit
-      // metadata or disabled leaderboards are never directly leaked to participant queries.
-      allow get: if isValidId(quizId) && (isAdmin() || isAssignedQuizMaster(quizId));
+      allow get: if isValidId(quizId) && (
+        isAdmin()
+        || isAssignedQuizMaster(quizId)
+        || (isSignedIn() && existing().approvalStatus == 'APPROVED_PUBLISHED')
+      );
       allow list: if isAdmin() || isAssignedQuizMaster(existing().quizId);
-      allow write: if false;
+
+      allow create, update: if isValidId(quizId) && isValidQuizReportPayload(incoming()) && (
+        isAdmin()
+        || (isAssignedQuizMaster(quizId)
+            && incoming().quizId == quizId
+            && incoming().approvalStatus in ['NOT_PREPARED', 'AWAITING_APPROVAL'])
+      );
+      allow delete: if isValidId(quizId) && isAdmin();
     }
 
+    // ------------------------------------------------------------------------
+    // 12. live_sessions — Host-controlled live state synchronized via onSnapshot
+    // ------------------------------------------------------------------------
     match /live_sessions/{quizId} {
       allow get: if isValidId(quizId) && (
         isAdmin()
@@ -436,9 +720,16 @@ service cloud.firestore {
         || isRegisteredForQuiz(quizId)
       );
       allow list: if isAdmin();
-      allow write: if false;
+      allow create, update: if isValidId(quizId)
+        && isValidLiveSessionPayload(incoming())
+        && incoming().quizId == quizId
+        && (isAdmin() || isAssignedQuizMaster(quizId));
+      allow delete: if isValidId(quizId) && isAdmin();
     }
 
+    // ------------------------------------------------------------------------
+    // 13. live_responses — Deadline-locked live answers; Host/Admin grades
+    // ------------------------------------------------------------------------
     match /live_responses/{responseId} {
       allow get: if isValidId(responseId) && (
         isAdmin()
@@ -448,24 +739,54 @@ service cloud.firestore {
       allow list: if isAdmin()
         || isAssignedQuizMaster(existing().quizId)
         || (isSignedIn() && existing().userId == request.auth.uid);
-      allow write: if false;
+
+      allow create: if isValidId(responseId)
+        && isValidLiveResponsePayload(incoming())
+        && isRegisteredForQuiz(incoming().quizId)
+        && incoming().userId == request.auth.uid
+        && responseId == incoming().quizId + '_' + incoming().questionId + '_' + request.auth.uid
+        && incoming().isCorrect == false
+        && incoming().awardedMarks == 0
+        && incoming().isGraded == false
+        && liveSessionExists(incoming().quizId)
+        && liveSessionDoc(incoming().quizId).data.status == 'LIVE'
+        && liveSessionDoc(incoming().quizId).data.stage == 'QUESTION_LIVE'
+        && liveSessionDoc(incoming().quizId).data.responsesLocked == false
+        && liveSessionDoc(incoming().quizId).data.currentQuestionId == incoming().questionId
+        && (liveSessionDoc(incoming().quizId).data.questionDeadlineAt == null
+            || request.time.toMillis() <= liveSessionDoc(incoming().quizId).data.questionDeadlineAt + 5000);
+
+      allow update: if isValidId(responseId)
+        && isValidLiveResponsePayload(incoming())
+        && (isAdmin() || isAssignedQuizMaster(existing().quizId));
+
+      allow delete: if isValidId(responseId) && isAdmin();
     }
 
+    // ------------------------------------------------------------------------
+    // 14. live_leaderboards — Host-controlled live ranking view
+    // ------------------------------------------------------------------------
     match /live_leaderboards/{quizId} {
       allow get: if isValidId(quizId) && (
         isAdmin()
         || isAssignedQuizMaster(quizId)
         || (isRegisteredForQuiz(quizId)
-            && exists(/databases/$(database)/documents/live_sessions/$(quizId))
-            && get(/databases/$(database)/documents/live_sessions/$(quizId)).data.displayLeaderboard == true
-            && get(/databases/$(database)/documents/live_sessions/$(quizId)).data.participantCanViewLeaderboard == true)
+            && liveSessionExists(quizId)
+            && liveSessionDoc(quizId).data.displayLeaderboard == true
+            && liveSessionDoc(quizId).data.participantCanViewLeaderboard == true)
       );
       allow list: if isAdmin();
-      allow write: if false;
+      allow create, update: if isValidId(quizId)
+        && isValidLiveLeaderboardPayload(incoming())
+        && incoming().quizId == quizId
+        && (isAdmin() || isAssignedQuizMaster(quizId));
+      allow delete: if isValidId(quizId) && isAdmin();
     }
 
+    // ------------------------------------------------------------------------
+    // 15. quiz_results — Official scorecards gated by Admin approval
+    // ------------------------------------------------------------------------
     match /quiz_results/{resultId} {
-      // Both get and list enforce ownership AND Administrator-approved publication status.
       allow get: if isValidId(resultId) && (
         isAdmin()
         || isAssignedQuizMaster(existing().quizId)
@@ -480,12 +801,25 @@ service cloud.firestore {
         || (isSignedIn()
             && (existing().userId == request.auth.uid || existing().uid == request.auth.uid)
             && existing().approvalStatus == 'APPROVED_PUBLISHED');
-      allow write: if false;
+
+      allow create, update: if isValidId(resultId) && isValidQuizResultPayload(incoming()) && (
+        isAdmin()
+        || (isAssignedQuizMaster(incoming().quizId)
+            && incoming().approvalStatus in ['NOT_PREPARED', 'AWAITING_APPROVAL'])
+      );
+      allow delete: if isValidId(resultId) && isAdmin();
     }
 
+    // ------------------------------------------------------------------------
+    // 16. audit_logs — Immutable Admin/QM action log
+    // ------------------------------------------------------------------------
     match /audit_logs/{logId} {
       allow get, list: if isAdmin();
-      allow write: if false;
+      allow create: if isValidId(logId)
+        && isValidAuditLogPayload(incoming())
+        && (isAdmin() || isQuizMaster())
+        && incoming().actorId == request.auth.uid;
+      allow update, delete: if false;
     }
 
     match /test/{docId} {

@@ -1,5 +1,5 @@
 // ============================================================================
-// CORE QUIZ INTEGRITY MONITOR HOOK — HIGHEST PRIORITY MODULE
+// CORE QUIZ INTEGRITY MONITOR HOOK — FIREBASE SPARK EDITION
 // Implements technically valid browser-supported integrity signals:
 //  A. Fullscreen API monitoring (fullscreenchange)
 //  B. Browser focus monitoring (window.focus / window.blur / document.hasFocus)
@@ -15,11 +15,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  IntegrityEventRecord,
   IntegrityEventType,
   IntegrityPolicyConfig,
   IntegrityRiskLevel,
 } from '../../shared/types';
-import { apiRequest } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import { logParticipantIntegrityEvent } from '../services/integrityService';
 
 interface QueuedIntegrityPayload {
   sessionId: string;
@@ -54,6 +56,7 @@ export function useIntegrityMonitor(params: {
   initialRiskLevel?: IntegrityRiskLevel;
 }): IntegrityMonitorState {
   const { enabled, sessionId, quizId, currentQuestionId, policy, initialRiskLevel = 'NORMAL' } = params;
+  const { user, participantProfile } = useAuth();
 
   const fullscreenSupported =
     typeof document !== 'undefined' &&
@@ -83,6 +86,7 @@ export function useIntegrityMonitor(params: {
   const tabHiddenAtRef = useRef<number | null>(null);
   const lastClientEmitRef = useRef<Map<IntegrityEventType, number>>(new Map());
   const offlineQueueRef = useRef<QueuedIntegrityPayload[]>([]);
+  const existingEventsRef = useRef<IntegrityEventRecord[]>([]);
   const baselineViewportRef = useRef<{ w: number; h: number }>({
     w: typeof window !== 'undefined' ? window.innerWidth : 0,
     h: typeof window !== 'undefined' ? window.innerHeight : 0,
@@ -92,30 +96,48 @@ export function useIntegrityMonitor(params: {
     setRiskLevel(initialRiskLevel);
   }, [initialRiskLevel]);
 
+  const dispatchEventToFirestore = useCallback(
+    async (item: QueuedIntegrityPayload) => {
+      if (!user) return;
+      const res = await logParticipantIntegrityEvent({
+        sessionId: item.sessionId,
+        quizId: item.quizId,
+        userId: user.id,
+        participantId: participantProfile?.participantId ?? user.participantId ?? user.id,
+        participantName: participantProfile?.fullName ?? user.fullName,
+        college: participantProfile?.college ?? user.college ?? user.organization ?? '',
+        eventType: item.eventType,
+        questionId: item.questionId,
+        interruptionDurationMs: item.interruptionDurationMs,
+        clientTimestamp: item.clientTimestamp,
+        metadata: item.metadata,
+        policy,
+        existingEventsCache: existingEventsRef.current,
+      });
+      if (res.createdEvent) {
+        existingEventsRef.current.push(res.createdEvent);
+      }
+      setRiskLevel(res.riskLevel);
+      setRecordedInterruptions(res.totalEvents);
+    },
+    [user, participantProfile, policy]
+  );
+
   const flushQueue = useCallback(async () => {
-    if (!navigator.onLine || offlineQueueRef.current.length === 0) return;
+    if (!navigator.onLine || offlineQueueRef.current.length === 0 || !user) return;
     const batch = [...offlineQueueRef.current];
     offlineQueueRef.current = [];
     setQueuedEventCount(0);
 
     for (const item of batch) {
       try {
-        const res = await apiRequest<{
-          logged: boolean;
-          riskLevel?: IntegrityRiskLevel;
-          totalEvents?: number;
-        }>('/api/integrity/events', {
-          method: 'POST',
-          body: item,
-        });
-        if (res.riskLevel) setRiskLevel(res.riskLevel);
-        if (typeof res.totalEvents === 'number') setRecordedInterruptions(res.totalEvents);
+        await dispatchEventToFirestore(item);
       } catch {
         offlineQueueRef.current.push(item);
         setQueuedEventCount(offlineQueueRef.current.length);
       }
     }
-  }, []);
+  }, [dispatchEventToFirestore, user]);
 
   const emitEvent = useCallback(
     async (
@@ -124,7 +146,7 @@ export function useIntegrityMonitor(params: {
       metadata: Record<string, string | number | boolean | null> = {},
       warningMessage?: string
     ) => {
-      if (!enabled || !sessionId || !quizId) return;
+      if (!enabled || !sessionId || !quizId || !user) return;
 
       const now = Date.now();
       // Client-side debounce for duplicate interruptive events (never debounce restoration signals)
@@ -163,22 +185,13 @@ export function useIntegrityMonitor(params: {
       }
 
       try {
-        const res = await apiRequest<{
-          logged: boolean;
-          riskLevel?: IntegrityRiskLevel;
-          totalEvents?: number;
-        }>('/api/integrity/events', {
-          method: 'POST',
-          body: payload,
-        });
-        if (res.riskLevel) setRiskLevel(res.riskLevel);
-        if (typeof res.totalEvents === 'number') setRecordedInterruptions(res.totalEvents);
+        await dispatchEventToFirestore(payload);
       } catch {
         offlineQueueRef.current.push(payload);
         setQueuedEventCount(offlineQueueRef.current.length);
       }
     },
-    [enabled, sessionId, quizId, policy.debounceWindowMs]
+    [enabled, sessionId, quizId, user, policy.debounceWindowMs, dispatchEventToFirestore]
   );
 
   const requestFullscreen = useCallback(async (): Promise<boolean> => {
@@ -211,7 +224,6 @@ export function useIntegrityMonitor(params: {
       h: window.innerHeight,
     };
 
-    // A. Fullscreen Monitoring
     const handleFullscreenChange = () => {
       const isFs = Boolean(document.fullscreenElement);
       setFullscreenActive(isFs);
@@ -225,7 +237,6 @@ export function useIntegrityMonitor(params: {
       }
     };
 
-    // B. Browser Focus Monitoring
     const handleBlur = () => {
       setWindowFocused(false);
       focusLostAtRef.current = Date.now();
@@ -247,7 +258,6 @@ export function useIntegrityMonitor(params: {
       }
     };
 
-    // C. Tab Visibility Monitoring (Page Visibility API)
     const handleVisibilityChange = () => {
       const isVis = document.visibilityState === 'visible';
       setTabVisible(isVis);
@@ -267,7 +277,6 @@ export function useIntegrityMonitor(params: {
       }
     };
 
-    // D. Indirect Interruption Monitoring (Page Lifecycle, Own-Document PiP, Significant Viewport Shrink)
     const handlePageHide = () => {
       void emitEvent('PAGE_INTERRUPTION', 0, { lifecycle: 'pagehide' });
     };
@@ -290,8 +299,6 @@ export function useIntegrityMonitor(params: {
       if (base.w <= 0 || base.h <= 0) return;
       const widthRatio = window.innerWidth / base.w;
       const heightRatio = window.innerHeight / base.h;
-      // Flag severe abrupt viewport reduction (>35% width or >45% height drop when not fullscreen)
-      // as a supplementary indirect split-screen / floating resize indicator
       if (!document.fullscreenElement && (widthRatio < 0.65 || heightRatio < 0.55)) {
         void emitEvent(
           'PAGE_INTERRUPTION',
@@ -306,7 +313,6 @@ export function useIntegrityMonitor(params: {
       }
     };
 
-    // E. Keyboard & Interaction Monitoring (Accessible — preserves Tab/Enter/Space/Arrows)
     const handleCopy = (ev: ClipboardEvent) => {
       if (policy.restrictCopyPaste) {
         ev.preventDefault();

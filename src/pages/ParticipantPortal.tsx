@@ -20,7 +20,14 @@ import type {
 import type { LiveParticipantSnapshot } from '../../shared/types';
 import { useAuth } from '../context/AuthContext';
 import { getRouteForRole, type AppRoute } from '../hooks/useRouter';
-import { ApiError, apiRequest } from '../lib/api';
+import { ApiError } from '../lib/api';
+import { startOrResumeExamSession } from '../services/examService';
+import { joinLiveQuizRoom } from '../services/liveQuizService';
+import {
+  getParticipantQuizFeed,
+  getParticipantQuizResults,
+  registerForQuiz,
+} from '../services/quizCatalogService';
 import { SectionPulseLoader } from '../components/common/AppLoader';
 import { FlyerImage } from '../components/common/FlyerImage';
 import { TabletNoticeBanner, useIsTabletSuspected } from '../components/common/TabletNoticeBanner';
@@ -137,23 +144,20 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
   const loadFeed = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({
-        upcomingLimit: String(DEFAULT_SECTION_LIMIT),
-        previousLimit: String(DEFAULT_SECTION_LIMIT),
+      const data = await getParticipantQuizFeed({
+        upcomingLimit: DEFAULT_SECTION_LIMIT,
+        previousLimit: DEFAULT_SECTION_LIMIT,
+        seeAllUpcoming,
+        seeAllPrevious,
+        userId: user?.id ?? null,
       });
-      if (seeAllUpcoming) params.set('seeAllUpcoming', 'true');
-      if (seeAllPrevious) params.set('seeAllPrevious', 'true');
-
-      const data = await apiRequest<ParticipantQuizFeedResponse>(
-        `/api/participant/quizzes/feed?${params.toString()}`
-      );
       setFeed(data);
     } catch {
       // Keep previous feed state on transient error
     } finally {
       setLoading(false);
     }
-  }, [seeAllUpcoming, seeAllPrevious]);
+  }, [seeAllUpcoming, seeAllPrevious, user?.id]);
 
   useEffect(() => {
     void loadFeed();
@@ -229,7 +233,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
   ) => {
     setBanner(null);
     try {
-      await apiRequest(`/api/participant/quizzes/${quiz.id}/register`, { method: 'POST' });
+      await registerForQuiz(quiz.id, user);
       setBanner({
         type: 'success',
         text: `Confirmed! You are registered for "${quiz.title}" (${participantProfile?.participantId ?? user.participantId}).`,
@@ -243,7 +247,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
     } catch (err) {
       setBanner({
         type: 'error',
-        text: err instanceof ApiError ? err.message : 'Registration failed.',
+        text: err instanceof ApiError || err instanceof Error ? err.message : 'Registration failed.',
       });
     }
   };
@@ -275,25 +279,19 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
       };
 
       if (lobbyQuiz.config?.mode !== 'INDIVIDUAL') {
-        const snapshot = await apiRequest<LiveParticipantSnapshot>(
-          `/api/live/${lobbyQuiz.id}/join`,
-          {
-            method: 'POST',
-            body: deviceBody,
-          }
-        );
+        const snapshot = await joinLiveQuizRoom(lobbyQuiz.id, user, deviceBody);
         setActiveLiveSnapshot(snapshot);
       } else {
-        const payload = await apiRequest<ExamStartPayload>(`/api/exam/${lobbyQuiz.id}/start`, {
-          method: 'POST',
-          body: deviceBody,
-        });
+        const payload = await startOrResumeExamSession(lobbyQuiz.id, user, deviceBody);
         setActiveExamData(payload);
       }
     } catch (err) {
       setBanner({
         type: 'error',
-        text: err instanceof ApiError ? err.message : 'Unable to enter live quiz room.',
+        text:
+          err instanceof ApiError || err instanceof Error
+            ? err.message
+            : 'Unable to enter live quiz room.',
       });
       setLobbyQuiz(null);
     } finally {
@@ -304,14 +302,15 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
   const handleOpenResults = async (quiz: ParticipantQuizSummary) => {
     setBanner(null);
     try {
-      const res = await apiRequest<PublishedResultPayload>(
-        `/api/participant/quizzes/${quiz.id}/results`
-      );
+      const res = await getParticipantQuizResults(quiz.id, user.id);
       setViewingResult(res);
     } catch (err) {
       setBanner({
         type: 'error',
-        text: err instanceof ApiError ? err.message : 'Results are not available yet.',
+        text:
+          err instanceof ApiError || err instanceof Error
+            ? err.message
+            : 'Results are not available yet.',
       });
     }
   };

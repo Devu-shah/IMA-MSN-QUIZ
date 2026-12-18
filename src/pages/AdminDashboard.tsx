@@ -28,7 +28,25 @@ import type {
 } from '../../shared/types';
 import { useAuth } from '../context/AuthContext';
 import { getRouteForRole, type AppRoute } from '../hooks/useRouter';
-import { ApiError, apiRequest, downloadAuthenticatedCsv } from '../lib/api';
+import { ApiError } from '../lib/api';
+import {
+  assignQuizMasters,
+  createAdminUser,
+  createQuizEvent,
+  decideAdminQuizReport,
+  deleteQuizEvent,
+  exportAdminRegistrationsCsv,
+  getAdminOverviewStats,
+  listAdminAuditLogsPage,
+  listAdminQuizReports,
+  listAdminQuizzes,
+  listAdminRegistrationsPage,
+  listAdminUsersPage,
+  listQuizMasters,
+  updateQuizEvent,
+} from '../services/adminService';
+import { listAdminIntegritySummaries } from '../services/integrityService';
+import { exportQuizResultsCsv } from '../services/quizCatalogService';
 import { EventFormModal } from '../components/admin/EventFormModal';
 import { IntegritySessionDrawer } from '../components/admin/IntegritySessionDrawer';
 import { UserManagementSection } from '../components/admin/UserManagementSection';
@@ -121,9 +139,9 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     setLoading(true);
     try {
       const [ov, qz, qms] = await Promise.all([
-        apiRequest<AdminOverviewStats>('/api/admin/overview'),
-        apiRequest<EnrichedAdminQuiz[]>('/api/admin/quizzes'),
-        apiRequest<PublicUser[]>('/api/admin/quiz-masters'),
+        getAdminOverviewStats(),
+        listAdminQuizzes(),
+        listQuizMasters(),
       ]);
       setStats(ov);
       setQuizzes(qz);
@@ -156,15 +174,12 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       else setUsersLoadingMore(true);
 
       try {
-        const params = new URLSearchParams();
-        params.set('limit', '25');
-        if (role !== 'ALL') params.set('role', role);
-        if (status !== 'ALL') params.set('status', status);
-        if (cursor) params.set('cursor', cursor);
-
-        const data = await apiRequest<AdminUsersPageResponse>(
-          `/api/admin/users?${params.toString()}`
-        );
+        const data = await listAdminUsersPage({
+          limit: 25,
+          role: role !== 'ALL' ? role : undefined,
+          status: status !== 'ALL' ? status : undefined,
+          cursor,
+        });
         setUserCounts(data.counts);
         setUsersNextCursor(data.nextCursor);
         setUsersHasMore(data.hasMore);
@@ -205,15 +220,12 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       else setRegsLoadingMore(true);
 
       try {
-        const params = new URLSearchParams();
-        params.set('limit', '50');
-        if (quizId) params.set('quizId', quizId);
-        if (search.trim()) params.set('search', search.trim());
-        if (cursor) params.set('cursor', cursor);
-
-        const data = await apiRequest<PaginatedResponse<EnrichedRegistration>>(
-          `/api/admin/registrations?${params.toString()}`
-        );
+        const data = await listAdminRegistrationsPage({
+          limit: 50,
+          quizId: quizId || undefined,
+          search: search.trim() || undefined,
+          cursor,
+        });
         setRegsNextCursor(data.nextCursor);
         setRegsHasMore(data.hasMore);
         setRegsLoaded(true);
@@ -239,7 +251,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     if (!user || user.role !== 'ADMIN') return;
     setLoading(true);
     try {
-      const integ = await apiRequest<IntegritySummary[]>('/api/admin/integrity');
+      const integ = await listAdminIntegritySummaries();
       setIntegritySummaries(integ);
       setIntegrityLoaded(true);
     } catch (err) {
@@ -256,7 +268,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     if (!user || user.role !== 'ADMIN') return;
     setLoading(true);
     try {
-      const reps = await apiRequest<QuizReportRecord[]>('/api/admin/reports');
+      const reps = await listAdminQuizReports();
       setReports(reps);
       setReportsLoaded(true);
     } catch (err) {
@@ -280,12 +292,10 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       else setAuditLoadingMore(true);
 
       try {
-        const params = new URLSearchParams();
-        params.set('limit', '50');
-        if (cursor) params.set('cursor', cursor);
-        const data = await apiRequest<PaginatedResponse<AuditLogRecord>>(
-          `/api/admin/audit-logs?${params.toString()}`
-        );
+        const data = await listAdminAuditLogsPage({
+          limit: 50,
+          cursor,
+        });
         setAuditNextCursor(data.nextCursor);
         setAuditHasMore(data.hasMore);
         setAuditLoaded(true);
@@ -419,22 +429,17 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
 
   const handleSaveQuiz = async (payload: Record<string, unknown>, existingId?: string) => {
     if (existingId) {
-      await apiRequest(`/api/admin/quizzes/${existingId}`, {
-        method: 'PUT',
-        body: payload,
-      });
+      await updateQuizEvent(existingId, payload, user);
       if (Array.isArray(payload.assignedQuizMasterIds)) {
-        await apiRequest(`/api/admin/quizzes/${existingId}/assign-quiz-masters`, {
-          method: 'PUT',
-          body: { assignedQuizMasterIds: payload.assignedQuizMasterIds },
-        });
+        await assignQuizMasters(
+          existingId,
+          payload.assignedQuizMasterIds as string[],
+          user
+        );
       }
       setBanner({ type: 'success', text: 'Quiz event updated successfully.' });
     } else {
-      await apiRequest('/api/admin/quizzes', {
-        method: 'POST',
-        body: payload,
-      });
+      await createQuizEvent(payload, user);
       setBanner({ type: 'success', text: 'Quiz event created successfully.' });
     }
     await Promise.all([loadAllData(), refreshStatus()]);
@@ -446,10 +451,11 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     registrationOpen?: boolean
   ) => {
     try {
-      await apiRequest(`/api/admin/quizzes/${quiz.id}`, {
-        method: 'PUT',
-        body: { status, registrationOpen: registrationOpen ?? quiz.registrationOpen },
-      });
+      await updateQuizEvent(
+        quiz.id,
+        { status, registrationOpen: registrationOpen ?? quiz.registrationOpen },
+        user
+      );
       setBanner({ type: 'success', text: `Updated "${quiz.title}" status to ${status}.` });
       await Promise.all([loadAllData(), refreshStatus()]);
     } catch (err) {
@@ -462,7 +468,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
 
   const handleDeleteQuiz = async (quiz: QuizEvent) => {
     try {
-      await apiRequest(`/api/admin/quizzes/${quiz.id}`, { method: 'DELETE' });
+      await deleteQuizEvent(quiz.id, user);
       setBanner({ type: 'success', text: `Deleted event "${quiz.title}".` });
       await Promise.all([loadAllData(), refreshStatus()]);
     } catch (err) {
@@ -475,16 +481,17 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     setCreatingQm(true);
     setBanner(null);
     try {
-      await apiRequest('/api/admin/quiz-masters', {
-        method: 'POST',
-        body: {
+      await createAdminUser(
+        {
           fullName: qmName,
           email: qmEmail,
           password: qmPassword,
+          role: 'QUIZ_MASTER',
           organization: qmOrg,
           designation: qmDesignation,
         },
-      });
+        user
+      );
       setQmName('');
       setQmEmail('');
       setQmPassword('');
@@ -494,7 +501,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     } catch (err) {
       setBanner({
         type: 'error',
-        text: err instanceof ApiError ? err.message : 'Failed to create Quiz Master.',
+        text: err instanceof ApiError || err instanceof Error ? err.message : 'Failed to create Quiz Master.',
       });
     } finally {
       setCreatingQm(false);
@@ -507,10 +514,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       : [...quiz.assignedQuizMasterIds, qmId];
 
     try {
-      await apiRequest(`/api/admin/quizzes/${quiz.id}/assign-quiz-masters`, {
-        method: 'PUT',
-        body: { assignedQuizMasterIds: nextIds },
-      });
+      await assignQuizMasters(quiz.id, nextIds, user);
       setBanner({
         type: 'success',
         text: `Updated Quiz Master assignments for "${quiz.title}".`,
@@ -526,10 +530,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
 
   const handleExportCsv = async () => {
     try {
-      const url = regQuizFilter
-        ? `/api/admin/registrations/export.csv?quizId=${encodeURIComponent(regQuizFilter)}`
-        : '/api/admin/registrations/export.csv';
-      await downloadAuthenticatedCsv(url, 'imamsn-2026-registrations.csv');
+      await exportAdminRegistrationsCsv(regQuizFilter || undefined);
       setBanner({ type: 'success', text: 'Registrations exported to CSV.' });
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : 'CSV export failed.' });
@@ -538,13 +539,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
 
   const handleResultDecision = async (quizId: string, decision: 'APPROVE' | 'REJECT') => {
     try {
-      await apiRequest(`/api/admin/reports/${quizId}/decision`, {
-        method: 'POST',
-        body: {
-          decision,
-          notes: rejectNotesByQuiz[quizId] ?? '',
-        },
-      });
+      await decideAdminQuizReport(quizId, decision, rejectNotesByQuiz[quizId] ?? '', user);
       setBanner({
         type: 'success',
         text:
@@ -1372,16 +1367,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                       <button
                         type="button"
                         onClick={() => {
-                          const slug =
-                            report.quizTitle
-                              .toLowerCase()
-                              .replace(/[^a-z0-9]+/g, '-')
-                              .replace(/^-+|-+$/g, '')
-                              .slice(0, 48) || report.quizId;
-                          void downloadAuthenticatedCsv(
-                            `/api/qm/quizzes/${report.quizId}/results/export.csv`,
-                            `imamsn-2026-results-${slug}.csv`
-                          )
+                          void exportQuizResultsCsv(report.quizId, user)
                             .then(() =>
                               setBanner({
                                 type: 'success',

@@ -1,16 +1,41 @@
 // ============================================================================
-// REAL-TIME LIVE QUIZ SYNCHRONIZATION HOOK
-// Connects to /ws/live with in-memory Bearer token authentication (never in URL),
-// tracks server clock offset for drift-free countdowns, handles auto-reconnect
-// with exponential backoff, and performs zero polling.
+// REAL-TIME LIVE QUIZ SYNCHRONIZATION HOOK (FIREBASE SPARK EDITION)
+// Uses Cloud Firestore onSnapshot() listeners exclusively — zero WebSockets,
+// zero Cloud Functions, zero per-second writes.
 // ============================================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { doc, onSnapshot } from 'firebase/firestore';
-import type { LiveHostSnapshot, LiveParticipantSnapshot } from '../../shared/types';
+import {
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  where,
+} from 'firebase/firestore';
+import { computeLiveDistribution, createInitialLiveState } from '../../shared/liveEngine';
+import type {
+  AnswerKeyRecord,
+  IntegrityEventRecord,
+  LiveHostSnapshot,
+  LiveLeaderboardEntry,
+  LiveParticipantSnapshot,
+  LiveQuizSessionState,
+  LiveSanitizedQuestion,
+  QuestionPublic,
+  QuestionWithKey,
+  QuizEvent,
+  QuizSessionRecord,
+} from '../../shared/types';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest, getMemoryAuthToken } from '../lib/api';
 import { getPendingFirebaseHandles } from '../lib/firebase';
+import { buildIntegritySummariesFromData } from '../services/integrityService';
+import {
+  getOrInitLiveStateForHost,
+  gradeUngradedLiveResponsesAndSyncLeaderboard,
+  performLiveHostAction,
+  type SparkLiveResponse,
+} from '../services/liveQuizService';
 
 export type LiveConnectionStatus = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'DISCONNECTED';
 
@@ -19,27 +44,13 @@ interface UseLiveQuizSyncOptions<T> {
   role: 'HOST' | 'PARTICIPANT';
   enabled: boolean;
   initialSnapshot?: T | null;
-  fetchFallbackUrl?: string;
-  fetchFallbackMethod?: 'GET' | 'POST';
-  fetchFallbackBody?: Record<string, unknown>;
 }
 
 export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnapshot>(
   options: UseLiveQuizSyncOptions<T>
 ) {
-  const {
-    quizId,
-    role,
-    enabled,
-    initialSnapshot = null,
-    fetchFallbackUrl,
-    fetchFallbackMethod = 'GET',
-    fetchFallbackBody,
-  } = options;
-
-  const { user, firebaseAuthReady, platformStatus } = useAuth();
-  const firestoreSyncActive =
-    firebaseAuthReady && platformStatus?.persistenceMode === 'FIRESTORE';
+  const { quizId, role, enabled, initialSnapshot = null } = options;
+  const { user } = useAuth();
 
   const [snapshot, setSnapshot] = useState<T | null>(initialSnapshot);
   const [connectionStatus, setConnectionStatus] = useState<LiveConnectionStatus>('DISCONNECTED');
@@ -48,223 +59,507 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
     initialSnapshot ? initialSnapshot.serverNow - Date.now() : 0
   );
 
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimerRef = useRef<number | null>(null);
-  const pingTimerRef = useRef<number | null>(null);
-  const degradedPollTimerRef = useRef<number | null>(null);
-  const attemptRef = useRef<number>(0);
-  const unmountedRef = useRef<boolean>(false);
-  const lastLiveUpdatedAtRef = useRef<number>(initialSnapshot?.liveState.updatedAt ?? 0);
+  const initialSnapshotRef = useRef(initialSnapshot);
+  if (initialSnapshot && !initialSnapshotRef.current) {
+    initialSnapshotRef.current = initialSnapshot;
+  }
 
   const applySnapshot = useCallback((next: T) => {
     setServerOffsetMs(next.serverNow - Date.now());
-    lastLiveUpdatedAtRef.current = Math.max(
-      lastLiveUpdatedAtRef.current,
-      next.liveState?.updatedAt ?? 0
-    );
     setSnapshot(next);
     setLastSyncError(null);
   }, []);
 
-  const refreshHttp = useCallback(async () => {
-    if (!fetchFallbackUrl || !enabled || !quizId) return;
-    try {
-      const data = await apiRequest<T>(fetchFallbackUrl, {
-        method: fetchFallbackMethod,
-        body: fetchFallbackMethod === 'POST' ? fetchFallbackBody : undefined,
-      });
-      if (!unmountedRef.current) {
-        applySnapshot(data);
-      }
-    } catch (err) {
-      if (!unmountedRef.current) {
-        setLastSyncError(err instanceof Error ? err.message : 'Unable to sync live quiz state.');
-      }
-    }
-  }, [fetchFallbackUrl, fetchFallbackMethod, fetchFallbackBody, enabled, quizId, applySnapshot]);
+  // Host grading & auto-lock guard refs
+  const gradingBusyRef = useRef(false);
+  const autoLockedDeadlineKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    unmountedRef.current = false;
-
-    if (!enabled || !quizId) {
+    const { db } = getPendingFirebaseHandles();
+    if (!enabled || !quizId || !db || !user) {
       setConnectionStatus('DISCONNECTED');
       return;
     }
 
-    // Immediate initial HTTP hydration if no initialSnapshot provided
-    if (!initialSnapshot && fetchFallbackUrl) {
-      void refreshHttp();
+    let cancelled = false;
+    setConnectionStatus('CONNECTING');
+    setLastSyncError(null);
+
+    if (role === 'HOST') {
+      let quiz: QuizEvent | null = null;
+      let liveState: LiveQuizSessionState | null = null;
+      let questions: QuestionPublic[] = [];
+      let answerKeys: AnswerKeyRecord[] = [];
+      let responses: SparkLiveResponse[] = [];
+      let sessions: QuizSessionRecord[] = [];
+      let integrityEvents: IntegrityEventRecord[] = [];
+      let leaderboardEntries: LiveLeaderboardEntry[] = [];
+      let initAttempted = false;
+      let gradeTimer: number | null = null;
+      let autoLockTimer: number | null = null;
+
+      const rebuildHostSnapshot = () => {
+        if (cancelled || !quiz || !liveState) return;
+
+        const keyMap = new Map(answerKeys.map((k) => [k.questionId, k]));
+        const questionsWithKeys: QuestionWithKey[] = [...questions]
+          .sort((a, b) => a.orderIndex - b.orderIndex)
+          .map((q) => {
+            const k = keyMap.get(q.id);
+            return {
+              ...q,
+              correctOptionIndex: k?.correctOptionIndex ?? 0,
+              explanation: k?.explanation ?? '',
+            };
+          });
+
+        const currentQ = liveState.currentQuestionId
+          ? questionsWithKeys.find((q) => q.id === liveState!.currentQuestionId) ?? null
+          : null;
+
+        const currentDistribution = currentQ
+          ? computeLiveDistribution(responses, currentQ.id, currentQ.options.length)
+          : null;
+
+        const integritySummaries = buildIntegritySummariesFromData(quiz, sessions, integrityEvents);
+        const activeCutoff = Date.now() - 120_000;
+        const connectedCount = sessions.filter(
+          (s) => s.status === 'IN_PROGRESS' && s.lastActiveAt >= activeCutoff
+        ).length;
+
+        const nextHostSnapshot: LiveHostSnapshot = {
+          serverNow: Date.now(),
+          quiz,
+          liveState,
+          questions: questionsWithKeys,
+          connectedParticipantCount: Math.max(connectedCount, sessions.filter((s) => s.status === 'IN_PROGRESS').length),
+          registeredParticipantCount:
+            typeof quiz.registeredCount === 'number' ? quiz.registeredCount : sessions.length,
+          currentDistribution,
+          leaderboard: [...leaderboardEntries].sort((a, b) => a.rank - b.rank),
+          integritySummaries,
+        };
+
+        setConnectionStatus('CONNECTED');
+        applySnapshot(nextHostSnapshot as T);
+
+        // Schedule authoritative grading on Host whenever ungraded responses arrive
+        if (responses.some((r) => r.isGraded === false) && questionsWithKeys.length > 0 && !gradingBusyRef.current) {
+          if (gradeTimer) window.clearTimeout(gradeTimer);
+          const quizSnap = quiz;
+          const stateSnap = liveState;
+          const respsSnap = responses;
+          const sessSnap = sessions;
+          const intSnap = integrityEvents;
+          gradeTimer = window.setTimeout(async () => {
+            if (cancelled || gradingBusyRef.current) return;
+            gradingBusyRef.current = true;
+            try {
+              await gradeUngradedLiveResponsesAndSyncLeaderboard({
+                quiz: quizSnap,
+                questionsWithKeys,
+                liveState: stateSnap,
+                responses: respsSnap,
+                sessions: sessSnap,
+                integrityEvents: intSnap,
+              });
+            } catch (err) {
+              if (!cancelled) {
+                setLastSyncError(
+                  err instanceof Error ? err.message : 'Unable to grade incoming live response.'
+                );
+              }
+            } finally {
+              gradingBusyRef.current = false;
+            }
+          }, 300);
+        }
+
+        // Schedule automatic deadline lock cleanly from shared questionDeadlineAt
+        if (autoLockTimer) {
+          window.clearTimeout(autoLockTimer);
+          autoLockTimer = null;
+        }
+        if (
+          liveState.status === 'LIVE' &&
+          liveState.stage === 'QUESTION_LIVE' &&
+          liveState.timerStatus === 'RUNNING' &&
+          !liveState.responsesLocked &&
+          liveState.questionDeadlineAt !== null &&
+          liveState.currentQuestionId
+        ) {
+          const lockKey = `${liveState.currentQuestionId}_${liveState.questionDeadlineAt}`;
+          if (autoLockedDeadlineKeyRef.current !== lockKey) {
+            const delay = Math.max(0, liveState.questionDeadlineAt - Date.now() + 350);
+            autoLockTimer = window.setTimeout(() => {
+              if (cancelled || autoLockedDeadlineKeyRef.current === lockKey) return;
+              autoLockedDeadlineKeyRef.current = lockKey;
+              void performLiveHostAction({
+                quizId,
+                action: 'AUTO_LOCK_EXPIRED',
+                actor: user,
+              }).catch((err) => {
+                if (!cancelled) {
+                  setLastSyncError(
+                    err instanceof Error ? err.message : 'Auto-lock on timer expiry failed.'
+                  );
+                }
+              });
+            }, delay);
+          }
+        }
+      };
+
+      const onError = (err: unknown) => {
+        if (cancelled) return;
+        setConnectionStatus('RECONNECTING');
+        setLastSyncError(err instanceof Error ? err.message : 'Firestore live listener error.');
+      };
+
+      const unsubs = [
+        onSnapshot(
+          doc(db, 'quizzes', quizId),
+          (snap) => {
+            if (!snap.exists()) return;
+            quiz = snap.data() as QuizEvent;
+            if (!liveState && !initAttempted) {
+              initAttempted = true;
+              void getOrInitLiveStateForHost(quiz)
+                .then((st) => {
+                  if (!cancelled && !liveState) {
+                    liveState = st;
+                    rebuildHostSnapshot();
+                  }
+                })
+                .catch(onError);
+            }
+            rebuildHostSnapshot();
+          },
+          onError
+        ),
+        onSnapshot(
+          doc(db, 'live_sessions', quizId),
+          (snap) => {
+            if (snap.exists()) {
+              liveState = snap.data() as LiveQuizSessionState;
+              rebuildHostSnapshot();
+            } else if (quiz && !initAttempted) {
+              initAttempted = true;
+              void getOrInitLiveStateForHost(quiz)
+                .then((st) => {
+                  if (!cancelled) {
+                    liveState = st;
+                    rebuildHostSnapshot();
+                  }
+                })
+                .catch(onError);
+            }
+          },
+          onError
+        ),
+        onSnapshot(
+          query(collection(db, 'questions'), where('quizId', '==', quizId)),
+          (snap) => {
+            questions = snap.docs.map((d) => d.data() as QuestionPublic);
+            rebuildHostSnapshot();
+          },
+          onError
+        ),
+        onSnapshot(
+          query(collection(db, 'answer_keys'), where('quizId', '==', quizId)),
+          (snap) => {
+            answerKeys = snap.docs.map((d) => d.data() as AnswerKeyRecord);
+            rebuildHostSnapshot();
+          },
+          onError
+        ),
+        onSnapshot(
+          query(collection(db, 'live_responses'), where('quizId', '==', quizId)),
+          (snap) => {
+            responses = snap.docs.map((d) => d.data() as SparkLiveResponse);
+            rebuildHostSnapshot();
+          },
+          onError
+        ),
+        onSnapshot(
+          query(collection(db, 'quiz_sessions'), where('quizId', '==', quizId)),
+          (snap) => {
+            sessions = snap.docs.map((d) => d.data() as QuizSessionRecord);
+            rebuildHostSnapshot();
+          },
+          onError
+        ),
+        onSnapshot(
+          query(collection(db, 'integrity_events'), where('quizId', '==', quizId)),
+          (snap) => {
+            integrityEvents = snap.docs.map((d) => d.data() as IntegrityEventRecord);
+            rebuildHostSnapshot();
+          },
+          onError
+        ),
+        onSnapshot(
+          doc(db, 'live_leaderboards', quizId),
+          (snap) => {
+            if (snap.exists()) {
+              const data = snap.data() as { entries?: LiveLeaderboardEntry[] };
+              leaderboardEntries = Array.isArray(data.entries) ? data.entries : [];
+            } else {
+              leaderboardEntries = [];
+            }
+            rebuildHostSnapshot();
+          },
+          onError
+        ),
+      ];
+
+      return () => {
+        cancelled = true;
+        if (gradeTimer) window.clearTimeout(gradeTimer);
+        if (autoLockTimer) window.clearTimeout(autoLockTimer);
+        for (const unsub of unsubs) {
+          unsub();
+        }
+      };
     }
 
-    const stopDegradedPolling = () => {
-      if (degradedPollTimerRef.current) {
-        window.clearInterval(degradedPollTimerRef.current);
-        degradedPollTimerRef.current = null;
+    // PARTICIPANT ROLE: Selective document listeners — never exposes future questions or unrevealed answer keys
+    const baseSeed = (initialSnapshotRef.current as LiveParticipantSnapshot | null) ?? null;
+    let quizEvent: QuizEvent | null = null;
+    let liveState: LiveQuizSessionState =
+      baseSeed?.liveState ?? createInitialLiveState(quizId, 45, false);
+    let myResponses: SparkLiveResponse[] = [];
+    let leaderboardEntries: LiveLeaderboardEntry[] | null = baseSeed?.leaderboard ?? null;
+    let unsubLeaderboard: (() => void) | null = null;
+
+    const questionCache = new Map<string, LiveSanitizedQuestion>();
+    if (baseSeed?.currentQuestion) {
+      questionCache.set(baseSeed.currentQuestion.id, baseSeed.currentQuestion);
+    }
+    const keyCache = new Map<string, { correctOptionIndex: number; explanation: string }>();
+    if (baseSeed?.revealedAnswer) {
+      keyCache.set(baseSeed.revealedAnswer.questionId, {
+        correctOptionIndex: baseSeed.revealedAnswer.correctOptionIndex,
+        explanation: baseSeed.revealedAnswer.explanation ?? '',
+      });
+    }
+
+    const rebuildParticipantSnapshot = () => {
+      if (cancelled) return;
+
+      const activeQId = liveState.currentQuestionId;
+      const currentQuestion = activeQId ? questionCache.get(activeQId) ?? baseSeed?.currentQuestion ?? null : null;
+      const safeCurrentQuestion =
+        currentQuestion && activeQId && currentQuestion.id === activeQId ? currentQuestion : null;
+
+      let revealedAnswer: LiveParticipantSnapshot['revealedAnswer'] = null;
+      if (liveState.answerRevealed && activeQId && safeCurrentQuestion) {
+        const keyData = keyCache.get(activeQId);
+        if (keyData) {
+          revealedAnswer = {
+            questionId: activeQId,
+            correctOptionIndex: keyData.correctOptionIndex,
+            explanation: liveState.explanationVisible ? keyData.explanation : null,
+            distribution: {
+              questionId: activeQId,
+              totalSubmitted: liveState.submittedCount ?? 0,
+              optionCounts: safeCurrentQuestion.options.map(() => 0),
+              optionPercentages: safeCurrentQuestion.options.map(() => 0),
+            },
+          };
+        }
+      }
+
+      const myCurrentRaw = activeQId
+        ? myResponses.find((r) => r.questionId === activeQId) ?? null
+        : null;
+
+      const canViewLb = Boolean(liveState.displayLeaderboard && liveState.participantCanViewLeaderboard);
+      const visibleLb = canViewLb ? leaderboardEntries ?? [] : null;
+      const myLbEntry =
+        visibleLb && user ? visibleLb.find((e) => e.userId === user.id) ?? null : null;
+
+      const nextQuizMeta = quizEvent
+        ? {
+            id: quizEvent.id,
+            title: quizEvent.title,
+            shortDescription: quizEvent.shortDescription,
+            organizingCommittee: quizEvent.organizingCommittee,
+            category: quizEvent.category,
+            quizStartsAt: quizEvent.quizStartsAt,
+            durationMinutes: quizEvent.durationMinutes,
+            instructions: quizEvent.instructions,
+            status: quizEvent.status,
+            resultApprovalStatus: quizEvent.resultApprovalStatus,
+            integrityPolicy: quizEvent.config.integrityPolicy,
+            scoring: quizEvent.config.scoring,
+          }
+        : baseSeed?.quiz;
+
+      if (!nextQuizMeta) return;
+
+      const nextSnapshot: LiveParticipantSnapshot = {
+        serverNow: Date.now(),
+        quiz: nextQuizMeta,
+        sessionId: baseSeed?.sessionId ?? `live_${quizId}_${user.id}`,
+        participantId: baseSeed?.participantId ?? user.participantId ?? user.id,
+        totalQuestions: quizEvent?.questionCount ?? baseSeed?.totalQuestions ?? 0,
+        liveState,
+        connectedParticipantCount: 0,
+        submittedCountForCurrentQuestion: liveState.submittedCount ?? 0,
+        currentQuestion: safeCurrentQuestion,
+        revealedAnswer,
+        myCurrentResponse: myCurrentRaw
+          ? {
+              questionId: myCurrentRaw.questionId,
+              selectedOptionIndex: myCurrentRaw.selectedOptionIndex,
+              submittedAt: myCurrentRaw.submittedAt,
+              responseTimeMs: myCurrentRaw.responseTimeMs,
+              ...(liveState.answerRevealed && myCurrentRaw.isGraded !== false
+                ? {
+                    isCorrect: myCurrentRaw.isCorrect,
+                    awardedMarks: myCurrentRaw.awardedMarks,
+                  }
+                : {}),
+            }
+          : baseSeed?.myCurrentResponse && baseSeed.myCurrentResponse.questionId === activeQId
+            ? baseSeed.myCurrentResponse
+            : null,
+        myAnsweredQuestionIds:
+          myResponses.length > 0
+            ? myResponses.map((r) => r.questionId)
+            : baseSeed?.myAnsweredQuestionIds ?? [],
+        leaderboard: visibleLb,
+        myLeaderboardEntry: myLbEntry,
+        integrityRiskLevel: baseSeed?.integrityRiskLevel ?? 'NORMAL',
+      };
+
+      setConnectionStatus('CONNECTED');
+      applySnapshot(nextSnapshot as T);
+    };
+
+    const ensureLeaderboardSubscription = (shouldSub: boolean) => {
+      if (shouldSub && !unsubLeaderboard) {
+        unsubLeaderboard = onSnapshot(
+          doc(db, 'live_leaderboards', quizId),
+          (snap) => {
+            if (cancelled) return;
+            if (snap.exists()) {
+              const data = snap.data() as { entries?: LiveLeaderboardEntry[] };
+              leaderboardEntries = Array.isArray(data.entries)
+                ? [...data.entries].sort((a, b) => a.rank - b.rank)
+                : [];
+            } else {
+              leaderboardEntries = [];
+            }
+            rebuildParticipantSnapshot();
+          },
+          () => {
+            // Non-blocking if leaderboard restricted
+          }
+        );
+      } else if (!shouldSub && unsubLeaderboard) {
+        unsubLeaderboard();
+        unsubLeaderboard = null;
+        leaderboardEntries = null;
       }
     };
 
-    const startDegradedPolling = () => {
-      if (!fetchFallbackUrl || degradedPollTimerRef.current || unmountedRef.current) return;
-      degradedPollTimerRef.current = window.setInterval(() => {
-        if (!unmountedRef.current) {
-          void refreshHttp();
-        }
-      }, 3000);
+    const onError = (err: unknown) => {
+      if (cancelled) return;
+      setConnectionStatus('RECONNECTING');
+      setLastSyncError(err instanceof Error ? err.message : 'Unable to sync live quiz state.');
     };
 
-    // Optional real-time Firestore single-document listener (active only when Auth UID matches session user)
-    let unsubscribeFirestore: (() => void) | null = null;
-    const { auth, db } = getPendingFirebaseHandles();
-    const canAttachFirestoreListener =
-      firestoreSyncActive &&
-      Boolean(auth?.currentUser) &&
-      Boolean(db) &&
-      Boolean(fetchFallbackUrl) &&
-      (role === 'HOST' || auth?.currentUser?.uid === user?.id);
-
-    if (canAttachFirestoreListener && db) {
-      unsubscribeFirestore = onSnapshot(
-        doc(db, 'live_sessions', quizId),
-        (docSnap) => {
-          if (unmountedRef.current || !docSnap.exists()) return;
-          const data = docSnap.data() as { updatedAt?: number } | undefined;
-          if (
-            typeof data?.updatedAt === 'number' &&
-            data.updatedAt > lastLiveUpdatedAtRef.current
-          ) {
-            void refreshHttp();
+    const unsubs = [
+      onSnapshot(
+        doc(db, 'quizzes', quizId),
+        (snap) => {
+          if (snap.exists()) {
+            quizEvent = snap.data() as QuizEvent;
+            rebuildParticipantSnapshot();
           }
         },
-        (error) => {
-          // Never throw from optional Firestore listener — WebSocket + HTTP fallback remain active
-          console.warn(
-            'Optional live_sessions listener paused; relying on /ws/live synchronization:',
-            error instanceof Error ? error.message : String(error)
+        onError
+      ),
+      onSnapshot(
+        doc(db, 'live_sessions', quizId),
+        async (snap) => {
+          if (cancelled || !snap.exists()) return;
+          liveState = snap.data() as LiveQuizSessionState;
+
+          const qId = liveState.currentQuestionId;
+          if (qId && !questionCache.has(qId)) {
+            try {
+              const qSnap = await getDoc(doc(db, 'questions', qId));
+              if (qSnap.exists()) {
+                const q = qSnap.data() as QuestionPublic;
+                questionCache.set(qId, {
+                  id: q.id,
+                  orderIndex: q.orderIndex,
+                  stem: q.stem,
+                  options: q.options,
+                  imageUrl: q.imageUrl,
+                  marks: q.marks,
+                  timerSeconds: q.timerSeconds,
+                  category: q.category,
+                });
+              }
+            } catch {
+              // Wait until readable
+            }
+          }
+
+          if (liveState.answerRevealed && qId && !keyCache.has(qId)) {
+            try {
+              const keySnap = await getDoc(doc(db, 'answer_keys', qId));
+              if (keySnap.exists()) {
+                const k = keySnap.data() as { correctOptionIndex: number; explanation?: string };
+                keyCache.set(qId, {
+                  correctOptionIndex: k.correctOptionIndex,
+                  explanation: k.explanation ?? '',
+                });
+              }
+            } catch {
+              // Only readable after answerRevealed == true per Firestore rules
+            }
+          }
+
+          ensureLeaderboardSubscription(
+            Boolean(liveState.displayLeaderboard && liveState.participantCanViewLeaderboard)
           );
-        }
-      );
-    }
+          rebuildParticipantSnapshot();
+        },
+        onError
+      ),
+      onSnapshot(
+        query(
+          collection(db, 'live_responses'),
+          where('quizId', '==', quizId),
+          where('userId', '==', user.id)
+        ),
+        (snap) => {
+          myResponses = snap.docs.map((d) => d.data() as SparkLiveResponse);
+          rebuildParticipantSnapshot();
+        },
+        onError
+      ),
+    ];
 
-    const connect = () => {
-      if (unmountedRef.current) return;
-      const token = getMemoryAuthToken();
-      if (!token) {
-        setConnectionStatus('DISCONNECTED');
-        return;
-      }
-
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws/live`;
-
-      setConnectionStatus(attemptRef.current === 0 ? 'CONNECTING' : 'RECONNECTING');
-
-      const ws = new WebSocket(wsUrl);
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        if (unmountedRef.current) {
-          ws.close();
-          return;
-        }
-        attemptRef.current = 0;
-        // Authenticate over the socket body (never exposing token in URL query logs)
-        ws.send(JSON.stringify({ type: 'AUTH', token, quizId }));
-
-        if (pingTimerRef.current) window.clearInterval(pingTimerRef.current);
-        pingTimerRef.current = window.setInterval(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'PING' }));
-          }
-        }, 25_000);
-      };
-
-      ws.onmessage = (event) => {
-        if (unmountedRef.current) return;
-        try {
-          const msg = JSON.parse(String(event.data)) as {
-            type?: string;
-            payload?: T;
-            error?: string;
-            serverNow?: number;
-          };
-
-          if (msg.type === 'PONG' && typeof msg.serverNow === 'number') {
-            setServerOffsetMs(msg.serverNow - Date.now());
-            return;
-          }
-
-          if (msg.type === 'ERROR') {
-            setLastSyncError(msg.error ?? 'Real-time synchronization error.');
-            return;
-          }
-
-          if (
-            (role === 'HOST' && msg.type === 'HOST_SYNC' && msg.payload) ||
-            (role === 'PARTICIPANT' && msg.type === 'PARTICIPANT_SYNC' && msg.payload)
-          ) {
-            stopDegradedPolling();
-            setConnectionStatus('CONNECTED');
-            applySnapshot(msg.payload);
-          }
-        } catch {
-          // Ignore malformed server message
-        }
-      };
-
-      ws.onclose = () => {
-        if (pingTimerRef.current) {
-          window.clearInterval(pingTimerRef.current);
-          pingTimerRef.current = null;
-        }
-        if (unmountedRef.current) return;
-
-        setConnectionStatus('RECONNECTING');
-        startDegradedPolling();
-        const delayMs = Math.min(5000, 1000 * Math.pow(1.6, attemptRef.current));
-        attemptRef.current += 1;
-        reconnectTimerRef.current = window.setTimeout(() => {
-          connect();
-        }, delayMs);
-      };
-
-      ws.onerror = () => {
-        // Close triggers controlled reconnect & degraded HTTP fallback
-      };
-    };
-
-    connect();
+    ensureLeaderboardSubscription(
+      Boolean(liveState.displayLeaderboard && liveState.participantCanViewLeaderboard)
+    );
 
     return () => {
-      unmountedRef.current = true;
-      stopDegradedPolling();
-      if (unsubscribeFirestore) {
-        unsubscribeFirestore();
-        unsubscribeFirestore = null;
+      cancelled = true;
+      if (unsubLeaderboard) {
+        unsubLeaderboard();
+        unsubLeaderboard = null;
       }
-      if (reconnectTimerRef.current) {
-        window.clearTimeout(reconnectTimerRef.current);
-        reconnectTimerRef.current = null;
-      }
-      if (pingTimerRef.current) {
-        window.clearInterval(pingTimerRef.current);
-        pingTimerRef.current = null;
-      }
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
+      for (const unsub of unsubs) {
+        unsub();
       }
     };
-  }, [
-    quizId,
-    role,
-    enabled,
-    applySnapshot,
-    fetchFallbackUrl,
-    initialSnapshot,
-    refreshHttp,
-    firestoreSyncActive,
-    user?.id,
-  ]);
+  }, [quizId, role, enabled, user, applySnapshot]);
 
   return {
     snapshot,
@@ -272,6 +567,5 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
     connectionStatus,
     serverOffsetMs,
     lastSyncError,
-    refreshHttp,
   };
 }

@@ -1,0 +1,493 @@
+// ============================================================================
+// AUTHENTICATION & PLATFORM STATUS SERVICE (FIREBASE SPARK CLIENT SDK)
+// Replaces /api/status, /api/auth/firebase, /api/auth/login, /api/auth/me,
+// and /api/participant/profile using Firebase Auth + Firestore directly.
+// ============================================================================
+
+import type { User as FirebaseUser } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import type {
+  ParticipantProfile,
+  PlatformStatusResponse,
+  PublicUser,
+  QuizEvent,
+  UserRecord,
+} from '../../shared/types';
+import { ApiError } from '../lib/api';
+import {
+  FIREBASE_DATABASE_ID,
+  getFirebaseClientStatus,
+  getPendingFirebaseHandles,
+  handleFirestoreError,
+  OperationType,
+} from '../lib/firebase';
+import {
+  genParticipantCode,
+  getDbOrThrow,
+  isSuperAdminEmail,
+  safeCountQuery,
+  stripUndefined,
+  toPublicUser,
+} from './firestoreCore';
+
+export interface SyncedUserResult {
+  user: PublicUser;
+  participantProfile: ParticipantProfile | null;
+  needsProfileCompletion: boolean;
+}
+
+export interface RegistrationProfileInput {
+  fullName?: string;
+  mobileNumber?: string;
+  college?: string;
+  batchYear?: string;
+  state?: string;
+  studentId?: string;
+}
+
+/**
+ * Loads public landing statistics directly from publicly readable `quizzes`
+ * without exposing protected PII collections (`users`, `participants`).
+ */
+export async function getPublicPlatformStatus(
+  isAdminUser = false
+): Promise<PlatformStatusResponse> {
+  const clientStatus = getFirebaseClientStatus();
+  const { db } = getPendingFirebaseHandles();
+
+  if (!db || !clientStatus.isConfigured) {
+    return {
+      firebaseClientConfigured: clientStatus.isConfigured,
+      firebaseServerConfigured: false,
+      persistenceMode: 'LOCAL_RUNTIME_PENDING_FIREBASE',
+      databaseId: FIREBASE_DATABASE_ID,
+      firestoreNotice: 'Firebase Web SDK configuration is pending.',
+      adminInitialized: true,
+      adminEnvPasscodeConfigured: false,
+      publicStats: {
+        publishedQuizzes: 0,
+        liveQuizzes: 0,
+        completedQuizzes: 0,
+        registeredParticipants: 0,
+      },
+    };
+  }
+
+  try {
+    const publicStatuses = ['PUBLISHED', 'READY', 'LIVE', 'PAUSED', 'COMPLETED'];
+    const quizzesSnap = await getDocs(
+      query(collection(db, 'quizzes'), where('status', 'in', publicStatuses), limit(200))
+    );
+    const quizzes = quizzesSnap.docs.map((d) => d.data() as QuizEvent);
+
+    const publishedQuizzes = quizzes.length;
+    const liveQuizzes = quizzes.filter((q) => q.status === 'LIVE' || q.status === 'PAUSED').length;
+    const completedQuizzes = quizzes.filter((q) => q.status === 'COMPLETED').length;
+
+    let registeredParticipants = quizzes.reduce(
+      (sum, q) => sum + (typeof q.registeredCount === 'number' ? q.registeredCount : 0),
+      0
+    );
+
+    if (isAdminUser) {
+      try {
+        registeredParticipants = await safeCountQuery(collection(db, 'participants'));
+      } catch {
+        // Fall back cleanly to quiz aggregate counts
+      }
+    }
+
+    return {
+      firebaseClientConfigured: true,
+      firebaseServerConfigured: true,
+      persistenceMode: 'FIRESTORE',
+      databaseId: FIREBASE_DATABASE_ID,
+      firestoreNotice: null,
+      adminInitialized: true,
+      adminEnvPasscodeConfigured: false,
+      publicStats: {
+        publishedQuizzes,
+        liveQuizzes,
+        completedQuizzes,
+        registeredParticipants,
+      },
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to reach Cloud Firestore.';
+    return {
+      firebaseClientConfigured: clientStatus.isConfigured,
+      firebaseServerConfigured: false,
+      persistenceMode: 'FIRESTORE',
+      databaseId: FIREBASE_DATABASE_ID,
+      firestoreNotice: msg,
+      adminInitialized: true,
+      adminEnvPasscodeConfigured: false,
+      publicStats: {
+        publishedQuizzes: 0,
+        liveQuizzes: 0,
+        completedQuizzes: 0,
+        registeredParticipants: 0,
+      },
+    };
+  }
+}
+
+/**
+ * Resolves or provisions the Firestore `users/{uid}` and `participants/{uid}` documents
+ * immediately after Firebase Auth sign-in or signup.
+ */
+export async function syncAuthenticatedUser(
+  fbUser: FirebaseUser,
+  registrationProfile?: RegistrationProfileInput
+): Promise<SyncedUserResult> {
+  const db = getDbOrThrow();
+  const uid = fbUser.uid;
+  const rawEmail = (fbUser.email ?? '').trim().toLowerCase();
+  if (!uid || !rawEmail) {
+    throw new ApiError('Your Firebase Authentication account must include a valid email address.', 400);
+  }
+
+  const now = Date.now();
+  const providerId = fbUser.providerData?.[0]?.providerId ?? 'firebase';
+  const superAdmin = isSuperAdminEmail(rawEmail) && fbUser.emailVerified;
+
+  let user: UserRecord | null = null;
+  try {
+    const byUidSnap = await getDoc(doc(db, 'users', uid));
+    if (byUidSnap.exists()) {
+      user = byUidSnap.data() as UserRecord;
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `users/${uid}`);
+  }
+
+  const regInput = registrationProfile ?? {};
+  const submittedName =
+    typeof regInput.fullName === 'string' && regInput.fullName.trim().length >= 2
+      ? regInput.fullName.trim()
+      : '';
+  const displayName =
+    typeof fbUser.displayName === 'string' && fbUser.displayName.trim().length >= 2
+      ? fbUser.displayName.trim()
+      : '';
+  const fallbackName = rawEmail.split('@')[0] || 'Participant';
+
+  if (user) {
+    if (user.isBanned || user.accountStatus === 'BANNED') {
+      throw new ApiError(
+        user.banReason
+          ? `Your account has been banned from accessing this portal. Reason: ${user.banReason}`
+          : 'Your account has been banned from accessing this portal by an Administrator.',
+        403
+      );
+    }
+    if (!user.isActive || user.accountStatus === 'INACTIVE') {
+      throw new ApiError('Your account has been deactivated by an Administrator.', 403);
+    }
+
+    const providers = Array.from(new Set([...(user.authProviders ?? []), providerId]));
+    const nextRole = superAdmin ? 'ADMIN' : user.role;
+    const resolvedFullName = user.fullName || submittedName || displayName || fallbackName;
+
+    const updatedFields: Partial<UserRecord> = {
+      uid,
+      fullName: resolvedFullName,
+      name: resolvedFullName,
+      role: nextRole,
+      ...(superAdmin ? { isSuperAdmin: true } : {}),
+      authProviders: providers,
+      lastLoginAt: now,
+      updatedAt: now,
+    };
+
+    try {
+      await updateDoc(doc(db, 'users', user.id), stripUndefined(updatedFields));
+      user = { ...user, ...updatedFields };
+    } catch {
+      // If a rule restricts updating certain fields (e.g. non-superadmin authProviders),
+      // still update basic login metadata or continue with existing record.
+      try {
+        await updateDoc(doc(db, 'users', user.id), {
+          lastLoginAt: now,
+          updatedAt: now,
+        });
+        user = { ...user, lastLoginAt: now, updatedAt: now };
+      } catch {
+        // Non-blocking fallback
+      }
+    }
+  } else {
+    const resolvedName = submittedName || displayName || fallbackName;
+
+    if (superAdmin) {
+      const adminRecord: Omit<UserRecord, 'passwordHash' | 'passwordSalt'> = {
+        id: uid,
+        uid,
+        email: rawEmail,
+        fullName: resolvedName,
+        name: resolvedName,
+        role: 'ADMIN',
+        organization: 'IMA MSN National Council 2026',
+        designation: 'National Council Super Administrator',
+        accountStatus: 'ACTIVE',
+        authProviders: [providerId],
+        createdAt: now,
+        updatedAt: now,
+        lastLoginAt: now,
+        isActive: true,
+        isBanned: false,
+        isSuperAdmin: true,
+      };
+      try {
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'users', uid), stripUndefined(adminRecord));
+        await batch.commit();
+        user = { ...adminRecord, passwordHash: '', passwordSalt: '' };
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `users/${uid}`);
+      }
+    } else {
+      const participantId = genParticipantCode();
+      const college = typeof regInput.college === 'string' ? regInput.college.trim() : '';
+      const batchYear = typeof regInput.batchYear === 'string' ? regInput.batchYear.trim() : '';
+      const mobileNumber =
+        typeof regInput.mobileNumber === 'string' ? regInput.mobileNumber.trim() : '';
+      const state = typeof regInput.state === 'string' ? regInput.state.trim() : '';
+      const studentId =
+        typeof regInput.studentId === 'string' && regInput.studentId.trim()
+          ? regInput.studentId.trim()
+          : undefined;
+
+      const userDocPayload: Omit<UserRecord, 'passwordHash' | 'passwordSalt'> = {
+        id: uid,
+        uid,
+        email: rawEmail,
+        fullName: resolvedName,
+        name: resolvedName,
+        role: 'PARTICIPANT',
+        organization: college || 'IMA Medical Students Network',
+        ...(college ? { college } : {}),
+        ...(batchYear ? { batchYear } : {}),
+        ...(mobileNumber ? { mobile: mobileNumber } : {}),
+        participantId,
+        accountStatus: 'ACTIVE',
+        authProviders: [providerId],
+        createdAt: now,
+        updatedAt: now,
+        lastLoginAt: now,
+        isActive: true,
+        isBanned: false,
+        isSuperAdmin: false,
+      };
+
+      const profileDocPayload: ParticipantProfile = {
+        id: uid,
+        uid,
+        participantId,
+        fullName: resolvedName,
+        email: rawEmail,
+        mobileNumber,
+        college,
+        batchYear,
+        state,
+        ...(studentId ? { studentId } : {}),
+        phoneVerified: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      try {
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'users', uid), stripUndefined(userDocPayload));
+        batch.set(doc(db, 'participants', uid), stripUndefined(profileDocPayload));
+        await batch.commit();
+        user = { ...userDocPayload, passwordHash: '', passwordSalt: '' };
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+      }
+    }
+  }
+
+  let participantProfile: ParticipantProfile | null = null;
+  if (user && user.role === 'PARTICIPANT') {
+    try {
+      const pSnap = await getDoc(doc(db, 'participants', user.id));
+      if (pSnap.exists()) {
+        participantProfile = pSnap.data() as ParticipantProfile;
+      } else {
+        const participantId = user.participantId || genParticipantCode();
+        const freshProfile: ParticipantProfile = {
+          id: user.id,
+          uid,
+          participantId,
+          fullName: user.fullName,
+          email: user.email,
+          mobileNumber: user.mobile ?? '',
+          college: user.college ?? user.organization ?? '',
+          batchYear: user.batchYear ?? '',
+          state: '',
+          phoneVerified: false,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'participants', user.id), stripUndefined(freshProfile));
+        if (!user.participantId) {
+          batch.update(doc(db, 'users', user.id), { participantId, updatedAt: now });
+          user = { ...user, participantId };
+        }
+        await batch.commit();
+        participantProfile = freshProfile;
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.GET, `participants/${user.id}`);
+    }
+  }
+
+  const needsProfileCompletion =
+    user!.role === 'PARTICIPANT' &&
+    (!participantProfile?.college ||
+      !participantProfile?.mobileNumber ||
+      !participantProfile?.batchYear ||
+      !participantProfile?.state);
+
+  return {
+    user: toPublicUser(user!),
+    participantProfile,
+    needsProfileCompletion,
+  };
+}
+
+export async function updateParticipantProfile(
+  uid: string,
+  payload: {
+    fullName: string;
+    mobileNumber: string;
+    college: string;
+    batchYear: string;
+    state: string;
+    studentId?: string;
+  }
+): Promise<{ user: PublicUser; participantProfile: ParticipantProfile }> {
+  const db = getDbOrThrow();
+
+  if (typeof payload.fullName !== 'string' || payload.fullName.trim().length < 2) {
+    throw new ApiError('Full name is required (minimum 2 characters).', 400);
+  }
+  if (
+    typeof payload.mobileNumber !== 'string' ||
+    !/^[0-9+\-\s]{10,15}$/.test(payload.mobileNumber.trim())
+  ) {
+    throw new ApiError('Enter a valid 10-digit mobile number.', 400);
+  }
+  if (typeof payload.college !== 'string' || payload.college.trim().length < 2) {
+    throw new ApiError('Medical college name is required.', 400);
+  }
+  if (typeof payload.batchYear !== 'string' || !payload.batchYear.trim()) {
+    throw new ApiError('Batch year is required.', 400);
+  }
+  if (typeof payload.state !== 'string' || !payload.state.trim()) {
+    throw new ApiError('State / UT is required.', 400);
+  }
+
+  try {
+    const [uSnap, pSnap] = await Promise.all([
+      getDoc(doc(db, 'users', uid)),
+      getDoc(doc(db, 'participants', uid)),
+    ]);
+
+    if (!uSnap.exists()) {
+      throw new ApiError('User account not found.', 404);
+    }
+
+    const existingUser = uSnap.data() as UserRecord;
+    const existingProfile = pSnap.exists() ? (pSnap.data() as ParticipantProfile) : null;
+    const participantId =
+      existingProfile?.participantId || existingUser.participantId || genParticipantCode();
+    const now = Date.now();
+    const trimmedName = payload.fullName.trim();
+    const trimmedCollege = payload.college.trim();
+    const trimmedBatch = payload.batchYear.trim();
+    const trimmedMobile = payload.mobileNumber.trim();
+    const trimmedState = payload.state.trim();
+    const trimmedStudentId = payload.studentId?.trim() || undefined;
+
+    const batch = writeBatch(db);
+    batch.update(
+      doc(db, 'users', uid),
+      stripUndefined({
+        fullName: trimmedName,
+        name: trimmedName,
+        college: trimmedCollege,
+        batchYear: trimmedBatch,
+        mobile: trimmedMobile,
+        updatedAt: now,
+      })
+    );
+
+    const updatedProfile: ParticipantProfile = {
+      id: existingUser.id,
+      uid: existingUser.uid ?? uid,
+      participantId,
+      fullName: trimmedName,
+      email: existingUser.email,
+      mobileNumber: trimmedMobile,
+      college: trimmedCollege,
+      batchYear: trimmedBatch,
+      state: trimmedState,
+      ...(trimmedStudentId ? { studentId: trimmedStudentId } : {}),
+      phoneVerified: existingProfile?.phoneVerified ?? false,
+      createdAt: existingProfile?.createdAt ?? existingUser.createdAt,
+      updatedAt: now,
+    };
+
+    if (pSnap.exists()) {
+      batch.update(
+        doc(db, 'participants', uid),
+        stripUndefined({
+          fullName: trimmedName,
+          mobileNumber: trimmedMobile,
+          college: trimmedCollege,
+          batchYear: trimmedBatch,
+          state: trimmedState,
+          ...(trimmedStudentId ? { studentId: trimmedStudentId } : { studentId: '' }),
+          updatedAt: now,
+        })
+      );
+    } else {
+      batch.set(doc(db, 'participants', uid), stripUndefined(updatedProfile));
+    }
+
+    await batch.commit();
+
+    const updatedUser: UserRecord = {
+      ...existingUser,
+      fullName: trimmedName,
+      name: trimmedName,
+      organization: trimmedCollege,
+      college: trimmedCollege,
+      batchYear: trimmedBatch,
+      mobile: trimmedMobile,
+      participantId,
+      updatedAt: now,
+    };
+
+    return {
+      user: toPublicUser(updatedUser),
+      participantProfile: updatedProfile,
+    };
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    handleFirestoreError(err, OperationType.UPDATE, `participants/${uid}`);
+  }
+}

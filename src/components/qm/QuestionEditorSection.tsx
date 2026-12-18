@@ -10,7 +10,15 @@ import {
   X,
 } from 'lucide-react';
 import type { QuestionWithKey, QuizEvent } from '../../../shared/types';
-import { apiRequest } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
+import {
+  createQuestion,
+  createQuestionBankItem,
+  deleteQuestion,
+  duplicateQuestion,
+  reorderQuestions,
+  updateQuestion,
+} from '../../services/quizCatalogService';
 
 interface QuestionEditorSectionProps {
   quiz: QuizEvent;
@@ -25,6 +33,7 @@ export function QuestionEditorSection({
   onRefresh,
   onFeedback,
 }: QuestionEditorSectionProps) {
+  const { user } = useAuth();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [stem, setStem] = useState('');
   const [options, setOptions] = useState<string[]>(['', '', '', '']);
@@ -66,6 +75,7 @@ export function QuestionEditorSection({
 
   const handleSaveQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) return;
     setSaving(true);
     try {
       const payload = {
@@ -79,16 +89,10 @@ export function QuestionEditorSection({
         category,
       };
       if (editingId) {
-        await apiRequest(`/api/qm/quizzes/${quiz.id}/questions/${editingId}`, {
-          method: 'PUT',
-          body: payload,
-        });
+        await updateQuestion(quiz, editingId, payload, user);
         onFeedback('success', 'Question and separated answer key updated.');
       } else {
-        await apiRequest(`/api/qm/quizzes/${quiz.id}/questions`, {
-          method: 'POST',
-          body: payload,
-        });
+        await createQuestion(quiz, payload, user);
         onFeedback('success', 'Question added (answer key stored securely in answer_keys).');
       }
       resetForm();
@@ -101,10 +105,9 @@ export function QuestionEditorSection({
   };
 
   const handleDuplicate = async (qId: string) => {
+    if (!user) return;
     try {
-      await apiRequest(`/api/qm/quizzes/${quiz.id}/questions/${qId}/duplicate`, {
-        method: 'POST',
-      });
+      await duplicateQuestion(quiz, qId, user);
       onFeedback('success', 'Question duplicated.');
       await onRefresh();
     } catch (err) {
@@ -113,8 +116,9 @@ export function QuestionEditorSection({
   };
 
   const handleDelete = async (qId: string) => {
+    if (!user) return;
     try {
-      await apiRequest(`/api/qm/quizzes/${quiz.id}/questions/${qId}`, { method: 'DELETE' });
+      await deleteQuestion(quiz, qId, user);
       if (editingId === qId) resetForm();
       onFeedback('success', 'Question deleted.');
       await onRefresh();
@@ -124,6 +128,7 @@ export function QuestionEditorSection({
   };
 
   const handleMove = async (index: number, delta: -1 | 1) => {
+    if (!user) return;
     const target = index + delta;
     if (target < 0 || target >= questions.length) return;
     const ids = questions.map((q) => q.id);
@@ -131,10 +136,7 @@ export function QuestionEditorSection({
     ids[index] = ids[target];
     ids[target] = tmp;
     try {
-      await apiRequest(`/api/qm/quizzes/${quiz.id}/questions/reorder`, {
-        method: 'POST',
-        body: { questionIds: ids },
-      });
+      await reorderQuestions(quiz, ids, user);
       await onRefresh();
     } catch (err) {
       onFeedback('error', err instanceof Error ? err.message : 'Reorder failed.');
@@ -142,10 +144,10 @@ export function QuestionEditorSection({
   };
 
   const handleSaveToBank = async (q: QuestionWithKey) => {
+    if (!user) return;
     try {
-      await apiRequest('/api/qm/question-bank', {
-        method: 'POST',
-        body: {
+      await createQuestionBankItem(
+        {
           subject: quiz.category || 'Medical Sciences',
           category: q.category || 'General',
           stem: q.stem,
@@ -157,7 +159,8 @@ export function QuestionEditorSection({
           defaultTimerSeconds: q.timerSeconds,
           isSharedWithCouncil: true,
         },
-      });
+        user
+      );
       onFeedback('success', 'Saved question to the reusable Question Bank.');
     } catch (err) {
       onFeedback('error', err instanceof Error ? err.message : 'Failed to save to Question Bank.');

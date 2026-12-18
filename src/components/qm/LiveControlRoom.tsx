@@ -20,8 +20,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { LiveHostSnapshot, ReadinessResult } from '../../../shared/types';
-import { ApiError, apiRequest, downloadAuthenticatedCsv } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
+import { ApiError } from '../../lib/api';
 import { useLiveQuizSync } from '../../hooks/useLiveQuizSync';
+import { performLiveHostAction } from '../../services/liveQuizService';
+import { exportQuizResultsCsv } from '../../services/quizCatalogService';
 import { DynamicLeaderboardView } from '../live/DynamicLeaderboardView';
 
 interface LiveControlRoomProps {
@@ -48,12 +51,12 @@ export function LiveControlRoom({
   onInspectIntegrity,
   onViewResults,
 }: LiveControlRoomProps) {
-  const { snapshot, setSnapshot, connectionStatus, serverOffsetMs, lastSyncError } =
+  const { user } = useAuth();
+  const { snapshot, connectionStatus, serverOffsetMs, lastSyncError } =
     useLiveQuizSync<LiveHostSnapshot>({
       quizId,
       role: 'HOST',
       enabled: Boolean(quizId),
-      fetchFallbackUrl: `/api/qm/quizzes/${quizId}/live`,
     });
 
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -114,13 +117,15 @@ export function LiveControlRoom({
     payload: Record<string, unknown> = {},
     successText?: string
   ) => {
+    if (!user) return;
     setBusyAction(action);
     try {
-      const updated = await apiRequest<LiveHostSnapshot>(`/api/qm/quizzes/${quizId}/live/action`, {
-        method: 'POST',
-        body: { action, ...payload },
+      await performLiveHostAction({
+        quizId,
+        action,
+        body: payload,
+        actor: user,
       });
-      setSnapshot(updated);
       if (successText) {
         onFeedback('success', successText);
       }
@@ -133,7 +138,10 @@ export function LiveControlRoom({
         void onRefreshParent();
       }
     } catch (err) {
-      onFeedback('error', err instanceof ApiError ? err.message : 'Live control action failed.');
+      onFeedback(
+        'error',
+        err instanceof ApiError || err instanceof Error ? err.message : 'Live control action failed.'
+      );
     } finally {
       setBusyAction(null);
       setConfirmEndOpen(false);
@@ -471,18 +479,10 @@ export function LiveControlRoom({
                   type="button"
                   disabled={exportingCsv}
                   onClick={async () => {
+                    if (!user) return;
                     setExportingCsv(true);
                     try {
-                      const slug =
-                        snapshot.quiz.title
-                          .toLowerCase()
-                          .replace(/[^a-z0-9]+/g, '-')
-                          .replace(/^-+|-+$/g, '')
-                          .slice(0, 48) || snapshot.quiz.id;
-                      await downloadAuthenticatedCsv(
-                        `/api/qm/quizzes/${snapshot.quiz.id}/results/export.csv`,
-                        `imamsn-2026-results-${slug}.csv`
-                      );
+                      await exportQuizResultsCsv(snapshot.quiz.id, user);
                       onFeedback('success', 'Rank-wise results CSV exported successfully.');
                     } catch (err) {
                       onFeedback(

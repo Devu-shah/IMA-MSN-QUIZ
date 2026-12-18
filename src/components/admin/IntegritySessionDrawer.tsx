@@ -5,7 +5,8 @@ import type {
   IntegritySummary,
   QuizSessionRecord,
 } from '../../../shared/types';
-import { apiRequest } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
+import { getIntegritySessionDetail } from '../../services/integrityService';
 
 interface IntegritySessionDrawerProps {
   sessionId: string;
@@ -13,6 +14,7 @@ interface IntegritySessionDrawerProps {
 }
 
 export function IntegritySessionDrawer({ sessionId, onClose }: IntegritySessionDrawerProps) {
+  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<{
@@ -22,13 +24,10 @@ export function IntegritySessionDrawer({ sessionId, onClose }: IntegritySessionD
   } | null>(null);
 
   useEffect(() => {
+    if (!user) return;
     let active = true;
     setLoading(true);
-    apiRequest<{
-      session: QuizSessionRecord;
-      summary: IntegritySummary;
-      events: IntegrityEventRecord[];
-    }>(`/api/admin/integrity/session/${sessionId}`)
+    getIntegritySessionDetail(sessionId, user)
       .then((res) => {
         if (active) setData(res);
       })
@@ -41,7 +40,7 @@ export function IntegritySessionDrawer({ sessionId, onClose }: IntegritySessionD
     return () => {
       active = false;
     };
-  }, [sessionId]);
+  }, [sessionId, user]);
 
   return (
     <div

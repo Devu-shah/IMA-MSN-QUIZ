@@ -23,7 +23,15 @@ import type {
 } from '../../shared/types';
 import { useAuth } from '../context/AuthContext';
 import { getRouteForRole, type AppRoute } from '../hooks/useRouter';
-import { ApiError, apiRequest, downloadAuthenticatedCsv } from '../lib/api';
+import { ApiError } from '../lib/api';
+import {
+  controlQuiz,
+  exportQuizResultsCsv,
+  getQuizWorkspace,
+  listAssignedQuizzes,
+  prepareQuizResults,
+  updateQuizConfig,
+} from '../services/quizCatalogService';
 import { EmptyState } from '../components/common/EmptyState';
 import { QuestionEditorSection } from '../components/qm/QuestionEditorSection';
 import { QuestionBankSection } from '../components/qm/QuestionBankSection';
@@ -101,7 +109,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
     if (!user || (user.role !== 'QUIZ_MASTER' && user.role !== 'ADMIN')) return;
     setLoading(true);
     try {
-      const list = await apiRequest<AssignedQuizSummary[]>('/api/qm/quizzes');
+      const list = await listAssignedQuizzes(user);
       setAssignedQuizzes(list);
       if (list.length > 0 && (!selectedQuizId || !list.some((q) => q.id === selectedQuizId))) {
         setSelectedQuizId(list[0].id);
@@ -119,7 +127,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
   const loadWorkspace = useCallback(async () => {
     if (!selectedQuizId || !user || (user.role !== 'QUIZ_MASTER' && user.role !== 'ADMIN')) return;
     try {
-      const data = await apiRequest<QuizWorkspaceData>(`/api/qm/quizzes/${selectedQuizId}`);
+      const data = await getQuizWorkspace(selectedQuizId, user);
       setWorkspace(data);
       const q = data.quiz;
       setCfgTitle(q.title);
@@ -203,9 +211,9 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
     if (!workspace) return;
     setSavingConfig(true);
     try {
-      await apiRequest(`/api/qm/quizzes/${workspace.quiz.id}/config`, {
-        method: 'PUT',
-        body: {
+      await updateQuizConfig(
+        workspace.quiz.id,
+        {
           title: cfgTitle,
           instructions: cfgInstructions,
           config: {
@@ -234,7 +242,8 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
             },
           },
         },
-      });
+        user
+      );
       showFeedback('success', 'Examination configuration saved.');
       await Promise.all([loadWorkspace(), loadAssignedQuizzes()]);
     } catch (err) {
@@ -249,14 +258,14 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
   ) => {
     if (!workspace) return;
     try {
-      await apiRequest(`/api/qm/quizzes/${workspace.quiz.id}/control`, {
-        method: 'POST',
-        body: { action },
-      });
+      await controlQuiz(workspace.quiz.id, action, user);
       showFeedback('success', `Examination action "${action.replace(/_/g, ' ')}" completed.`);
       await Promise.all([loadWorkspace(), loadAssignedQuizzes()]);
     } catch (err) {
-      showFeedback('error', err instanceof ApiError ? err.message : 'Action failed.');
+      showFeedback(
+        'error',
+        err instanceof ApiError || err instanceof Error ? err.message : 'Action failed.'
+      );
     }
   };
 
@@ -264,10 +273,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
     if (!workspace) return;
     setPreparingResults(true);
     try {
-      const res = await apiRequest<{ report: QuizReportRecord; quiz: QuizEvent }>(
-        `/api/qm/quizzes/${workspace.quiz.id}/prepare-results`,
-        { method: 'POST' }
-      );
+      const res = await prepareQuizResults(workspace.quiz.id, user);
       setWorkspace((prev) =>
         prev ? { ...prev, quiz: res.quiz, report: res.report } : prev
       );
@@ -277,7 +283,10 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
       );
       await Promise.all([loadWorkspace(), loadAssignedQuizzes()]);
     } catch (err) {
-      showFeedback('error', err instanceof ApiError ? err.message : 'Failed to prepare results.');
+      showFeedback(
+        'error',
+        err instanceof ApiError || err instanceof Error ? err.message : 'Failed to prepare results.'
+      );
     } finally {
       setPreparingResults(false);
     }
@@ -287,16 +296,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
     if (!workspace) return;
     setExportingCsv(true);
     try {
-      const safeSlug =
-        workspace.quiz.title
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-+|-+$/g, '')
-          .slice(0, 48) || workspace.quiz.id;
-      await downloadAuthenticatedCsv(
-        `/api/qm/quizzes/${workspace.quiz.id}/results/export.csv`,
-        `imamsn-2026-results-${safeSlug}.csv`
-      );
+      await exportQuizResultsCsv(workspace.quiz.id, user);
       showFeedback('success', 'Rank-wise results CSV exported successfully.');
     } catch (err) {
       showFeedback(

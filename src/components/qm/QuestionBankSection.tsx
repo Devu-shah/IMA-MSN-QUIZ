@@ -1,7 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Download, Import, Plus, Search, Trash2, Upload } from 'lucide-react';
-import type { PaginatedResponse, QuestionBankItem } from '../../../shared/types';
-import { apiRequest } from '../../lib/api';
+import type { QuestionBankItem } from '../../../shared/types';
+import { useAuth } from '../../context/AuthContext';
+import {
+  createQuestionBankItem,
+  deleteQuestionBankItem,
+  importBankItemsToQuiz,
+  importQuestionBankItems,
+  listQuestionBankPage,
+} from '../../services/quizCatalogService';
 
 interface QuestionBankSectionProps {
   activeQuizId: string | null;
@@ -16,6 +23,7 @@ export function QuestionBankSection({
   onImportedToQuiz,
   onFeedback,
 }: QuestionBankSectionProps) {
+  const { user } = useAuth();
   const [items, setItems] = useState<QuestionBankItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -38,14 +46,16 @@ export function QuestionBankSection({
   const [jsonInput, setJsonInput] = useState('');
 
   const loadBank = useCallback(async () => {
+    if (!user) return;
     setLoading(true);
     try {
-      const params = new URLSearchParams();
-      params.set('limit', '25');
-      if (search.trim()) params.set('search', search.trim());
-      if (subjectFilter) params.set('subject', subjectFilter);
-      const data = await apiRequest<PaginatedResponse<QuestionBankItem>>(
-        `/api/qm/question-bank?${params.toString()}`
+      const data = await listQuestionBankPage(
+        {
+          limit: 25,
+          search: search.trim() || undefined,
+          subject: subjectFilter || undefined,
+        },
+        user
       );
       setItems(data.items);
       setNextCursor(data.nextCursor);
@@ -55,19 +65,20 @@ export function QuestionBankSection({
     } finally {
       setLoading(false);
     }
-  }, [search, subjectFilter, onFeedback]);
+  }, [search, subjectFilter, onFeedback, user]);
 
   const handleLoadMore = async () => {
-    if (!hasMore || !nextCursor || loadingMore) return;
+    if (!hasMore || !nextCursor || loadingMore || !user) return;
     setLoadingMore(true);
     try {
-      const params = new URLSearchParams();
-      params.set('limit', '25');
-      params.set('cursor', nextCursor);
-      if (search.trim()) params.set('search', search.trim());
-      if (subjectFilter) params.set('subject', subjectFilter);
-      const data = await apiRequest<PaginatedResponse<QuestionBankItem>>(
-        `/api/qm/question-bank?${params.toString()}`
+      const data = await listQuestionBankPage(
+        {
+          limit: 25,
+          cursor: nextCursor,
+          search: search.trim() || undefined,
+          subject: subjectFilter || undefined,
+        },
+        user
       );
       setItems((prev) => {
         const seen = new Set(prev.map((p) => p.id));
@@ -93,10 +104,10 @@ export function QuestionBankSection({
 
   const handleCreateItem = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) return;
     try {
-      await apiRequest('/api/qm/question-bank', {
-        method: 'POST',
-        body: {
+      await createQuestionBankItem(
+        {
           subject,
           category,
           stem,
@@ -105,7 +116,8 @@ export function QuestionBankSection({
           explanation,
           isSharedWithCouncil: shared,
         },
-      });
+        user
+      );
       setStem('');
       setOptions(['', '', '', '']);
       setExplanation('');
@@ -118,15 +130,9 @@ export function QuestionBankSection({
   };
 
   const handleImportSelectedToQuiz = async () => {
-    if (!activeQuizId || selectedIds.length === 0) return;
+    if (!activeQuizId || selectedIds.length === 0 || !user) return;
     try {
-      const res = await apiRequest<{ importedCount: number }>(
-        `/api/qm/quizzes/${activeQuizId}/import-from-bank`,
-        {
-          method: 'POST',
-          body: { bankItemIds: selectedIds },
-        }
-      );
+      const res = await importBankItemsToQuiz(activeQuizId, selectedIds, user);
       setSelectedIds([]);
       onFeedback(
         'success',
@@ -172,16 +178,14 @@ export function QuestionBankSection({
   };
 
   const handleBulkImportJson = async () => {
+    if (!user) return;
     try {
       const parsed = JSON.parse(jsonInput);
       if (!Array.isArray(parsed)) {
         onFeedback('error', 'JSON must be an array of question objects.');
         return;
       }
-      const res = await apiRequest<{ importedCount: number }>('/api/qm/question-bank/import', {
-        method: 'POST',
-        body: { items: parsed },
-      });
+      const res = await importQuestionBankItems(parsed, user);
       setJsonInput('');
       setShowImportJson(false);
       onFeedback('success', `Imported ${res.importedCount} question(s) into Question Bank.`);
@@ -192,8 +196,9 @@ export function QuestionBankSection({
   };
 
   const handleDeleteBankItem = async (id: string) => {
+    if (!user) return;
     try {
-      await apiRequest(`/api/qm/question-bank/${id}`, { method: 'DELETE' });
+      await deleteQuestionBankItem(id, user);
       onFeedback('success', 'Removed item from Question Bank.');
       await loadBank();
     } catch (err) {

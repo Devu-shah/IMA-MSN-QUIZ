@@ -1,0 +1,1415 @@
+// ============================================================================
+// ADMINISTRATOR CONSOLE SERVICE (FIREBASE SPARK CLIENT SDK)
+// Replaces all /api/admin/* routes with direct Cloud Firestore operations and
+// secondary-app Firebase Auth provisioning + client-side CSV exports.
+//
+// Spark Architecture Tradeoff:
+// Creating a user via Admin Dashboard calls `provisionAuthUserViaSecondaryApp`
+// so the Admin stays logged in. Because Firebase Spark has no Admin SDK,
+// updating/deleting existing user passwords or Firebase Auth records for another
+// user must use Password Reset emails or Firebase Console -> Authentication,
+// while banning/deleting in Firestore immediately blocks portal access via Rules.
+// ============================================================================
+
+import {
+  collection,
+  doc,
+  documentId,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  setDoc,
+  startAfter,
+  updateDoc,
+  where,
+  writeBatch,
+  type DocumentData,
+  type DocumentReference,
+  type Query,
+} from 'firebase/firestore';
+import { generateCsv } from '../../shared/csv';
+import { parseAndValidateFlyerUrl } from '../../shared/flyerUrl';
+import { DEFAULT_INTEGRITY_POLICY } from '../../shared/integrity';
+import { evaluateExamReadiness } from '../../shared/readiness';
+import type {
+  AdminOverviewStats,
+  AdminUserDirectoryEntry,
+  AdminUsersPageResponse,
+  AuditLogRecord,
+  ExaminationConfig,
+  FlyerMetadata,
+  PaginatedResponse,
+  ParticipantProfile,
+  PublicUser,
+  QuizEvent,
+  QuizReportRecord,
+  QuizStatus,
+  ReadinessResult,
+  RegistrationRecord,
+  UserDirectoryCounts,
+  UserRecord,
+  UserRole,
+} from '../../shared/types';
+import { ApiError, triggerCsvDownload } from '../lib/api';
+import { handleFirestoreError, OperationType } from '../lib/firebase';
+import { provisionAuthUserViaSecondaryApp } from '../lib/firebaseAuth';
+import {
+  appendAuditLog,
+  deleteDocsInBatches,
+  genId,
+  genParticipantCode,
+  getDbOrThrow,
+  getQuizByIdOrThrow,
+  isSuperAdminEmail,
+  paginateArray,
+  safeCountQuery,
+  stripUndefined,
+  toPublicUser,
+  withIndexFallback,
+} from './firestoreCore';
+import { combineQuestionsWithKeys, saveQuizReportAndResults } from './quizCatalogService';
+
+export interface EnrichedAdminQuiz extends QuizEvent {
+  questionCount: number;
+  registrationCount: number;
+  activeSessionCount: number;
+  submittedSessionCount: number;
+  readiness: ReadinessResult;
+}
+
+function createDefaultExamConfig(durationMinutes: number): ExaminationConfig {
+  const totalSec = Math.max(60, Math.round(durationMinutes * 60));
+  return {
+    mode: 'SYNCHRONIZED',
+    totalDurationSeconds: totalSec,
+    defaultQuestionTimerSeconds: 45,
+    randomizeQuestions: false,
+    randomizeOptions: false,
+    allowRevisiting: true,
+    autoSubmitOnDeadline: true,
+    answerDisclosurePolicy: 'AFTER_RESULT_APPROVAL',
+    showScoreAfterApproval: true,
+    showLiveLeaderboard: false,
+    leaderboardEnabled: true,
+    tieBreakers: ['TOTAL_RESPONSE_TIME_ASC', 'CORRECT_COUNT_DESC', 'EARLIER_SUBMISSION_ASC'],
+    scoring: {
+      defaultCorrectMarks: 4,
+      defaultIncorrectMarks: 0,
+      negativeMarkingEnabled: false,
+      negativeMarkValue: 1,
+      timeBonusEnabled: false,
+      timeBonusFormula: 'LINEAR_DECAY',
+      minScoreLimit: 0,
+      maxScoreLimit: null,
+    },
+    integrityPolicy: { ...DEFAULT_INTEGRITY_POLICY },
+    synchronizedCurrentQuestionIndex: 0,
+    synchronizedQuestionStartedAt: null,
+  };
+}
+
+export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
+  const db = getDbOrThrow();
+  try {
+    const [
+      totalQuizzes,
+      upcomingQuizzes,
+      activeQuizzes,
+      completedQuizzes,
+      registeredParticipants,
+      quizzesUnderPreparation,
+      resultsAwaitingApproval,
+      totalUsers,
+    ] = await Promise.all([
+      safeCountQuery(collection(db, 'quizzes')),
+      safeCountQuery(query(collection(db, 'quizzes'), where('status', 'in', ['PUBLISHED', 'READY']))),
+      safeCountQuery(query(collection(db, 'quizzes'), where('status', 'in', ['LIVE', 'PAUSED']))),
+      safeCountQuery(
+        query(collection(db, 'quizzes'), where('status', 'in', ['COMPLETED', 'ARCHIVED']))
+      ),
+      safeCountQuery(collection(db, 'participants')),
+      safeCountQuery(
+        query(collection(db, 'quizzes'), where('status', 'in', ['DRAFT', 'PREPARATION']))
+      ),
+      safeCountQuery(
+        query(collection(db, 'quiz_reports'), where('approvalStatus', '==', 'AWAITING_APPROVAL'))
+      ),
+      safeCountQuery(collection(db, 'users')),
+    ]);
+
+    return {
+      totalQuizzes,
+      upcomingQuizzes,
+      activeQuizzes,
+      completedQuizzes,
+      registeredParticipants,
+      quizzesUnderPreparation,
+      resultsAwaitingApproval,
+      totalUsers,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'quizzes');
+  }
+}
+
+export async function listQuizMasters(): Promise<PublicUser[]> {
+  const db = getDbOrThrow();
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'users'), where('role', '==', 'QUIZ_MASTER'), limit(200))
+    );
+    return snap.docs.map((d) => toPublicUser(d.data() as UserRecord));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'users?role=QUIZ_MASTER');
+  }
+}
+
+async function getUserDirectoryCounts(db: ReturnType<typeof getDbOrThrow>): Promise<UserDirectoryCounts> {
+  const [total, admins, quizMasters, participants, banned] = await Promise.all([
+    safeCountQuery(collection(db, 'users')),
+    safeCountQuery(query(collection(db, 'users'), where('role', '==', 'ADMIN'))),
+    safeCountQuery(query(collection(db, 'users'), where('role', '==', 'QUIZ_MASTER'))),
+    safeCountQuery(query(collection(db, 'users'), where('role', '==', 'PARTICIPANT'))),
+    safeCountQuery(query(collection(db, 'users'), where('isBanned', '==', true))),
+  ]);
+  return { total, admins, quizMasters, participants, banned };
+}
+
+export async function listAdminUsersPage(options?: {
+  role?: UserRole;
+  status?: 'ACTIVE' | 'BANNED';
+  limit?: number;
+  cursor?: string | null;
+}): Promise<AdminUsersPageResponse> {
+  const db = getDbOrThrow();
+  const pageLimit = Math.max(1, Math.min(100, options?.limit ?? 25));
+  const cursor = options?.cursor ?? null;
+
+  try {
+    const [page, counts] = await Promise.all([
+      withIndexFallback<PaginatedResponse<UserRecord>>(
+        async () => {
+          let q: Query<DocumentData> = collection(db, 'users');
+          if (options?.role) q = query(q, where('role', '==', options.role));
+          if (options?.status === 'BANNED') q = query(q, where('isBanned', '==', true));
+          else if (options?.status === 'ACTIVE') q = query(q, where('isActive', '==', true));
+
+          q = query(q, orderBy('createdAt', 'desc'), orderBy(documentId(), 'desc'));
+
+          if (cursor) {
+            const cursorDoc = await getDoc(doc(db, 'users', cursor));
+            if (cursorDoc.exists()) {
+              q = query(q, startAfter(cursorDoc));
+            }
+          }
+
+          const fetchLimit = options?.status === 'ACTIVE' ? pageLimit * 2 + 1 : pageLimit + 1;
+          const snap = await getDocs(query(q, limit(fetchLimit)));
+          let docs = snap.docs.map((d) => d.data() as UserRecord);
+          if (options?.status === 'ACTIVE') {
+            docs = docs.filter((u) => !u.isBanned && u.isActive);
+          }
+          const hasMore = docs.length > pageLimit || snap.docs.length === fetchLimit;
+          const items = docs.slice(0, pageLimit);
+          return {
+            items,
+            nextCursor: hasMore && items.length > 0 ? items[items.length - 1].id : null,
+            hasMore,
+          };
+        },
+        async () => {
+          let q: Query<DocumentData> = collection(db, 'users');
+          if (options?.role) q = query(q, where('role', '==', options.role));
+          if (options?.status === 'BANNED') q = query(q, where('isBanned', '==', true));
+          const snap = await getDocs(query(q, limit(300)));
+          const filtered = snap.docs
+            .map((d) => d.data() as UserRecord)
+            .filter((u) => {
+              if (options?.status === 'ACTIVE' && (u.isBanned || !u.isActive)) return false;
+              return true;
+            })
+            .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
+          return paginateArray(filtered, pageLimit, cursor);
+        }
+      ),
+      getUserDirectoryCounts(db),
+    ]);
+
+    const entries: AdminUserDirectoryEntry[] = await Promise.all(
+      page.items.map(async (u) => {
+        const [pSnap, regCount, sessCount] = await Promise.all([
+          u.role === 'PARTICIPANT' ? getDoc(doc(db, 'participants', u.id)) : Promise.resolve(null),
+          safeCountQuery(
+            query(
+              collection(db, 'registrations'),
+              where('userId', '==', u.id),
+              where('status', '==', 'REGISTERED')
+            )
+          ),
+          safeCountQuery(query(collection(db, 'quiz_sessions'), where('userId', '==', u.id))),
+        ]);
+        return {
+          ...toPublicUser(u),
+          isSuperAdmin: Boolean(u.isSuperAdmin || isSuperAdminEmail(u.email)),
+          participantProfile: pSnap && pSnap.exists() ? (pSnap.data() as ParticipantProfile) : null,
+          registrationCount: regCount,
+          sessionCount: sessCount,
+        };
+      })
+    );
+
+    return {
+      items: entries,
+      nextCursor: page.nextCursor,
+      hasMore: page.hasMore,
+      counts,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'users');
+  }
+}
+
+export async function createAdminUser(
+  payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    role: UserRole;
+    organization?: string;
+    designation?: string;
+    mobileNumber?: string;
+    college?: string;
+    batchYear?: string;
+    state?: string;
+    studentId?: string;
+  },
+  actor: PublicUser
+): Promise<AdminUserDirectoryEntry> {
+  const db = getDbOrThrow();
+
+  const validRoles: UserRole[] = ['ADMIN', 'QUIZ_MASTER', 'PARTICIPANT'];
+  if (!validRoles.includes(payload.role)) {
+    throw new ApiError('Select a valid role (ADMIN, QUIZ_MASTER, or PARTICIPANT).', 400);
+  }
+  if (!payload.fullName || payload.fullName.trim().length < 2) {
+    throw new ApiError('Full name is required (minimum 2 characters).', 400);
+  }
+  const normEmail = (payload.email ?? '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normEmail)) {
+    throw new ApiError('Enter a valid email address.', 400);
+  }
+  if (!payload.password || payload.password.length < 6) {
+    throw new ApiError('Password must be at least 6 characters.', 400);
+  }
+
+  try {
+    const existingSnap = await getDocs(
+      query(collection(db, 'users'), where('email', '==', normEmail), limit(1))
+    );
+    if (!existingSnap.empty) {
+      throw new ApiError('A user with this email already exists.', 409);
+    }
+
+    // Create real Firebase Auth Email/Password user non-disruptively using secondary app
+    const provisioned = await provisionAuthUserViaSecondaryApp(
+      normEmail,
+      payload.password,
+      payload.fullName.trim()
+    );
+
+    const now = Date.now();
+    const typedRole = payload.role;
+    const userId = provisioned.uid;
+    const participantCode = typedRole === 'PARTICIPANT' ? genParticipantCode() : undefined;
+
+    const userDoc: Omit<UserRecord, 'passwordHash' | 'passwordSalt'> = {
+      id: userId,
+      uid: userId,
+      email: normEmail,
+      fullName: payload.fullName.trim(),
+      name: payload.fullName.trim(),
+      role: typedRole,
+      organization:
+        payload.organization?.trim() || payload.college?.trim() || 'IMA MSN National Council 2026',
+      designation:
+        payload.designation?.trim() ||
+        (typedRole === 'ADMIN'
+          ? 'Administrator'
+          : typedRole === 'QUIZ_MASTER'
+            ? 'Quiz Master'
+            : undefined),
+      ...(participantCode ? { participantId: participantCode } : {}),
+      accountStatus: 'ACTIVE',
+      authProviders: ['password'],
+      createdAt: now,
+      updatedAt: now,
+      isActive: true,
+      isBanned: false,
+      bannedAt: null,
+      bannedBy: null,
+      isSuperAdmin: isSuperAdminEmail(normEmail),
+    };
+
+    let profile: ParticipantProfile | null = null;
+    if (typedRole === 'PARTICIPANT' && participantCode) {
+      profile = {
+        id: userId,
+        uid: userId,
+        participantId: participantCode,
+        fullName: userDoc.fullName,
+        email: normEmail,
+        mobileNumber: payload.mobileNumber?.trim() || '0000000000',
+        college: payload.college?.trim() || userDoc.organization || 'IMA Medical Students Network',
+        batchYear: payload.batchYear?.trim() || '2024',
+        state: payload.state?.trim() || 'Not Specified',
+        ...(payload.studentId?.trim() ? { studentId: payload.studentId.trim() } : {}),
+        phoneVerified: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'users', userId), stripUndefined(userDoc));
+      batch.set(doc(db, 'participants', userId), stripUndefined(profile));
+      await batch.commit();
+    } else {
+      await setDoc(doc(db, 'users', userId), stripUndefined(userDoc));
+    }
+
+    await appendAuditLog({
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: typedRole === 'QUIZ_MASTER' ? 'QUIZ_MASTER_CREATED' : 'USER_CREATED',
+      targetType: 'USER',
+      targetId: userId,
+      summary: `Created ${typedRole} account for ${userDoc.fullName} (${normEmail})`,
+    });
+
+    return {
+      ...toPublicUser({ ...userDoc, passwordHash: '', passwordSalt: '' }),
+      participantProfile: profile,
+      registrationCount: 0,
+      sessionCount: 0,
+    };
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    if (err instanceof Error && !err.message.includes('Firestore Error:')) {
+      throw new ApiError(err.message, 400);
+    }
+    handleFirestoreError(err, OperationType.CREATE, 'users');
+  }
+}
+
+export async function updateAdminUser(
+  userId: string,
+  payload: {
+    fullName?: string;
+    email?: string;
+    role?: UserRole;
+    organization?: string;
+    designation?: string;
+    isActive?: boolean;
+    mobileNumber?: string;
+    college?: string;
+    batchYear?: string;
+    state?: string;
+    studentId?: string;
+  },
+  actor: PublicUser
+): Promise<AdminUserDirectoryEntry> {
+  const db = getDbOrThrow();
+
+  try {
+    const uSnap = await getDoc(doc(db, 'users', userId));
+    if (!uSnap.exists()) throw new ApiError('User not found.', 404);
+    const target = uSnap.data() as UserRecord;
+    const targetIsSuperAdmin = Boolean(target.isSuperAdmin || isSuperAdminEmail(target.email));
+
+    const validRoles: UserRole[] = ['ADMIN', 'QUIZ_MASTER', 'PARTICIPANT'];
+    const nextRole =
+      payload.role && validRoles.includes(payload.role) ? payload.role : target.role;
+
+    if (targetIsSuperAdmin && nextRole !== 'ADMIN') {
+      throw new ApiError('Super Administrator role cannot be changed.', 403);
+    }
+    if (targetIsSuperAdmin && payload.isActive === false) {
+      throw new ApiError('Super Administrator account cannot be deactivated.', 403);
+    }
+
+    let nextEmail = target.email;
+    if (typeof payload.email === 'string' && payload.email.trim()) {
+      const candidate = payload.email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)) {
+        throw new ApiError('Enter a valid email address.', 400);
+      }
+      if (targetIsSuperAdmin && candidate !== target.email.toLowerCase()) {
+        throw new ApiError('Super Administrator email cannot be reassigned.', 403);
+      }
+      if (candidate !== target.email.toLowerCase()) {
+        const conflict = await getDocs(
+          query(collection(db, 'users'), where('email', '==', candidate), limit(1))
+        );
+        if (!conflict.empty && conflict.docs[0].id !== target.id) {
+          throw new ApiError('Another user already uses this email address.', 409);
+        }
+        nextEmail = candidate;
+      }
+    }
+
+    const now = Date.now();
+    const nextParticipantId =
+      nextRole === 'PARTICIPANT'
+        ? target.participantId || genParticipantCode()
+        : target.participantId;
+    const nextIsActive = typeof payload.isActive === 'boolean' ? payload.isActive : target.isActive;
+    const nextFullName =
+      typeof payload.fullName === 'string' && payload.fullName.trim().length >= 2
+        ? payload.fullName.trim()
+        : target.fullName;
+
+    const updatedUser: UserRecord = {
+      ...target,
+      fullName: nextFullName,
+      name: nextFullName,
+      email: nextEmail,
+      role: nextRole,
+      organization:
+        typeof payload.organization === 'string' ? payload.organization.trim() : target.organization,
+      designation:
+        typeof payload.designation === 'string' ? payload.designation.trim() : target.designation,
+      participantId: nextParticipantId,
+      isActive: nextIsActive,
+      accountStatus: target.isBanned ? 'BANNED' : nextIsActive ? 'ACTIVE' : 'INACTIVE',
+      updatedAt: now,
+    };
+
+    const pSnap = await getDoc(doc(db, 'participants', target.id));
+    let profile = pSnap.exists() ? (pSnap.data() as ParticipantProfile) : null;
+
+    if (nextRole === 'PARTICIPANT') {
+      profile = {
+        id: target.id,
+        uid: target.uid ?? target.id,
+        participantId: nextParticipantId || genParticipantCode(),
+        fullName: updatedUser.fullName,
+        email: updatedUser.email,
+        mobileNumber: payload.mobileNumber?.trim() || profile?.mobileNumber || '0000000000',
+        college:
+          payload.college?.trim() ||
+          profile?.college ||
+          updatedUser.organization ||
+          'IMA Medical Students Network',
+        batchYear: payload.batchYear?.trim() || profile?.batchYear || '2024',
+        state: payload.state?.trim() || profile?.state || 'Not Specified',
+        studentId:
+          typeof payload.studentId === 'string'
+            ? payload.studentId.trim() || undefined
+            : profile?.studentId,
+        phoneVerified: profile?.phoneVerified ?? false,
+        createdAt: profile?.createdAt ?? target.createdAt,
+        updatedAt: now,
+      };
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'users', target.id), stripUndefined(updatedUser));
+      batch.set(doc(db, 'participants', target.id), stripUndefined(profile));
+      await batch.commit();
+    } else {
+      await setDoc(doc(db, 'users', target.id), stripUndefined(updatedUser));
+    }
+
+    await appendAuditLog({
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'USER_UPDATED',
+      targetType: 'USER',
+      targetId: updatedUser.id,
+      summary: `Updated user ${updatedUser.fullName} (${updatedUser.email}, role: ${updatedUser.role})`,
+    });
+
+    const [regCount, sessCount] = await Promise.all([
+      safeCountQuery(
+        query(
+          collection(db, 'registrations'),
+          where('userId', '==', updatedUser.id),
+          where('status', '==', 'REGISTERED')
+        )
+      ),
+      safeCountQuery(
+        query(collection(db, 'quiz_sessions'), where('userId', '==', updatedUser.id))
+      ),
+    ]);
+
+    return {
+      ...toPublicUser(updatedUser),
+      participantProfile: profile,
+      registrationCount: regCount,
+      sessionCount: sessCount,
+    };
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    handleFirestoreError(err, OperationType.UPDATE, `users/${userId}`);
+  }
+}
+
+export async function banOrUnbanAdminUser(
+  userId: string,
+  banned: boolean,
+  reason: string | undefined,
+  actor: PublicUser
+): Promise<PublicUser> {
+  const db = getDbOrThrow();
+  try {
+    const uSnap = await getDoc(doc(db, 'users', userId));
+    if (!uSnap.exists()) throw new ApiError('User not found.', 404);
+    const target = uSnap.data() as UserRecord;
+
+    if (banned && (target.isSuperAdmin || isSuperAdminEmail(target.email))) {
+      throw new ApiError('Super Administrator cannot be banned.', 403);
+    }
+    if (banned && actor.id === target.id) {
+      throw new ApiError('You cannot ban your own active Administrator account.', 400);
+    }
+
+    const now = Date.now();
+    const trimmedReason = banned && reason?.trim() ? reason.trim() : undefined;
+    const updated: UserRecord = {
+      ...target,
+      isBanned: banned,
+      accountStatus: banned ? 'BANNED' : target.isActive ? 'ACTIVE' : 'INACTIVE',
+      ...(trimmedReason ? { banReason: trimmedReason } : {}),
+      bannedAt: banned ? now : null,
+      bannedBy: banned ? actor.id : null,
+      updatedAt: now,
+    };
+    if (!trimmedReason) delete updated.banReason;
+
+    await setDoc(doc(db, 'users', userId), stripUndefined(updated));
+
+    await appendAuditLog({
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: banned ? 'USER_BANNED' : 'USER_UNBANNED',
+      targetType: 'USER',
+      targetId: updated.id,
+      summary: banned
+        ? `Banned user ${updated.fullName} (${updated.email})${trimmedReason ? ` — Reason: ${trimmedReason}` : ''}`
+        : `Restored portal access (unbanned) for ${updated.fullName} (${updated.email})`,
+    });
+
+    return toPublicUser(updated);
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    handleFirestoreError(err, OperationType.UPDATE, `users/${userId}`);
+  }
+}
+
+export async function deleteAdminUser(userId: string, actor: PublicUser): Promise<void> {
+  const db = getDbOrThrow();
+  try {
+    const uSnap = await getDoc(doc(db, 'users', userId));
+    if (!uSnap.exists()) throw new ApiError('User not found.', 404);
+    const target = uSnap.data() as UserRecord;
+
+    if (target.isSuperAdmin || isSuperAdminEmail(target.email)) {
+      throw new ApiError('Super Administrator account cannot be deleted.', 403);
+    }
+    if (actor.id === target.id) {
+      throw new ApiError('You cannot delete your own active Administrator account.', 400);
+    }
+
+    const assignedQuizzesSnap = await getDocs(
+      query(collection(db, 'quizzes'), where('assignedQuizMasterIds', 'array-contains', target.id))
+    );
+    if (!assignedQuizzesSnap.empty) {
+      const now = Date.now();
+      const batch = writeBatch(db);
+      for (const qDoc of assignedQuizzesSnap.docs) {
+        const quiz = qDoc.data() as QuizEvent;
+        batch.update(doc(db, 'quizzes', quiz.id), {
+          assignedQuizMasterIds: quiz.assignedQuizMasterIds.filter((id) => id !== target.id),
+          updatedAt: now,
+        });
+      }
+      await batch.commit();
+    }
+
+    const relatedCollections = [
+      'registrations',
+      'quiz_sessions',
+      'responses',
+      'live_responses',
+      'integrity_events',
+      'quiz_results',
+    ];
+    const refs: Array<DocumentReference<DocumentData>> = [
+      doc(db, 'users', userId),
+      doc(db, 'participants', userId),
+    ];
+    const snaps = await Promise.all(
+      relatedCollections.map((col) =>
+        getDocs(query(collection(db, col), where('userId', '==', userId)))
+      )
+    );
+    for (const s of snaps) {
+      for (const d of s.docs) refs.push(d.ref);
+    }
+    await deleteDocsInBatches(db, refs);
+
+    await appendAuditLog({
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'USER_DELETED',
+      targetType: 'USER',
+      targetId: target.id,
+      summary: `Permanently deleted ${target.role} account ${target.fullName} (${target.email})`,
+    });
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    handleFirestoreError(err, OperationType.DELETE, `users/${userId}`);
+  }
+}
+
+export async function listAdminQuizzes(): Promise<EnrichedAdminQuiz[]> {
+  const db = getDbOrThrow();
+  try {
+    const quizzes = await withIndexFallback(
+      async () => {
+        const snap = await getDocs(
+          query(collection(db, 'quizzes'), orderBy('updatedAt', 'desc'), limit(100))
+        );
+        return snap.docs.map((d) => d.data() as QuizEvent);
+      },
+      async () => {
+        const snap = await getDocs(query(collection(db, 'quizzes'), limit(100)));
+        return snap.docs
+          .map((d) => d.data() as QuizEvent)
+          .sort((a, b) => b.updatedAt - a.updatedAt);
+      }
+    );
+
+    return await Promise.all(
+      quizzes.map(async (quiz) => {
+        const [questions, registrationCount, activeSessionCount, submittedCount, autoSubmittedCount] =
+          await Promise.all([
+            combineQuestionsWithKeys(quiz.id),
+            typeof quiz.registeredCount === 'number'
+              ? Promise.resolve(quiz.registeredCount)
+              : safeCountQuery(
+                  query(
+                    collection(db, 'registrations'),
+                    where('quizId', '==', quiz.id),
+                    where('status', '==', 'REGISTERED')
+                  )
+                ),
+            safeCountQuery(
+              query(
+                collection(db, 'quiz_sessions'),
+                where('quizId', '==', quiz.id),
+                where('status', '==', 'IN_PROGRESS')
+              )
+            ),
+            safeCountQuery(
+              query(
+                collection(db, 'quiz_sessions'),
+                where('quizId', '==', quiz.id),
+                where('status', '==', 'SUBMITTED')
+              )
+            ),
+            safeCountQuery(
+              query(
+                collection(db, 'quiz_sessions'),
+                where('quizId', '==', quiz.id),
+                where('status', '==', 'AUTO_SUBMITTED')
+              )
+            ),
+          ]);
+        return {
+          ...quiz,
+          questionCount: questions.length,
+          registrationCount,
+          activeSessionCount,
+          submittedSessionCount: submittedCount + autoSubmittedCount,
+          readiness: evaluateExamReadiness(quiz, questions),
+        };
+      })
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'quizzes');
+  }
+}
+
+export async function createQuizEvent(
+  body: Record<string, unknown>,
+  actor: PublicUser
+): Promise<QuizEvent> {
+  const db = getDbOrThrow();
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  if (title.length < 3) {
+    throw new ApiError('Event title must be at least 3 characters.', 400);
+  }
+
+  const durationMinutes = Number(body.durationMinutes) > 0 ? Number(body.durationMinutes) : 30;
+  const participantCapacity =
+    Number(body.participantCapacity) > 0 ? Math.floor(Number(body.participantCapacity)) : 500;
+
+  let flyer: FlyerMetadata | null = null;
+  if (typeof body.flyerUrl === 'string' && body.flyerUrl.trim()) {
+    const parsed = parseAndValidateFlyerUrl(body.flyerUrl);
+    if (!parsed.isValid) throw new ApiError(parsed.error ?? 'Invalid flyer URL.', 400);
+    if (parsed.sourceType !== 'NONE') {
+      flyer = {
+        originalUrl: parsed.originalUrl,
+        displayUrl: parsed.displayUrl,
+        ...(parsed.fallbackUrl ? { fallbackUrl: parsed.fallbackUrl } : {}),
+        sourceType: parsed.sourceType,
+        ...(parsed.driveFileId ? { driveFileId: parsed.driveFileId } : {}),
+        updatedAt: Date.now(),
+        updatedBy: actor.id,
+      };
+    }
+  }
+
+  const now = Date.now();
+  const initialStatus: QuizStatus =
+    body.status === 'PUBLISHED' ||
+    body.status === 'READY' ||
+    body.status === 'PREPARATION' ||
+    body.status === 'DRAFT'
+      ? body.status
+      : 'DRAFT';
+
+  const assignedIds = Array.isArray(body.assignedQuizMasterIds)
+    ? body.assignedQuizMasterIds.filter((id): id is string => typeof id === 'string')
+    : [];
+
+  const quiz: QuizEvent = {
+    id: genId('quiz'),
+    title,
+    shortDescription: typeof body.shortDescription === 'string' ? body.shortDescription.trim() : '',
+    detailedDescription:
+      typeof body.detailedDescription === 'string' ? body.detailedDescription.trim() : '',
+    organizingCommittee:
+      typeof body.organizingCommittee === 'string' && body.organizingCommittee.trim()
+        ? body.organizingCommittee.trim()
+        : 'IMA MSN National Council 2026',
+    category: typeof body.category === 'string' ? body.category.trim() : 'General Medical Quiz',
+    competitionScope:
+      body.competitionScope === 'STATE_LEVEL' || body.competitionScope === 'INTERCOLLEGE'
+        ? body.competitionScope
+        : 'NATIONAL_COUNCIL',
+    eligibilityCriteria:
+      typeof body.eligibilityCriteria === 'string' ? body.eligibilityCriteria.trim() : '',
+    targetAudience: typeof body.targetAudience === 'string' ? body.targetAudience.trim() : '',
+    collegeRestrictions:
+      typeof body.collegeRestrictions === 'string' ? body.collegeRestrictions.trim() : '',
+    yearRestrictions:
+      typeof body.yearRestrictions === 'string' ? body.yearRestrictions.trim() : '',
+    registrationOpensAt:
+      typeof body.registrationOpensAt === 'string' ? body.registrationOpensAt.trim() : '',
+    registrationClosesAt:
+      typeof body.registrationClosesAt === 'string' ? body.registrationClosesAt.trim() : '',
+    registrationOpen: Boolean(body.registrationOpen ?? initialStatus === 'PUBLISHED'),
+    quizStartsAt: typeof body.quizStartsAt === 'string' ? body.quizStartsAt.trim() : '',
+    durationMinutes,
+    participantCapacity,
+    registeredCount: 0,
+    questionCount: 0,
+    contactName: typeof body.contactName === 'string' ? body.contactName.trim() : '',
+    contactEmail: typeof body.contactEmail === 'string' ? body.contactEmail.trim() : '',
+    contactPhone: typeof body.contactPhone === 'string' ? body.contactPhone.trim() : '',
+    instructions:
+      typeof body.instructions === 'string' && body.instructions.trim()
+        ? body.instructions.trim()
+        : 'Read every question carefully. Keep the examination window in fullscreen and do not switch tabs during the test.',
+    termsAndConditions:
+      typeof body.termsAndConditions === 'string' ? body.termsAndConditions.trim() : '',
+    flyer,
+    status: initialStatus,
+    resultApprovalStatus: 'NOT_PREPARED',
+    assignedQuizMasterIds: assignedIds,
+    config: createDefaultExamConfig(durationMinutes),
+    startedAt: null,
+    pausedAt: null,
+    endedAt: null,
+    createdBy: actor.id,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  try {
+    await setDoc(doc(db, 'quizzes', quiz.id), stripUndefined(quiz));
+    await appendAuditLog({
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'QUIZ_CREATED',
+      targetType: 'QUIZ',
+      targetId: quiz.id,
+      summary: `Created quiz event "${quiz.title}" (${quiz.status})`,
+    });
+    if (flyer) {
+      await appendAuditLog({
+        actorId: actor.id,
+        actorName: actor.fullName,
+        actorRole: actor.role,
+        action: 'FLYER_UPDATED',
+        targetType: 'QUIZ',
+        targetId: quiz.id,
+        summary: `Attached ${flyer.sourceType} flyer to "${quiz.title}"`,
+      });
+    }
+    return quiz;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `quizzes/${quiz.id}`);
+  }
+}
+
+export async function updateQuizEvent(
+  quizId: string,
+  body: Record<string, unknown>,
+  actor: PublicUser
+): Promise<QuizEvent> {
+  const db = getDbOrThrow();
+  const quiz = await getQuizByIdOrThrow(quizId);
+
+  const prevStatus = quiz.status;
+  const prevFlyerUrl = quiz.flyer?.originalUrl ?? '';
+  let nextFlyer: FlyerMetadata | null = quiz.flyer;
+  let flyerAction: 'UPDATED' | 'REMOVED' | 'NONE' = 'NONE';
+
+  if (body.removeFlyer === true) {
+    if (quiz.flyer) flyerAction = 'REMOVED';
+    nextFlyer = null;
+  } else if (typeof body.flyerUrl === 'string') {
+    const trimmed = body.flyerUrl.trim();
+    if (!trimmed) {
+      if (quiz.flyer) flyerAction = 'REMOVED';
+      nextFlyer = null;
+    } else if (trimmed !== prevFlyerUrl) {
+      const parsed = parseAndValidateFlyerUrl(trimmed);
+      if (!parsed.isValid) throw new ApiError(parsed.error ?? 'Invalid flyer URL.', 400);
+      nextFlyer = {
+        originalUrl: parsed.originalUrl,
+        displayUrl: parsed.displayUrl,
+        ...(parsed.fallbackUrl ? { fallbackUrl: parsed.fallbackUrl } : {}),
+        sourceType: parsed.sourceType,
+        ...(parsed.driveFileId ? { driveFileId: parsed.driveFileId } : {}),
+        updatedAt: Date.now(),
+        updatedBy: actor.id,
+      };
+      flyerAction = 'UPDATED';
+    }
+  }
+
+  const nextDurationMinutes =
+    body.durationMinutes !== undefined && Number(body.durationMinutes) > 0
+      ? Number(body.durationMinutes)
+      : quiz.durationMinutes;
+
+  const allowedStatuses: QuizStatus[] = [
+    'DRAFT',
+    'PREPARATION',
+    'READY',
+    'PUBLISHED',
+    'LIVE',
+    'PAUSED',
+    'COMPLETED',
+    'ARCHIVED',
+  ];
+  const nextStatus =
+    typeof body.status === 'string' && allowedStatuses.includes(body.status as QuizStatus)
+      ? (body.status as QuizStatus)
+      : quiz.status;
+
+  const updated: QuizEvent = {
+    ...quiz,
+    title:
+      typeof body.title === 'string' && body.title.trim().length >= 3
+        ? body.title.trim()
+        : quiz.title,
+    shortDescription:
+      typeof body.shortDescription === 'string'
+        ? body.shortDescription.trim()
+        : quiz.shortDescription,
+    detailedDescription:
+      typeof body.detailedDescription === 'string'
+        ? body.detailedDescription.trim()
+        : quiz.detailedDescription,
+    organizingCommittee:
+      typeof body.organizingCommittee === 'string'
+        ? body.organizingCommittee.trim()
+        : quiz.organizingCommittee,
+    category: typeof body.category === 'string' ? body.category.trim() : quiz.category,
+    competitionScope:
+      body.competitionScope === 'STATE_LEVEL' ||
+      body.competitionScope === 'INTERCOLLEGE' ||
+      body.competitionScope === 'NATIONAL_COUNCIL'
+        ? body.competitionScope
+        : quiz.competitionScope,
+    eligibilityCriteria:
+      typeof body.eligibilityCriteria === 'string'
+        ? body.eligibilityCriteria.trim()
+        : quiz.eligibilityCriteria,
+    targetAudience:
+      typeof body.targetAudience === 'string' ? body.targetAudience.trim() : quiz.targetAudience,
+    collegeRestrictions:
+      typeof body.collegeRestrictions === 'string'
+        ? body.collegeRestrictions.trim()
+        : quiz.collegeRestrictions,
+    yearRestrictions:
+      typeof body.yearRestrictions === 'string'
+        ? body.yearRestrictions.trim()
+        : quiz.yearRestrictions,
+    registrationOpensAt:
+      typeof body.registrationOpensAt === 'string'
+        ? body.registrationOpensAt.trim()
+        : quiz.registrationOpensAt,
+    registrationClosesAt:
+      typeof body.registrationClosesAt === 'string'
+        ? body.registrationClosesAt.trim()
+        : quiz.registrationClosesAt,
+    registrationOpen:
+      typeof body.registrationOpen === 'boolean' ? body.registrationOpen : quiz.registrationOpen,
+    quizStartsAt:
+      typeof body.quizStartsAt === 'string' ? body.quizStartsAt.trim() : quiz.quizStartsAt,
+    durationMinutes: nextDurationMinutes,
+    participantCapacity:
+      body.participantCapacity !== undefined && Number(body.participantCapacity) > 0
+        ? Math.floor(Number(body.participantCapacity))
+        : quiz.participantCapacity,
+    contactName: typeof body.contactName === 'string' ? body.contactName.trim() : quiz.contactName,
+    contactEmail:
+      typeof body.contactEmail === 'string' ? body.contactEmail.trim() : quiz.contactEmail,
+    contactPhone:
+      typeof body.contactPhone === 'string' ? body.contactPhone.trim() : quiz.contactPhone,
+    instructions:
+      typeof body.instructions === 'string' ? body.instructions.trim() : quiz.instructions,
+    termsAndConditions:
+      typeof body.termsAndConditions === 'string'
+        ? body.termsAndConditions.trim()
+        : quiz.termsAndConditions,
+    flyer: nextFlyer,
+    status: nextStatus,
+    config: {
+      ...quiz.config,
+      totalDurationSeconds:
+        body.durationMinutes !== undefined
+          ? Math.max(60, Math.round(nextDurationMinutes * 60))
+          : quiz.config.totalDurationSeconds,
+    },
+    updatedAt: Date.now(),
+  };
+
+  try {
+    await setDoc(doc(db, 'quizzes', quiz.id), stripUndefined(updated));
+
+    if (prevStatus !== updated.status) {
+      await appendAuditLog({
+        actorId: actor.id,
+        actorName: actor.fullName,
+        actorRole: actor.role,
+        action: 'QUIZ_STATUS_CHANGED',
+        targetType: 'QUIZ',
+        targetId: updated.id,
+        summary: `Changed status of "${updated.title}" from ${prevStatus} to ${updated.status}`,
+      });
+    } else {
+      await appendAuditLog({
+        actorId: actor.id,
+        actorName: actor.fullName,
+        actorRole: actor.role,
+        action: 'QUIZ_UPDATED',
+        targetType: 'QUIZ',
+        targetId: updated.id,
+        summary: `Updated event details for "${updated.title}"`,
+      });
+    }
+
+    if (flyerAction === 'UPDATED') {
+      await appendAuditLog({
+        actorId: actor.id,
+        actorName: actor.fullName,
+        actorRole: actor.role,
+        action: 'FLYER_UPDATED',
+        targetType: 'QUIZ',
+        targetId: updated.id,
+        summary: `Replaced flyer on "${updated.title}" (${nextFlyer?.sourceType})`,
+      });
+    } else if (flyerAction === 'REMOVED') {
+      await appendAuditLog({
+        actorId: actor.id,
+        actorName: actor.fullName,
+        actorRole: actor.role,
+        action: 'FLYER_REMOVED',
+        targetType: 'QUIZ',
+        targetId: updated.id,
+        summary: `Removed flyer from "${updated.title}"`,
+      });
+    }
+
+    return updated;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `quizzes/${quiz.id}`);
+  }
+}
+
+export async function assignQuizMasters(
+  quizId: string,
+  assignedQuizMasterIds: string[],
+  actor: PublicUser
+): Promise<QuizEvent> {
+  const db = getDbOrThrow();
+  const quiz = await getQuizByIdOrThrow(quizId);
+
+  const uniqueIds = Array.from(new Set(assignedQuizMasterIds.filter((v) => typeof v === 'string')));
+  const validIds: string[] = [];
+  for (const id of uniqueIds) {
+    const snap = await getDoc(doc(db, 'users', id));
+    if (snap.exists()) {
+      const u = snap.data() as UserRecord;
+      if (u.role === 'QUIZ_MASTER' && u.isActive) validIds.push(u.id);
+    }
+  }
+
+  const now = Date.now();
+  try {
+    await updateDoc(doc(db, 'quizzes', quiz.id), {
+      assignedQuizMasterIds: validIds,
+      updatedAt: now,
+    });
+    await appendAuditLog({
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'QUIZ_MASTER_ASSIGNMENT_CHANGED',
+      targetType: 'QUIZ',
+      targetId: quiz.id,
+      summary: `Updated Quiz Master assignments for "${quiz.title}" (${validIds.length} assigned)`,
+    });
+    return { ...quiz, assignedQuizMasterIds: validIds, updatedAt: now };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `quizzes/${quiz.id}`);
+  }
+}
+
+export async function deleteQuizEvent(quizId: string, actor: PublicUser): Promise<void> {
+  const db = getDbOrThrow();
+  const quiz = await getQuizByIdOrThrow(quizId);
+
+  try {
+    const relatedCollections = [
+      'questions',
+      'answer_keys',
+      'registrations',
+      'quiz_sessions',
+      'responses',
+      'live_responses',
+      'integrity_events',
+      'quiz_results',
+    ];
+    const refs: Array<DocumentReference<DocumentData>> = [
+      doc(db, 'quizzes', quizId),
+      doc(db, 'live_sessions', quizId),
+      doc(db, 'live_leaderboards', quizId),
+      doc(db, 'quiz_reports', quizId),
+    ];
+    const snaps = await Promise.all(
+      relatedCollections.map((col) =>
+        getDocs(query(collection(db, col), where('quizId', '==', quizId)))
+      )
+    );
+    for (const s of snaps) {
+      for (const d of s.docs) refs.push(d.ref);
+    }
+    await deleteDocsInBatches(db, refs);
+
+    await appendAuditLog({
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'QUIZ_DELETED',
+      targetType: 'QUIZ',
+      targetId: quiz.id,
+      summary: `Deleted quiz event "${quiz.title}"`,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `quizzes/${quizId}`);
+  }
+}
+
+export async function listAdminRegistrationsPage(options?: {
+  quizId?: string;
+  search?: string;
+  limit?: number;
+  cursor?: string | null;
+}): Promise<PaginatedResponse<RegistrationRecord & { quizTitle: string }>> {
+  const db = getDbOrThrow();
+  const quizId = options?.quizId?.trim() || '';
+  const search = options?.search?.trim().toLowerCase() || '';
+  const pageLimit = Math.max(1, Math.min(200, options?.limit ?? 50));
+  const cursor = options?.cursor ?? null;
+
+  try {
+    const singleQuizPromise = quizId ? getQuizByIdOrThrow(quizId) : Promise.resolve(null);
+    const quizzesPromise = quizId
+      ? Promise.resolve([] as QuizEvent[])
+      : getDocs(query(collection(db, 'quizzes'), limit(100))).then((s) =>
+          s.docs.map((d) => d.data() as QuizEvent)
+        );
+
+    if (!search) {
+      const [page, singleQuiz, quizzes] = await Promise.all([
+        withIndexFallback<PaginatedResponse<RegistrationRecord>>(
+          async () => {
+            let q: Query<DocumentData> = collection(db, 'registrations');
+            if (quizId) q = query(q, where('quizId', '==', quizId));
+            q = query(q, orderBy('registeredAt', 'desc'), orderBy(documentId(), 'desc'));
+            if (cursor) {
+              const cursorDoc = await getDoc(doc(db, 'registrations', cursor));
+              if (cursorDoc.exists()) q = query(q, startAfter(cursorDoc));
+            }
+            const snap = await getDocs(query(q, limit(pageLimit + 1)));
+            const hasMore = snap.docs.length > pageLimit;
+            const items = snap.docs
+              .slice(0, pageLimit)
+              .map((d) => d.data() as RegistrationRecord);
+            return {
+              items,
+              nextCursor: hasMore && items.length > 0 ? items[items.length - 1].id : null,
+              hasMore,
+            };
+          },
+          async () => {
+            const snap = await getDocs(
+              quizId
+                ? query(collection(db, 'registrations'), where('quizId', '==', quizId), limit(500))
+                : query(collection(db, 'registrations'), limit(500))
+            );
+            const sorted = snap.docs
+              .map((d) => d.data() as RegistrationRecord)
+              .sort((a, b) => b.registeredAt - a.registeredAt);
+            return paginateArray(sorted, pageLimit, cursor);
+          }
+        ),
+        singleQuizPromise,
+        quizzesPromise,
+      ]);
+
+      const quizTitleById = new Map<string, string>(
+        singleQuiz ? [[singleQuiz.id, singleQuiz.title]] : quizzes.map((q) => [q.id, q.title])
+      );
+
+      return {
+        items: page.items.map((r) => ({
+          ...r,
+          quizTitle: quizTitleById.get(r.quizId) ?? 'Unknown Quiz',
+        })),
+        nextCursor: page.nextCursor,
+        hasMore: page.hasMore,
+      };
+    }
+
+    const [regsSnap, singleQuiz, quizzes] = await Promise.all([
+      getDocs(
+        quizId
+          ? query(collection(db, 'registrations'), where('quizId', '==', quizId), limit(500))
+          : query(collection(db, 'registrations'), limit(500))
+      ),
+      singleQuizPromise,
+      quizzesPromise,
+    ]);
+
+    const quizTitleById = new Map<string, string>(
+      singleQuiz ? [[singleQuiz.id, singleQuiz.title]] : quizzes.map((q) => [q.id, q.title])
+    );
+
+    const regs = regsSnap.docs
+      .map((d) => d.data() as RegistrationRecord)
+      .sort((a, b) => b.registeredAt - a.registeredAt);
+
+    const filtered = regs
+      .filter(
+        (r) =>
+          r.fullName.toLowerCase().includes(search) ||
+          r.participantId.toLowerCase().includes(search) ||
+          r.email.toLowerCase().includes(search) ||
+          r.college.toLowerCase().includes(search) ||
+          r.state.toLowerCase().includes(search)
+      )
+      .slice(0, pageLimit)
+      .map((r) => ({
+        ...r,
+        quizTitle: quizTitleById.get(r.quizId) ?? 'Unknown Quiz',
+      }));
+
+    return {
+      items: filtered,
+      nextCursor: null,
+      hasMore: false,
+    };
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    handleFirestoreError(err, OperationType.LIST, 'registrations');
+  }
+}
+
+export async function exportAdminRegistrationsCsv(quizId?: string): Promise<void> {
+  const db = getDbOrThrow();
+  try {
+    const [regsSnap, quizzesSnap] = await Promise.all([
+      getDocs(
+        quizId
+          ? query(collection(db, 'registrations'), where('quizId', '==', quizId), limit(2000))
+          : query(collection(db, 'registrations'), limit(2000))
+      ),
+      getDocs(query(collection(db, 'quizzes'), limit(200))),
+    ]);
+
+    const regs = regsSnap.docs
+      .map((d) => d.data() as RegistrationRecord)
+      .sort((a, b) => b.registeredAt - a.registeredAt);
+    const quizTitleById = new Map(
+      quizzesSnap.docs.map((d) => {
+        const q = d.data() as QuizEvent;
+        return [q.id, q.title] as const;
+      })
+    );
+
+    const csv = generateCsv(
+      [
+        'Participant ID',
+        'Full Name',
+        'Email',
+        'Mobile Number',
+        'College',
+        'Batch Year',
+        'State',
+        'Student ID',
+        'Quiz Title',
+        'Status',
+        'Registered At (ISO)',
+      ],
+      regs.map((r) => [
+        r.participantId,
+        r.fullName,
+        r.email,
+        r.mobileNumber,
+        r.college,
+        r.batchYear,
+        r.state,
+        r.studentId ?? '',
+        quizTitleById.get(r.quizId) ?? r.quizId,
+        r.status,
+        new Date(r.registeredAt).toISOString(),
+      ])
+    );
+
+    triggerCsvDownload(csv, 'imamsn-2026-registrations.csv');
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'registrations');
+  }
+}
+
+export async function listAdminQuizReports(): Promise<QuizReportRecord[]> {
+  const db = getDbOrThrow();
+  try {
+    const snap = await getDocs(query(collection(db, 'quiz_reports'), limit(100)));
+    return snap.docs
+      .map((d) => d.data() as QuizReportRecord)
+      .sort((a, b) => b.preparedAt - a.preparedAt);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'quiz_reports');
+  }
+}
+
+export async function decideAdminQuizReport(
+  quizId: string,
+  decision: 'APPROVE' | 'REJECT',
+  notes: string,
+  actor: PublicUser
+): Promise<{ report: QuizReportRecord; quiz: QuizEvent }> {
+  const db = getDbOrThrow();
+  try {
+    const [quiz, reportSnap] = await Promise.all([
+      getQuizByIdOrThrow(quizId),
+      getDoc(doc(db, 'quiz_reports', quizId)),
+    ]);
+
+    if (!reportSnap.exists()) {
+      throw new ApiError('Prepared examination report not found.', 404);
+    }
+    const report = reportSnap.data() as QuizReportRecord;
+    const now = Date.now();
+    const nextApprovalStatus = decision === 'APPROVE' ? 'APPROVED_PUBLISHED' : 'REJECTED';
+
+    const updatedReport: QuizReportRecord = {
+      ...report,
+      approvalStatus: nextApprovalStatus,
+      reviewedBy: actor.id,
+      reviewedByName: actor.fullName,
+      reviewedAt: now,
+      ...(notes.trim() ? { reviewNotes: notes.trim() } : {}),
+    };
+    const updatedQuiz: QuizEvent = {
+      ...quiz,
+      resultApprovalStatus: nextApprovalStatus,
+      ...(decision === 'REJECT' && notes.trim() ? { resultRejectionReason: notes.trim() } : {}),
+      updatedAt: now,
+    };
+    if (decision === 'APPROVE') delete updatedQuiz.resultRejectionReason;
+
+    await saveQuizReportAndResults(db, updatedReport, updatedQuiz);
+
+    await appendAuditLog({
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: decision === 'APPROVE' ? 'RESULTS_APPROVED_PUBLISHED' : 'RESULTS_REJECTED',
+      targetType: 'REPORT',
+      targetId: quiz.id,
+      summary:
+        decision === 'APPROVE'
+          ? `Approved and published final results for "${quiz.title}"`
+          : `Rejected prepared results for "${quiz.title}"${notes.trim() ? `: ${notes.trim()}` : ''}`,
+    });
+
+    return { report: updatedReport, quiz: updatedQuiz };
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    handleFirestoreError(err, OperationType.WRITE, `quiz_reports/${quizId}`);
+  }
+}
+
+export async function listAdminAuditLogsPage(options?: {
+  limit?: number;
+  cursor?: string | null;
+}): Promise<PaginatedResponse<AuditLogRecord>> {
+  const db = getDbOrThrow();
+  const pageLimit = Math.max(1, Math.min(200, options?.limit ?? 50));
+  const cursor = options?.cursor ?? null;
+
+  try {
+    let q = query(collection(db, 'audit_logs'), orderBy('timestamp', 'desc'));
+    if (cursor) {
+      const cursorDoc = await getDoc(doc(db, 'audit_logs', cursor));
+      if (cursorDoc.exists()) {
+        q = query(q, startAfter(cursorDoc));
+      }
+    }
+    const snap = await getDocs(query(q, limit(pageLimit + 1)));
+    const hasMore = snap.docs.length > pageLimit;
+    const items = snap.docs.slice(0, pageLimit).map((d) => d.data() as AuditLogRecord);
+    return {
+      items,
+      nextCursor: hasMore && items.length > 0 ? items[items.length - 1].id : null,
+      hasMore,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'audit_logs');
+  }
+}

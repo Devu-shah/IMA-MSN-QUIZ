@@ -4,15 +4,10 @@ import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../lib/api';
 
 export function AdminAuthGate() {
-  const { platformStatus, login, bootstrapAdmin } = useAuth();
-  const needsSetup = platformStatus ? !platformStatus.adminInitialized : false;
-  const requiresPasscode = Boolean(platformStatus?.adminEnvPasscodeConfigured);
+  const { login } = useAuth();
 
-  const [fullName, setFullName] = useState('');
-  const [designation, setDesignation] = useState('National Council Administrator');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [bootstrapPasscode, setBootstrapPasscode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,23 +16,24 @@ export function AdminAuthGate() {
     setError(null);
     setSubmitting(true);
     try {
-      if (needsSetup) {
-        await bootstrapAdmin({
-          fullName,
-          email,
-          password,
-          designation,
-          bootstrapPasscode: requiresPasscode ? bootstrapPasscode : undefined,
-        });
-      } else {
-        await login({ email, password, expectedRole: 'ADMIN' });
-      }
+      await login({ email, password, expectedRole: 'ADMIN' });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Authentication failed.');
+      setError(
+        err instanceof ApiError || err instanceof Error ? err.message : 'Authentication failed.'
+      );
     } finally {
       setSubmitting(false);
     }
   };
+
+  const needsSetup = false;
+  const requiresPasscode = false;
+  const fullName = '';
+  const setFullName = (_v: string) => {};
+  const designation = '';
+  const setDesignation = (_v: string) => {};
+  const bootstrapPasscode = '';
+  const setBootstrapPasscode = (_v: string) => {};
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-12">

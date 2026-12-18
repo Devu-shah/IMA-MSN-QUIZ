@@ -1,0 +1,319 @@
+// ============================================================================
+// CLOUDFLARE WORKER API ROUTER (ZERO THIRD-PARTY RUNTIME DEPENDENCIES)
+// Routes all sensitive, authoritative quiz & examination mutations off the
+// browser while preserving Firebase Hosting, Firebase Auth, and Cloud Firestore.
+// ============================================================================
+
+import { authenticateRequest, type PublicKeyResolver } from './auth/firebaseAuth';
+import { createFirestoreRestStore } from './firestore/restClient';
+import {
+  handleOpenExamQuestion,
+  handleStartExam,
+  handleSubmitExamAnswer,
+  handleSubmitExamSession,
+} from './handlers/examHandlers';
+import {
+  handleJoinLiveQuiz,
+  handleLiveHostAction,
+  handleSubmitLiveAnswer,
+} from './handlers/liveHandlers';
+import {
+  handleControlQuiz,
+  handleDecideQuizReport,
+  handleGetParticipantResults,
+  handlePrepareQuizResults,
+  handleRegisterForQuiz,
+} from './handlers/resultsAndCatalogHandlers';
+import { assertAllowedOrigin, resolveCorsHeaders } from './middleware/cors';
+import type { FirestoreStore, WorkerEnv } from './types';
+import { WorkerHttpError, errorResponse, jsonResponse } from './utils/errors';
+
+const MAX_JSON_BODY_BYTES = 256 * 1024; // 256 KB strict payload cap
+
+export interface WorkerDependencies {
+  envOverride?: Partial<WorkerEnv>;
+  storeFactory?: (env: WorkerEnv) => FirestoreStore;
+  resolvePublicKey?: PublicKeyResolver;
+  nowFn?: () => number;
+}
+
+async function readJsonBody(request: Request): Promise<Record<string, unknown>> {
+  const contentLengthHeader = request.headers.get('Content-Length');
+  if (contentLengthHeader) {
+    const declaredLen = Number(contentLengthHeader);
+    if (Number.isFinite(declaredLen) && declaredLen > MAX_JSON_BODY_BYTES) {
+      throw new WorkerHttpError('Request payload exceeds maximum allowed size.', 413);
+    }
+  }
+
+  const text = await request.text();
+  if (!text.trim()) {
+    return {};
+  }
+  const byteLength = new TextEncoder().encode(text).byteLength;
+  if (byteLength > MAX_JSON_BODY_BYTES) {
+    throw new WorkerHttpError('Request payload exceeds maximum allowed size.', 413);
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new WorkerHttpError('Malformed JSON request body.', 400);
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new WorkerHttpError('JSON request body must be an object.', 400);
+  }
+  return parsed as Record<string, unknown>;
+}
+
+function matchPath(
+  pathname: string,
+  method: string
+):
+  | { handler: 'HEALTH' }
+  | { handler: 'EXAM_START'; quizId: string }
+  | { handler: 'EXAM_OPEN_QUESTION'; quizId: string }
+  | { handler: 'EXAM_ANSWER'; quizId: string }
+  | { handler: 'EXAM_SUBMIT'; quizId: string }
+  | { handler: 'LIVE_JOIN'; quizId: string }
+  | { handler: 'LIVE_ANSWER'; quizId: string }
+  | { handler: 'LIVE_HOST_ACTION'; quizId: string }
+  | { handler: 'PARTICIPANT_REGISTER'; quizId: string }
+  | { handler: 'PARTICIPANT_RESULTS'; quizId: string }
+  | { handler: 'QM_CONTROL'; quizId: string }
+  | { handler: 'QM_PREPARE_RESULTS'; quizId: string }
+  | { handler: 'ADMIN_DECIDE_REPORT'; quizId: string }
+  | null {
+  const normalized = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+
+  if (normalized === '/health' && method === 'GET') {
+    return { handler: 'HEALTH' };
+  }
+
+  const examStart = /^\/api\/exam\/([^/]+)\/start$/.exec(normalized);
+  if (examStart && method === 'POST') {
+    return { handler: 'EXAM_START', quizId: decodeURIComponent(examStart[1]) };
+  }
+
+  const examOpen = /^\/api\/exam\/([^/]+)\/open-question$/.exec(normalized);
+  if (examOpen && method === 'POST') {
+    return { handler: 'EXAM_OPEN_QUESTION', quizId: decodeURIComponent(examOpen[1]) };
+  }
+
+  const examAnswer = /^\/api\/exam\/([^/]+)\/answer$/.exec(normalized);
+  if (examAnswer && method === 'POST') {
+    return { handler: 'EXAM_ANSWER', quizId: decodeURIComponent(examAnswer[1]) };
+  }
+
+  const examSubmit = /^\/api\/exam\/([^/]+)\/submit$/.exec(normalized);
+  if (examSubmit && method === 'POST') {
+    return { handler: 'EXAM_SUBMIT', quizId: decodeURIComponent(examSubmit[1]) };
+  }
+
+  const liveJoin = /^\/api\/live\/([^/]+)\/join$/.exec(normalized);
+  if (liveJoin && method === 'POST') {
+    return { handler: 'LIVE_JOIN', quizId: decodeURIComponent(liveJoin[1]) };
+  }
+
+  const liveAnswer = /^\/api\/live\/([^/]+)\/answer$/.exec(normalized);
+  if (liveAnswer && method === 'POST') {
+    return { handler: 'LIVE_ANSWER', quizId: decodeURIComponent(liveAnswer[1]) };
+  }
+
+  const liveHost = /^\/api\/live\/([^/]+)\/host-action$/.exec(normalized);
+  if (liveHost && method === 'POST') {
+    return { handler: 'LIVE_HOST_ACTION', quizId: decodeURIComponent(liveHost[1]) };
+  }
+
+  const partRegister = /^\/api\/participant\/quizzes\/([^/]+)\/register$/.exec(normalized);
+  if (partRegister && method === 'POST') {
+    return { handler: 'PARTICIPANT_REGISTER', quizId: decodeURIComponent(partRegister[1]) };
+  }
+
+  const partResults = /^\/api\/participant\/quizzes\/([^/]+)\/results$/.exec(normalized);
+  if (partResults && method === 'GET') {
+    return { handler: 'PARTICIPANT_RESULTS', quizId: decodeURIComponent(partResults[1]) };
+  }
+
+  const qmControl = /^\/api\/qm\/quizzes\/([^/]+)\/control$/.exec(normalized);
+  if (qmControl && method === 'POST') {
+    return { handler: 'QM_CONTROL', quizId: decodeURIComponent(qmControl[1]) };
+  }
+
+  const qmPrepare = /^\/api\/qm\/quizzes\/([^/]+)\/prepare-results$/.exec(normalized);
+  if (qmPrepare && method === 'POST') {
+    return { handler: 'QM_PREPARE_RESULTS', quizId: decodeURIComponent(qmPrepare[1]) };
+  }
+
+  const adminDecide = /^\/api\/admin\/reports\/([^/]+)\/decide$/.exec(normalized);
+  if (adminDecide && method === 'POST') {
+    return { handler: 'ADMIN_DECIDE_REPORT', quizId: decodeURIComponent(adminDecide[1]) };
+  }
+
+  return null;
+}
+
+export function createWorkerFetchHandler(deps?: WorkerDependencies) {
+  return async function handleFetch(request: Request, rawEnv: WorkerEnv): Promise<Response> {
+    const env: WorkerEnv = {
+      ...rawEnv,
+      ...deps?.envOverride,
+    };
+
+    let corsHeaders: Record<string, string> = {};
+    try {
+      if (request.method === 'OPTIONS') {
+        const cors = resolveCorsHeaders(request, env);
+        if (!cors.originAllowed) {
+          return jsonResponse({ error: 'Origin is not permitted by CORS policy.' }, 403, cors.headers);
+        }
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...cors.headers,
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+
+      corsHeaders = assertAllowedOrigin(request, env);
+
+      const url = new URL(request.url);
+      const route = matchPath(url.pathname, request.method.toUpperCase());
+
+      if (!route) {
+        throw new WorkerHttpError('Requested API route was not found.', 404);
+      }
+
+      if (route.handler === 'HEALTH') {
+        return jsonResponse(
+          {
+            status: 'ok',
+            service: 'ima-msn-quiz-api',
+            zeroCostWorker: true,
+          },
+          200,
+          corsHeaders
+        );
+      }
+
+      const now = deps?.nowFn ? deps.nowFn() : Date.now();
+      const nowSec = Math.floor(now / 1000);
+      const store = deps?.storeFactory
+        ? deps.storeFactory(env)
+        : createFirestoreRestStore(env);
+
+      const actor = await authenticateRequest(
+        request,
+        env,
+        store,
+        deps?.resolvePublicKey,
+        nowSec
+      );
+
+      switch (route.handler) {
+        case 'EXAM_START': {
+          const body = await readJsonBody(request);
+          const data = await handleStartExam({ store, actor, quizId: route.quizId, body, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'EXAM_OPEN_QUESTION': {
+          const body = await readJsonBody(request);
+          const data = await handleOpenExamQuestion({
+            store,
+            actor,
+            quizId: route.quizId,
+            body,
+            now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'EXAM_ANSWER': {
+          const body = await readJsonBody(request);
+          const data = await handleSubmitExamAnswer({
+            store,
+            actor,
+            quizId: route.quizId,
+            body,
+            now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'EXAM_SUBMIT': {
+          const body = await readJsonBody(request);
+          const data = await handleSubmitExamSession({
+            store,
+            actor,
+            quizId: route.quizId,
+            body,
+            now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'LIVE_JOIN': {
+          const body = await readJsonBody(request);
+          const data = await handleJoinLiveQuiz({ store, actor, quizId: route.quizId, body, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'LIVE_ANSWER': {
+          const body = await readJsonBody(request);
+          const data = await handleSubmitLiveAnswer({
+            store,
+            actor,
+            quizId: route.quizId,
+            body,
+            now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'LIVE_HOST_ACTION': {
+          const body = await readJsonBody(request);
+          const data = await handleLiveHostAction({
+            store,
+            actor,
+            quizId: route.quizId,
+            body,
+            now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'PARTICIPANT_REGISTER': {
+          const data = await handleRegisterForQuiz({ store, actor, quizId: route.quizId, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'PARTICIPANT_RESULTS': {
+          const data = await handleGetParticipantResults({
+            store,
+            actor,
+            quizId: route.quizId,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'QM_CONTROL': {
+          const body = await readJsonBody(request);
+          const data = await handleControlQuiz({ store, actor, quizId: route.quizId, body, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'QM_PREPARE_RESULTS': {
+          const data = await handlePrepareQuizResults({ store, actor, quizId: route.quizId, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'ADMIN_DECIDE_REPORT': {
+          const body = await readJsonBody(request);
+          const data = await handleDecideQuizReport({
+            store,
+            actor,
+            quizId: route.quizId,
+            body,
+            now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+      }
+    } catch (err) {
+      return errorResponse(err, corsHeaders);
+    }
+  };
+}

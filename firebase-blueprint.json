@@ -105,7 +105,7 @@
     },
     "AnswerKey": {
       "title": "AnswerKey",
-      "description": "Isolated correct option index and explanation readable by admins, assigned quiz masters, and participants only post-reveal or post-approval.",
+      "description": "Isolated correct option index and explanation readable only by admins, assigned quiz masters, and the Cloudflare Worker Service Account.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -138,7 +138,7 @@
     },
     "Registration": {
       "title": "Registration",
-      "description": "Deterministic participant registration record per quiz.",
+      "description": "Deterministic participant registration record written authoritatively by the Cloudflare Worker.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -160,7 +160,7 @@
     },
     "QuizSession": {
       "title": "QuizSession",
-      "description": "Participant examination session state with immutable timing and randomization maps.",
+      "description": "Participant examination session state written authoritatively by the Cloudflare Worker without private option maps.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 300 },
@@ -173,6 +173,20 @@
         "deadlineAt": { "type": "number" }
       },
       "required": ["id", "quizId", "userId", "participantId", "participantName", "status", "startedAt", "deadlineAt"]
+    },
+    "QuizSessionSecret": {
+      "title": "QuizSessionSecret",
+      "description": "Server-only private randomization optionMaps and questionOrder isolated from all browser clients.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 300 },
+        "quizId": { "type": "string", "maxLength": 300 },
+        "userId": { "type": "string", "maxLength": 300 },
+        "questionOrder": { "type": "array" },
+        "optionMaps": { "type": "object" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["sessionId", "quizId", "userId", "questionOrder", "optionMaps", "updatedAt"]
     },
     "ResponseRecord": {
       "title": "ResponseRecord",
@@ -317,7 +331,7 @@
     },
     "/answer_keys/{questionId}": {
       "schema": { "$ref": "#/entities/AnswerKey" },
-      "description": "Isolated answer keys restricted from participants until reveal or result publication."
+      "description": "Isolated answer keys restricted exclusively to Admins, Assigned Quiz Masters, and Cloudflare Worker."
     },
     "/question_bank/{itemId}": {
       "schema": { "$ref": "#/entities/QuestionBankItem" },
@@ -325,15 +339,19 @@
     },
     "/registrations/{regId}": {
       "schema": { "$ref": "#/entities/Registration" },
-      "description": "Quiz participant registrations."
+      "description": "Quiz participant registrations written authoritatively by Cloudflare Worker."
     },
     "/quiz_sessions/{sessionId}": {
       "schema": { "$ref": "#/entities/QuizSession" },
-      "description": "Authoritative individual and live quiz sessions."
+      "description": "Authoritative individual and live quiz sessions written by Cloudflare Worker."
+    },
+    "/quiz_session_secrets/{sessionId}": {
+      "schema": { "$ref": "#/entities/QuizSessionSecret" },
+      "description": "Server-only private option randomization maps locked against all browser clients."
     },
     "/responses/{responseId}": {
       "schema": { "$ref": "#/entities/ResponseRecord" },
-      "description": "Individual and synchronized quiz responses."
+      "description": "Individual and synchronized quiz responses graded authoritatively by Cloudflare Worker."
     },
     "/integrity_events/{eventId}": {
       "schema": { "$ref": "#/entities/IntegrityEvent" },
@@ -341,23 +359,23 @@
     },
     "/quiz_reports/{quizId}": {
       "schema": { "$ref": "#/entities/QuizReport" },
-      "description": "Finalized quiz reports awaiting or approved for publication."
+      "description": "Finalized quiz reports written by Cloudflare Worker and readable only by Admins and Assigned Quiz Masters."
     },
     "/live_sessions/{quizId}": {
       "schema": { "$ref": "#/entities/LiveSession" },
-      "description": "Real-time host-controlled live quiz state."
+      "description": "Real-time host-controlled live quiz state written by Cloudflare Worker and synced via onSnapshot."
     },
     "/live_responses/{responseId}": {
       "schema": { "$ref": "#/entities/LiveResponse" },
-      "description": "Synchronized live quiz question submissions."
+      "description": "Synchronized live quiz question submissions graded atomically by Cloudflare Worker."
     },
     "/live_leaderboards/{quizId}": {
       "schema": { "$ref": "#/entities/LiveLeaderboard" },
-      "description": "Dynamic live quiz rankings."
+      "description": "Dynamic live quiz rankings computed authoritatively by Cloudflare Worker."
     },
     "/quiz_results/{resultId}": {
       "schema": { "$ref": "#/entities/QuizResult" },
-      "description": "Official per-participant result scorecards."
+      "description": "Official per-participant result scorecards written by Cloudflare Worker."
     },
     "/audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },

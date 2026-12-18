@@ -1,0 +1,20 @@
+# ==============================================================================
+# IMA MSN NATIONAL COUNCIL 2026 — CLOUDFLARE WORKER (FREE PLAN)
+# Authoritative backend API verifying Firebase Auth ID Tokens and reading/writing
+# Cloud Firestore via Google REST API v1 + Service Account RS256 OAuth2.
+# Zero paid Cloudflare add-ons (no D1, no KV, no Durable Objects).
+# ==============================================================================
+
+name = "ima-msn-quiz-api"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+workers_dev = true
+
+[vars]
+FIREBASE_PROJECT_ID = "ima-msn-national"
+FIREBASE_DATABASE_ID = "ai-studio-imamsnnationalco-8676cee7-b2d6-4360-a0ce-bbae1ccf5204"
+ALLOWED_ORIGINS = "https://ima-msn-national.web.app,https://ima-msn-national.firebaseapp.com,http://localhost:3000,http://127.0.0.1:3000"
+
+# Configure sensitive credentials via `wrangler secret put` (never commit secrets):
+#   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_EMAIL
+#   npx wrangler secret put FIREBASE_PRIVATE_KEY

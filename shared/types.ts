@@ -488,6 +488,13 @@ export interface LiveQuizSessionState {
   leaderboardVisibleLimit: number; // Configurable display rows (5, 10, 25, 50, 0 = all)
   leaderboardVersion: number; // Increments strictly when validated scores change
   submittedCount?: number; // Denormalized count for the active question
+  // Strictly populated by trusted server ONLY when answerRevealed is true; cleared on next question release
+  revealedAnswerData?: {
+    questionId: string;
+    correctOptionIndex: number;
+    explanation: string | null;
+    distribution: LiveDistributionSummary;
+  } | null;
   updatedAt: number;
 }
 

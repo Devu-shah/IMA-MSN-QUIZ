@@ -149,7 +149,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
         previousLimit: DEFAULT_SECTION_LIMIT,
         seeAllUpcoming,
         seeAllPrevious,
-        userId: user?.id ?? null,
+        userId: user?.uid ?? user?.id ?? null,
       });
       setFeed(data);
     } catch {
@@ -157,11 +157,11 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
     } finally {
       setLoading(false);
     }
-  }, [seeAllUpcoming, seeAllPrevious, user?.id]);
+  }, [seeAllUpcoming, seeAllPrevious, user?.uid, user?.id]);
 
   useEffect(() => {
     void loadFeed();
-  }, [loadFeed, user?.id]);
+  }, [loadFeed, user?.uid, user?.id]);
 
   useEffect(() => {
     onExamActiveChange(Boolean(activeExamData || activeLiveSnapshot));
@@ -302,7 +302,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
   const handleOpenResults = async (quiz: ParticipantQuizSummary) => {
     setBanner(null);
     try {
-      const res = await getParticipantQuizResults(quiz.id, user.id);
+      const res = await getParticipantQuizResults(quiz.id, user.uid ?? user.id);
       setViewingResult(res);
     } catch (err) {
       setBanner({

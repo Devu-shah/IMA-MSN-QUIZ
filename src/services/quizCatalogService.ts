@@ -14,7 +14,6 @@ import {
   limit,
   orderBy,
   query,
-  runTransaction,
   setDoc,
   startAfter,
   updateDoc,
@@ -25,26 +24,20 @@ import {
 } from 'firebase/firestore';
 import { generateCsv } from '../../shared/csv';
 import { parseAndValidateFlyerUrl } from '../../shared/flyerUrl';
-import { createInitialLiveState } from '../../shared/liveEngine';
 import {
   buildParticipantQuizFeed,
   type ParticipantQuizFeedResponse,
   type ParticipantQuizSummary,
 } from '../../shared/quizFeeds';
 import { evaluateExamReadiness } from '../../shared/readiness';
-import { buildRankedLeaderboard, evaluateSessionScore } from '../../shared/scoring';
 import type {
   AnswerKeyRecord,
   ExaminationConfig,
   IntegritySummary,
-  LiveQuizSessionState,
-  LiveResponseRecord,
   PaginatedResponse,
-  ParticipantProfile,
   PublicUser,
   QuestionBankItem,
   QuestionPublic,
-  QuestionResponseRecord,
   QuestionWithKey,
   QuizEvent,
   QuizReportRecord,
@@ -54,6 +47,7 @@ import type {
 } from '../../shared/types';
 import { ApiError, triggerCsvDownload } from '../lib/api';
 import { handleFirestoreError, OperationType } from '../lib/firebase';
+import { workerGet, workerPost } from '../lib/workerClient';
 import {
   appendAuditLog,
   assertQuizMasterOrAdminAccess,
@@ -174,57 +168,7 @@ export async function listSessionsByQuiz(quizId: string): Promise<QuizSessionRec
   }
 }
 
-export async function saveQuizReportAndResults(
-  db: ReturnType<typeof getDbOrThrow>,
-  report: QuizReportRecord,
-  quiz: QuizEvent
-): Promise<void> {
-  const sessions = await listSessionsByQuiz(report.quizId);
-  const userBySessionId = new Map(sessions.map((s) => [s.id, s.userId]));
-  const updatedAt = Date.now();
 
-  const entries: Array<{ ref: ReturnType<typeof doc>; data: DocumentData }> = [
-    { ref: doc(db, 'quiz_reports', report.quizId), data: report as unknown as DocumentData },
-    { ref: doc(db, 'quizzes', quiz.id), data: quiz as unknown as DocumentData },
-  ];
-
-  for (const entry of report.leaderboard) {
-    const resultDocId = `${report.quizId}_${entry.participantId}`;
-    const derivedUserId =
-      userBySessionId.get(entry.sessionId) ??
-      (entry.sessionId.startsWith(`live_${report.quizId}_`)
-        ? entry.sessionId.slice(`live_${report.quizId}_`.length)
-        : undefined);
-    if (!derivedUserId) continue;
-
-    entries.push({
-      ref: doc(db, 'quiz_results', resultDocId),
-      data: {
-        id: resultDocId,
-        quizId: report.quizId,
-        quizTitle: report.quizTitle,
-        sessionId: entry.sessionId,
-        userId: derivedUserId,
-        uid: derivedUserId,
-        participantId: entry.participantId,
-        participantName: entry.participantName,
-        college: entry.college,
-        batchYear: entry.batchYear,
-        rank: entry.rank,
-        totalScore: entry.totalScore,
-        maxPossibleScore: entry.maxPossibleScore,
-        correctCount: entry.correctCount,
-        incorrectCount: entry.incorrectCount,
-        unansweredCount: entry.unansweredCount,
-        totalResponseTimeMs: entry.totalResponseTimeMs,
-        approvalStatus: report.approvalStatus,
-        updatedAt,
-      },
-    });
-  }
-
-  await commitSetsInBatches(db, entries);
-}
 
 // ============================================================================
 // PARTICIPANT FEED, REGISTRATION & OFFICIAL RESULTS
@@ -306,84 +250,17 @@ export async function getParticipantQuizFeed(params: {
 
 export async function registerForQuiz(
   quizId: string,
-  user: PublicUser
+  _user: PublicUser
 ): Promise<RegistrationRecord> {
-  const db = getDbOrThrow();
-  const regId = `${quizId}_${user.id}`;
-  const quizRef = doc(db, 'quizzes', quizId);
-  const regRef = doc(db, 'registrations', regId);
-  const profileRef = doc(db, 'participants', user.id);
-
-  try {
-    return await runTransaction(db, async (tx) => {
-      const [quizSnap, existingRegSnap, profileSnap] = await Promise.all([
-        tx.get(quizRef),
-        tx.get(regRef),
-        tx.get(profileRef),
-      ]);
-
-      if (!quizSnap.exists()) {
-        throw new ApiError('Quiz event not found.', 404);
-      }
-      const quiz = quizSnap.data() as QuizEvent;
-      if (!['PUBLISHED', 'READY', 'LIVE'].includes(quiz.status) || !quiz.registrationOpen) {
-        throw new ApiError('Registrations are currently closed for this quiz event.', 400);
-      }
-
-      if (existingRegSnap.exists()) {
-        const existing = existingRegSnap.data() as RegistrationRecord;
-        if (existing.status === 'REGISTERED') {
-          throw new ApiError('You are already registered for this examination.', 409);
-        }
-      }
-
-      const currentCount = typeof quiz.registeredCount === 'number' ? quiz.registeredCount : 0;
-      if (currentCount >= quiz.participantCapacity) {
-        throw new ApiError('This examination has reached its maximum participant capacity.', 400);
-      }
-
-      if (!profileSnap.exists()) {
-        throw new ApiError(
-          'Please complete your Participant Profile before registering for an examination.',
-          400
-        );
-      }
-      const profile = profileSnap.data() as ParticipantProfile;
-      const now = Date.now();
-
-      const reg: RegistrationRecord = {
-        id: regId,
-        quizId,
-        userId: user.id,
-        participantId: profile.participantId,
-        fullName: profile.fullName,
-        email: profile.email,
-        mobileNumber: profile.mobileNumber,
-        college: profile.college,
-        batchYear: profile.batchYear,
-        state: profile.state,
-        ...(profile.studentId ? { studentId: profile.studentId } : {}),
-        status: 'REGISTERED',
-        registeredAt: now,
-      };
-
-      tx.set(regRef, stripUndefined({ ...reg, uid: user.id }));
-      tx.update(quizRef, {
-        registeredCount: currentCount + 1,
-        updatedAt: now,
-      });
-
-      return reg;
-    });
-  } catch (err) {
-    if (err instanceof ApiError) throw err;
-    handleFirestoreError(err, OperationType.WRITE, `registrations/${regId}`);
-  }
+  const res = await workerPost<{ registration: RegistrationRecord }>(
+    `/api/participant/quizzes/${encodeURIComponent(quizId)}/register`
+  );
+  return res.registration;
 }
 
 export async function getParticipantQuizResults(
   quizId: string,
-  userId: string
+  _userId: string
 ): Promise<{
   quizTitle: string;
   publishedAt: number;
@@ -400,115 +277,7 @@ export async function getParticipantQuizResults(
     maxMarks: number;
   }> | null;
 }> {
-  const db = getDbOrThrow();
-  try {
-    const [quiz, reportSnap, sessionsSnap] = await Promise.all([
-      getQuizByIdOrThrow(quizId),
-      getDoc(doc(db, 'quiz_reports', quizId)),
-      getDocs(
-        query(
-          collection(db, 'quiz_sessions'),
-          where('quizId', '==', quizId),
-          where('userId', '==', userId),
-          limit(1)
-        )
-      ),
-    ]);
-
-    const report = reportSnap.exists() ? (reportSnap.data() as QuizReportRecord) : null;
-    if (
-      quiz.resultApprovalStatus !== 'APPROVED_PUBLISHED' ||
-      !report ||
-      report.approvalStatus !== 'APPROVED_PUBLISHED'
-    ) {
-      throw new ApiError('Results have not been approved and published by the Administrator yet.', 403);
-    }
-
-    const session = !sessionsSnap.empty
-      ? (sessionsSnap.docs[0].data() as QuizSessionRecord)
-      : null;
-
-    const myEntry = session
-      ? report.leaderboard.find((e) => e.sessionId === session.id) ?? null
-      : null;
-
-    let answerReview: Array<{
-      questionId: string;
-      stem: string;
-      options: string[];
-      selectedOptionIndex: number | null;
-      correctOptionIndex: number;
-      explanation: string;
-      awardedMarks: number;
-      maxMarks: number;
-    }> | null = null;
-
-    if (
-      session &&
-      (quiz.config.answerDisclosurePolicy === 'AFTER_RESULT_APPROVAL' ||
-        quiz.config.answerDisclosurePolicy === 'IMMEDIATE_AFTER_SUBMISSION')
-    ) {
-      const [questionsWithKeys, responsesSnap, liveResponsesSnap] = await Promise.all([
-        combineQuestionsWithKeys(quiz.id),
-        getDocs(query(collection(db, 'responses'), where('sessionId', '==', session.id))),
-        getDocs(
-          query(
-            collection(db, 'live_responses'),
-            where('quizId', '==', quiz.id),
-            where('userId', '==', userId)
-          )
-        ),
-      ]);
-
-      const respByQ = new Map<
-        string,
-        { selectedOptionIndex: number | null; awardedMarks: number }
-      >();
-      for (const d of responsesSnap.docs) {
-        const r = d.data() as QuestionResponseRecord;
-        respByQ.set(r.questionId, {
-          selectedOptionIndex: r.selectedOriginalOptionIndex,
-          awardedMarks: r.awardedMarks ?? 0,
-        });
-      }
-      for (const d of liveResponsesSnap.docs) {
-        const lr = d.data() as LiveResponseRecord;
-        if (!respByQ.has(lr.questionId)) {
-          respByQ.set(lr.questionId, {
-            selectedOptionIndex: lr.selectedOptionIndex,
-            awardedMarks: lr.awardedMarks ?? 0,
-          });
-        }
-      }
-
-      answerReview = questionsWithKeys.map((q) => {
-        const r = respByQ.get(q.id);
-        return {
-          questionId: q.id,
-          stem: q.stem,
-          options: q.options,
-          selectedOptionIndex: r?.selectedOptionIndex ?? null,
-          correctOptionIndex: q.correctOptionIndex,
-          explanation: q.explanation,
-          awardedMarks: r?.awardedMarks ?? 0,
-          maxMarks: q.marks,
-        };
-      });
-    }
-
-    return {
-      quizTitle: quiz.title,
-      publishedAt: report.reviewedAt ?? report.preparedAt,
-      myResult: quiz.config.showScoreAfterApproval ? myEntry : null,
-      leaderboard: quiz.config.leaderboardEnabled
-        ? report.leaderboard.map(({ integrityRiskLevel: _r, ...publicRow }) => publicRow)
-        : [],
-      answerReview,
-    };
-  } catch (err) {
-    if (err instanceof ApiError) throw err;
-    handleFirestoreError(err, OperationType.GET, `quiz_reports/${quizId}`);
-  }
+  return workerGet(`/api/participant/quizzes/${encodeURIComponent(quizId)}/results`);
 }
 
 // ============================================================================
@@ -1583,600 +1352,21 @@ export async function importBankItemsToQuiz(
 export async function controlQuiz(
   quizId: string,
   action: 'MARK_READY' | 'START' | 'PAUSE' | 'RESUME' | 'SYNC_NEXT_QUESTION' | 'END',
-  actor: PublicUser
+  _actor: PublicUser
 ): Promise<{ quiz: QuizEvent; readiness?: ReadinessResult }> {
-  const db = getDbOrThrow();
-  const quiz = await getQuizByIdOrThrow(quizId);
-  assertQuizMasterOrAdminAccess(quiz, actor);
-
-  const now = Date.now();
-  const questions = await combineQuestionsWithKeys(quiz.id);
-
-  const toLivePayload = (state: LiveQuizSessionState) => ({
-    ...state,
-    isPaused: state.status === 'PAUSED',
-    answersLocked: state.responsesLocked,
-    leaderboardVisible: state.displayLeaderboard,
-  });
-
-  const getOrInitLiveState = async (q: QuizEvent): Promise<LiveQuizSessionState> => {
-    const snap = await getDoc(doc(db, 'live_sessions', q.id));
-    if (snap.exists()) return snap.data() as LiveQuizSessionState;
-    return createInitialLiveState(
-      q.id,
-      q.config.defaultQuestionTimerSeconds,
-      q.config.showLiveLeaderboard
-    );
-  };
-
-  try {
-    if (action === 'MARK_READY') {
-      const readiness = evaluateExamReadiness(quiz, questions);
-      if (!readiness.isLaunchable) {
-        throw new ApiError(
-          'Examination cannot be marked Ready until all mandatory readiness checks pass.',
-          400,
-          { readiness }
-        );
-      }
-      await updateDoc(doc(db, 'quizzes', quiz.id), { status: 'READY', updatedAt: now });
-      const updated: QuizEvent = { ...quiz, status: 'READY', updatedAt: now };
-      await appendAuditLog({
-        actorId: actor.id,
-        actorName: actor.fullName,
-        actorRole: actor.role,
-        action: 'QUIZ_STATUS_CHANGED',
-        targetType: 'QUIZ',
-        targetId: quiz.id,
-        summary: `Marked examination "${quiz.title}" as READY`,
-      });
-      return { quiz: updated, readiness };
-    }
-
-    if (action === 'START') {
-      const readiness = evaluateExamReadiness(quiz, questions);
-      if (!readiness.isLaunchable) {
-        throw new ApiError(
-          'Cannot start examination: mandatory readiness checklist requirements are incomplete.',
-          400,
-          { readiness }
-        );
-      }
-      const nextConfig: ExaminationConfig = {
-        ...quiz.config,
-        synchronizedCurrentQuestionIndex: 0,
-        synchronizedQuestionStartedAt: quiz.config.mode === 'SYNCHRONIZED' ? now : null,
-      };
-      const updated: QuizEvent = {
-        ...quiz,
-        status: 'LIVE',
-        startedAt: quiz.startedAt ?? now,
-        pausedAt: null,
-        config: nextConfig,
-        updatedAt: now,
-      };
-      await updateDoc(
-        doc(db, 'quizzes', quiz.id),
-        stripUndefined({
-          status: 'LIVE',
-          startedAt: updated.startedAt,
-          pausedAt: null,
-          config: nextConfig,
-          updatedAt: now,
-        })
-      );
-
-      if (updated.config.mode === 'SYNCHRONIZED') {
-        const liveState = await getOrInitLiveState(updated);
-        await setDoc(
-          doc(db, 'live_sessions', updated.id),
-          stripUndefined(
-            toLivePayload({
-              ...liveState,
-              status: 'LIVE',
-              stage: liveState.currentQuestionId ? liveState.stage : 'WAITING_ROOM',
-              updatedAt: now,
-            })
-          )
-        );
-      }
-
-      await appendAuditLog({
-        actorId: actor.id,
-        actorName: actor.fullName,
-        actorRole: actor.role,
-        action: 'EXAM_STARTED',
-        targetType: 'QUIZ',
-        targetId: quiz.id,
-        summary: `Started examination "${quiz.title}" (${quiz.config.mode} mode)`,
-      });
-      return { quiz: updated, readiness };
-    }
-
-    if (action === 'PAUSE') {
-      if (quiz.status !== 'LIVE') {
-        throw new ApiError('Only a live examination can be paused.', 400);
-      }
-      await updateDoc(doc(db, 'quizzes', quiz.id), {
-        status: 'PAUSED',
-        pausedAt: now,
-        updatedAt: now,
-      });
-      const updated: QuizEvent = { ...quiz, status: 'PAUSED', pausedAt: now, updatedAt: now };
-
-      if (updated.config.mode === 'SYNCHRONIZED') {
-        const liveState = await getOrInitLiveState(updated);
-        await setDoc(
-          doc(db, 'live_sessions', updated.id),
-          stripUndefined(
-            toLivePayload({
-              ...liveState,
-              status: 'PAUSED',
-              timerStatus:
-                liveState.timerStatus === 'RUNNING' ? 'PAUSED' : liveState.timerStatus,
-              timerPausedRemainingMs:
-                liveState.timerStatus === 'RUNNING' && liveState.questionDeadlineAt
-                  ? Math.max(0, liveState.questionDeadlineAt - now)
-                  : liveState.timerPausedRemainingMs,
-              questionDeadlineAt: null,
-              updatedAt: now,
-            })
-          )
-        );
-      }
-
-      await appendAuditLog({
-        actorId: actor.id,
-        actorName: actor.fullName,
-        actorRole: actor.role,
-        action: 'EXAM_PAUSED',
-        targetType: 'QUIZ',
-        targetId: quiz.id,
-        summary: `Paused examination "${quiz.title}"`,
-      });
-      return { quiz: updated };
-    }
-
-    if (action === 'RESUME') {
-      if (quiz.status !== 'PAUSED') {
-        throw new ApiError('Only a paused examination can be resumed.', 400);
-      }
-      const pauseDuration = quiz.pausedAt ? Math.max(0, now - quiz.pausedAt) : 0;
-      const sessions = await listSessionsByQuiz(quiz.id);
-      const sessionsToExtend = sessions
-        .filter((s) => s.status === 'IN_PROGRESS')
-        .map((s) => ({ ...s, deadlineAt: s.deadlineAt + pauseDuration }));
-
-      if (sessionsToExtend.length > 0) {
-        await commitSetsInBatches(
-          db,
-          sessionsToExtend.map((s) => ({
-            ref: doc(db, 'quiz_sessions', s.id),
-            data: s as unknown as DocumentData,
-          }))
-        );
-      }
-
-      await updateDoc(doc(db, 'quizzes', quiz.id), {
-        status: 'LIVE',
-        pausedAt: null,
-        updatedAt: now,
-      });
-      const updated: QuizEvent = { ...quiz, status: 'LIVE', pausedAt: null, updatedAt: now };
-
-      if (updated.config.mode === 'SYNCHRONIZED') {
-        const liveState = await getOrInitLiveState(updated);
-        const shouldResumeTimer =
-          liveState.stage === 'QUESTION_LIVE' &&
-          !liveState.responsesLocked &&
-          liveState.timerPausedRemainingMs !== null;
-        await setDoc(
-          doc(db, 'live_sessions', updated.id),
-          stripUndefined(
-            toLivePayload({
-              ...liveState,
-              status: 'LIVE',
-              timerStatus: shouldResumeTimer ? 'RUNNING' : liveState.timerStatus,
-              questionDeadlineAt: shouldResumeTimer
-                ? now + Math.max(1000, liveState.timerPausedRemainingMs ?? 5000)
-                : liveState.questionDeadlineAt,
-              timerPausedRemainingMs: shouldResumeTimer
-                ? null
-                : liveState.timerPausedRemainingMs,
-              timerTotalPausedMs: liveState.timerTotalPausedMs + pauseDuration,
-              updatedAt: now,
-            })
-          )
-        );
-      }
-
-      await appendAuditLog({
-        actorId: actor.id,
-        actorName: actor.fullName,
-        actorRole: actor.role,
-        action: 'EXAM_RESUMED',
-        targetType: 'QUIZ',
-        targetId: quiz.id,
-        summary: `Resumed examination "${quiz.title}"`,
-      });
-      return { quiz: updated };
-    }
-
-    if (action === 'SYNC_NEXT_QUESTION') {
-      if (quiz.status !== 'LIVE' || quiz.config.mode !== 'SYNCHRONIZED') {
-        throw new ApiError(
-          'Synchronized question advance is only available for live synchronized exams.',
-          400
-        );
-      }
-      const nextIdx = Math.min(
-        Math.max(0, questions.length - 1),
-        quiz.config.synchronizedCurrentQuestionIndex + 1
-      );
-      const nextConfig: ExaminationConfig = {
-        ...quiz.config,
-        synchronizedCurrentQuestionIndex: nextIdx,
-        synchronizedQuestionStartedAt: now,
-      };
-      await updateDoc(doc(db, 'quizzes', quiz.id), stripUndefined({ config: nextConfig, updatedAt: now }));
-      return { quiz: { ...quiz, config: nextConfig, updatedAt: now } };
-    }
-
-    if (action === 'END') {
-      const sessions = await listSessionsByQuiz(quiz.id);
-      const sessionsToSubmit = sessions
-        .filter((s) => s.status === 'IN_PROGRESS')
-        .map((s) => ({
-          ...s,
-          status: 'AUTO_SUBMITTED' as const,
-          autoSubmitted: true,
-          submittedAt: now,
-          lastActiveAt: now,
-        }));
-      if (sessionsToSubmit.length > 0) {
-        await commitSetsInBatches(
-          db,
-          sessionsToSubmit.map((s) => ({
-            ref: doc(db, 'quiz_sessions', s.id),
-            data: s as unknown as DocumentData,
-          }))
-        );
-      }
-
-      await updateDoc(doc(db, 'quizzes', quiz.id), {
-        status: 'COMPLETED',
-        endedAt: now,
-        pausedAt: null,
-        updatedAt: now,
-      });
-      const updated: QuizEvent = {
-        ...quiz,
-        status: 'COMPLETED',
-        endedAt: now,
-        pausedAt: null,
-        updatedAt: now,
-      };
-
-      if (updated.config.mode === 'SYNCHRONIZED') {
-        const liveState = await getOrInitLiveState(updated);
-        await setDoc(
-          doc(db, 'live_sessions', updated.id),
-          stripUndefined(
-            toLivePayload({
-              ...liveState,
-              status: 'ENDED',
-              stage: 'SESSION_ENDED',
-              timerStatus: 'LOCKED',
-              responsesLocked: true,
-              questionDeadlineAt: null,
-              timerPausedRemainingMs: null,
-              updatedAt: now,
-            })
-          )
-        );
-      }
-
-      await appendAuditLog({
-        actorId: actor.id,
-        actorName: actor.fullName,
-        actorRole: actor.role,
-        action: 'EXAM_ENDED',
-        targetType: 'QUIZ',
-        targetId: quiz.id,
-        summary: `Ended examination "${quiz.title}" and auto-submitted open sessions`,
-      });
-      return { quiz: updated };
-    }
-
-    throw new ApiError('Unsupported examination control action.', 400);
-  } catch (err) {
-    if (err instanceof ApiError) throw err;
-    handleFirestoreError(err, OperationType.UPDATE, `quizzes/${quizId}`);
-  }
+  return workerPost<{ quiz: QuizEvent; readiness?: ReadinessResult }>(
+    `/api/qm/quizzes/${encodeURIComponent(quizId)}/control`,
+    { action }
+  );
 }
 
 export async function prepareQuizResults(
   quizId: string,
-  actor: PublicUser
+  _actor: PublicUser
 ): Promise<{ report: QuizReportRecord; quiz: QuizEvent }> {
-  const db = getDbOrThrow();
-  const quiz = await getQuizByIdOrThrow(quizId);
-  assertQuizMasterOrAdminAccess(quiz, actor);
-
-  try {
-    const [
-      questions,
-      answerKeys,
-      registrations,
-      rawSessions,
-      rawResponsesSnap,
-      liveResponsesSnap,
-      integrityEvents,
-    ] = await Promise.all([
-      listQuestionsByQuiz(quiz.id),
-      listAnswerKeysByQuiz(quiz.id),
-      listRegistrationsByQuiz(quiz.id),
-      listSessionsByQuiz(quiz.id),
-      getDocs(query(collection(db, 'responses'), where('quizId', '==', quiz.id))),
-      getDocs(query(collection(db, 'live_responses'), where('quizId', '==', quiz.id))),
-      listIntegrityEventsByQuiz(quiz.id),
-    ]);
-
-    const rawResponses = rawResponsesSnap.docs.map((d) => d.data() as QuestionResponseRecord);
-    const liveResponses = liveResponsesSnap.docs.map((d) => d.data() as LiveResponseRecord);
-
-    const now = Date.now();
-    const activeRegistrations = registrations.filter((r) => r.status === 'REGISTERED');
-    const totalRegistered = activeRegistrations.length;
-    const regByUserId = new Map(activeRegistrations.map((r) => [r.userId, r]));
-
-    const sessions = [...rawSessions];
-    const sessionByUserId = new Map(sessions.map((s) => [s.userId, s]));
-    const synthesizedSessions: QuizSessionRecord[] = [];
-
-    for (const lr of liveResponses) {
-      if (!sessionByUserId.has(lr.userId)) {
-        const reg = regByUserId.get(lr.userId);
-        const synthetic: QuizSessionRecord = {
-          id: lr.sessionId || `live_${quiz.id}_${lr.userId}`,
-          quizId: quiz.id,
-          userId: lr.userId,
-          participantId: reg?.participantId ?? lr.participantId,
-          participantName: reg?.fullName ?? lr.participantName,
-          college: reg?.college ?? lr.college,
-          batchYear: reg?.batchYear ?? lr.batchYear,
-          questionOrder: questions.map((q) => q.id),
-          optionMaps: {},
-          startedAt: lr.releasedAt ?? now,
-          deadlineAt: quiz.endedAt ?? now,
-          lastActiveAt: lr.submittedAt ?? now,
-          currentQuestionIndex: Math.max(0, questions.length - 1),
-          questionOpenedAt: {},
-          submittedAt: quiz.endedAt ?? lr.submittedAt ?? now,
-          autoSubmitted: true,
-          status: 'AUTO_SUBMITTED',
-          deviceInfo: {
-            viewportWidth: 0,
-            viewportHeight: 0,
-            isTabletSuspected: false,
-            fullscreenSupported: false,
-          },
-        };
-        sessions.push(synthetic);
-        sessionByUserId.set(lr.userId, synthetic);
-        synthesizedSessions.push(synthetic);
-      }
-    }
-
-    const closedOpenSessions: QuizSessionRecord[] = [];
-    if (quiz.status === 'COMPLETED' || quiz.endedAt !== null) {
-      for (let i = 0; i < sessions.length; i += 1) {
-        if (sessions[i].status === 'IN_PROGRESS') {
-          const closed: QuizSessionRecord = {
-            ...sessions[i],
-            status: 'AUTO_SUBMITTED',
-            autoSubmitted: true,
-            submittedAt: quiz.endedAt ?? now,
-            lastActiveAt: now,
-          };
-          sessions[i] = closed;
-          closedOpenSessions.push(closed);
-        }
-      }
-    }
-
-    if (synthesizedSessions.length > 0 || closedOpenSessions.length > 0) {
-      await commitSetsInBatches(
-        db,
-        [...synthesizedSessions, ...closedOpenSessions].map((s) => ({
-          ref: doc(db, 'quiz_sessions', s.id),
-          data: s as unknown as DocumentData,
-        }))
-      );
-    }
-
-    const responseBySessionAndQ = new Map<string, QuestionResponseRecord>();
-    for (const r of rawResponses) {
-      const key = `${r.sessionId}_${r.questionId}`;
-      const existing = responseBySessionAndQ.get(key);
-      if (!existing || r.updatedAt >= existing.updatedAt) {
-        responseBySessionAndQ.set(key, r);
-      }
-    }
-    const liveResponseByUserAndQ = new Map<string, LiveResponseRecord>();
-    for (const lr of liveResponses) {
-      const key = `${lr.userId}_${lr.questionId}`;
-      if (!liveResponseByUserAndQ.has(key)) {
-        liveResponseByUserAndQ.set(key, lr);
-      }
-      const sess = sessionByUserId.get(lr.userId);
-      const sessId = sess?.id ?? lr.sessionId;
-      const respKey = `${sessId}_${lr.questionId}`;
-      if (!responseBySessionAndQ.has(respKey)) {
-        responseBySessionAndQ.set(respKey, {
-          id: respKey,
-          quizId: quiz.id,
-          sessionId: sessId,
-          userId: lr.userId,
-          participantId: lr.participantId,
-          questionId: lr.questionId,
-          selectedOriginalOptionIndex: lr.selectedOptionIndex,
-          deliveredAt: lr.releasedAt,
-          answeredAt: lr.submittedAt,
-          responseTimeMs: lr.responseTimeMs,
-          isCorrect: lr.isCorrect,
-          awardedMarks: lr.awardedMarks,
-          ...(lr.idempotencyKey ? { idempotencyKey: lr.idempotencyKey } : {}),
-          updatedAt: lr.submittedAt,
-        });
-      }
-    }
-    const mergedResponses = Array.from(responseBySessionAndQ.values());
-
-    const eventsBySession = new Map<string, typeof integrityEvents>();
-    for (const ev of integrityEvents) {
-      const arr = eventsBySession.get(ev.sessionId) ?? [];
-      arr.push(ev);
-      eventsBySession.set(ev.sessionId, arr);
-    }
-
-    const { evaluateIntegritySummary } = await import('../../shared/integrity');
-    const integritySummaries = sessions.map((session) =>
-      evaluateIntegritySummary({
-        sessionId: session.id,
-        quizId: quiz.id,
-        quizTitle: quiz.title,
-        participantId: session.participantId,
-        participantName: session.participantName,
-        college: session.college,
-        events: eventsBySession.get(session.id) ?? [],
-        policy: quiz.config.integrityPolicy,
-      })
-    );
-
-    const userIdsWithResponses = new Set(mergedResponses.map((r) => r.userId));
-    const sessionsToEvaluate = sessions.filter(
-      (s) => s.status !== 'IN_PROGRESS' || userIdsWithResponses.has(s.userId)
-    );
-
-    const riskBySessionId = new Map(integritySummaries.map((s) => [s.sessionId, s.riskLevel]));
-    const evaluations = [];
-    const gradedResponsesToSave: QuestionResponseRecord[] = [];
-    const questionMarksById = new Map(
-      questions.map((q) => [
-        q.id,
-        q.marks > 0 ? q.marks : quiz.config.scoring.defaultCorrectMarks,
-      ])
-    );
-
-    for (const session of sessionsToEvaluate) {
-      const sessionResponses = mergedResponses.filter((r) => r.sessionId === session.id);
-      const ev = evaluateSessionScore({
-        session,
-        questions,
-        answerKeys,
-        responses: sessionResponses,
-        scoring: quiz.config.scoring,
-        defaultQuestionTimerSeconds: quiz.config.defaultQuestionTimerSeconds,
-      });
-
-      if (
-        quiz.config.mode === 'SYNCHRONIZED' &&
-        quiz.config.scoring.timeBonusEnabled &&
-        liveResponses.length > 0
-      ) {
-        let adjustedRawTotal = 0;
-        for (const gr of ev.gradedResponses) {
-          const lr = liveResponseByUserAndQ.get(`${session.userId}_${gr.questionId}`);
-          const qMax =
-            questionMarksById.get(gr.questionId) ?? quiz.config.scoring.defaultCorrectMarks;
-          if (lr && gr.isCorrect && lr.isCorrect && lr.maxMarks === qMax) {
-            gr.awardedMarks = lr.awardedMarks;
-          }
-          adjustedRawTotal += gr.awardedMarks;
-        }
-        let clamped = Math.round(adjustedRawTotal * 100) / 100;
-        if (
-          quiz.config.scoring.minScoreLimit !== null &&
-          quiz.config.scoring.minScoreLimit !== undefined
-        ) {
-          clamped = Math.max(quiz.config.scoring.minScoreLimit, clamped);
-        }
-        if (
-          quiz.config.scoring.maxScoreLimit !== null &&
-          quiz.config.scoring.maxScoreLimit !== undefined
-        ) {
-          clamped = Math.min(quiz.config.scoring.maxScoreLimit, clamped);
-        }
-        ev.totalScore = Math.round(clamped * 100) / 100;
-      }
-
-      gradedResponsesToSave.push(...ev.gradedResponses);
-      evaluations.push({
-        ...ev,
-        integrityRiskLevel: riskBySessionId.get(session.id) ?? 'NORMAL',
-      });
-    }
-
-    if (gradedResponsesToSave.length > 0) {
-      await commitSetsInBatches(
-        db,
-        gradedResponsesToSave.map((r) => ({
-          ref: doc(db, 'responses', r.id),
-          data: r as unknown as DocumentData,
-        }))
-      );
-    }
-
-    const leaderboard = buildRankedLeaderboard(evaluations, quiz.config.tieBreakers);
-    const scores = leaderboard.map((e) => e.totalScore);
-    const avg =
-      scores.length > 0
-        ? Math.round((scores.reduce((sum, s) => sum + s, 0) / scores.length) * 100) / 100
-        : 0;
-
-    const report: QuizReportRecord = {
-      id: quiz.id,
-      quizId: quiz.id,
-      quizTitle: quiz.title,
-      preparedBy: actor.id,
-      preparedByName: actor.fullName,
-      preparedAt: now,
-      totalRegistered,
-      totalStarted: sessions.length,
-      totalSubmitted: sessionsToEvaluate.length,
-      averageScore: avg,
-      highestScore: scores.length > 0 ? Math.max(...scores) : 0,
-      lowestScore: scores.length > 0 ? Math.min(...scores) : 0,
-      flaggedSessionsCount: integritySummaries.filter((s) => s.flaggedForHumanReview).length,
-      leaderboard,
-      approvalStatus: 'AWAITING_APPROVAL',
-    };
-
-    const updatedQuiz: QuizEvent = {
-      ...quiz,
-      resultApprovalStatus: 'AWAITING_APPROVAL',
-      updatedAt: now,
-    };
-    delete updatedQuiz.resultRejectionReason;
-
-    await saveQuizReportAndResults(db, report, updatedQuiz);
-
-    await appendAuditLog({
-      actorId: actor.id,
-      actorName: actor.fullName,
-      actorRole: actor.role,
-      action: 'RESULTS_PREPARED',
-      targetType: 'REPORT',
-      targetId: quiz.id,
-      summary: `Prepared scored results for "${quiz.title}" (${sessionsToEvaluate.length} participants ranked) for Administrator approval`,
-    });
-
-    return { report, quiz: updatedQuiz };
-  } catch (err) {
-    if (err instanceof ApiError) throw err;
-    handleFirestoreError(err, OperationType.WRITE, `quiz_reports/${quizId}`);
-  }
+  return workerPost<{ report: QuizReportRecord; quiz: QuizEvent }>(
+    `/api/qm/quizzes/${encodeURIComponent(quizId)}/prepare-results`
+  );
 }
 
 export async function exportQuizResultsCsv(quizId: string, actor: PublicUser): Promise<void> {

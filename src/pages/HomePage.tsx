@@ -100,7 +100,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
     getParticipantQuizFeed({
       upcomingLimit: 6,
       previousLimit: 6,
-      userId: user?.id ?? null,
+      userId: user?.uid ?? user?.id ?? null,
     })
       .then((res) => {
         if (!active) return;
@@ -115,7 +115,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
     return () => {
       active = false;
     };
-  }, [user?.id]);
+  }, [user?.uid, user?.id]);
 
   const primaryActionRoute: AppRoute = user ? getRouteForRole(user.role) : '/login';
 

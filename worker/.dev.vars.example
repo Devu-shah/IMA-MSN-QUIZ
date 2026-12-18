@@ -1,0 +1,11 @@
+# Local Cloudflare Worker development variables (`worker/.dev.vars`, gitignored).
+# Copy this file to `worker/.dev.vars` for `wrangler dev`, or set production
+# secrets with `npx wrangler secret put <NAME>`.
+
+FIREBASE_PROJECT_ID=ima-msn-national
+FIREBASE_DATABASE_ID=ai-studio-imamsnnationalco-8676cee7-b2d6-4360-a0ce-bbae1ccf5204
+ALLOWED_ORIGINS=https://ima-msn-national.web.app,https://ima-msn-national.firebaseapp.com,http://localhost:3000,http://127.0.0.1:3000
+
+# Least-privilege Google Cloud Service Account (`roles/datastore.user`)
+FIREBASE_SERVICE_ACCOUNT_EMAIL=
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"

@@ -191,7 +191,7 @@ export async function syncAuthenticatedUser(
         403
       );
     }
-    if (!user.isActive || user.accountStatus === 'INACTIVE') {
+    if (user.isActive === false || user.accountStatus === 'INACTIVE') {
       throw new ApiError('Your account has been deactivated by an Administrator.', 403);
     }
 
@@ -211,13 +211,13 @@ export async function syncAuthenticatedUser(
     };
 
     try {
-      await updateDoc(doc(db, 'users', user.id), stripUndefined(updatedFields));
+      await updateDoc(doc(db, 'users', uid), stripUndefined(updatedFields));
       user = { ...user, ...updatedFields };
     } catch {
       // If a rule restricts updating certain fields (e.g. non-superadmin authProviders),
       // still update basic login metadata or continue with existing record.
       try {
-        await updateDoc(doc(db, 'users', user.id), {
+        await updateDoc(doc(db, 'users', uid), {
           lastLoginAt: now,
           updatedAt: now,
         });
@@ -321,13 +321,13 @@ export async function syncAuthenticatedUser(
   let participantProfile: ParticipantProfile | null = null;
   if (user && user.role === 'PARTICIPANT') {
     try {
-      const pSnap = await getDoc(doc(db, 'participants', user.id));
+      const pSnap = await getDoc(doc(db, 'participants', uid));
       if (pSnap.exists()) {
         participantProfile = pSnap.data() as ParticipantProfile;
       } else {
         const participantId = user.participantId || genParticipantCode();
         const freshProfile: ParticipantProfile = {
-          id: user.id,
+          id: uid,
           uid,
           participantId,
           fullName: user.fullName,
@@ -341,16 +341,16 @@ export async function syncAuthenticatedUser(
           updatedAt: now,
         };
         const batch = writeBatch(db);
-        batch.set(doc(db, 'participants', user.id), stripUndefined(freshProfile));
+        batch.set(doc(db, 'participants', uid), stripUndefined(freshProfile));
         if (!user.participantId) {
-          batch.update(doc(db, 'users', user.id), { participantId, updatedAt: now });
+          batch.update(doc(db, 'users', uid), { participantId, updatedAt: now });
           user = { ...user, participantId };
         }
         await batch.commit();
         participantProfile = freshProfile;
       }
     } catch (err) {
-      handleFirestoreError(err, OperationType.GET, `participants/${user.id}`);
+      handleFirestoreError(err, OperationType.GET, `participants/${uid}`);
     }
   }
 

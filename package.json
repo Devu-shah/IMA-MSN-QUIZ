@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "tsx --test shared/*.test.ts"
+    "lint:worker": "tsc --noEmit -p worker/tsconfig.json",
+    "test": "tsx --test shared/*.test.ts",
+    "test:worker": "tsx --test worker/tests/*.test.ts",
+    "build:worker": "esbuild worker/src/index.ts --bundle --format=esm --target=es2022 --outfile=worker/dist/index.js"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

@@ -132,6 +132,7 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
 
         const res = await submitExamSession({
           sessionId: session.id,
+          quizId: quiz.id,
           autoSubmitted,
         });
 

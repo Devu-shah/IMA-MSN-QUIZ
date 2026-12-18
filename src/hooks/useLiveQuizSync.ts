@@ -32,7 +32,6 @@ import { getPendingFirebaseHandles } from '../lib/firebase';
 import { buildIntegritySummariesFromData } from '../services/integrityService';
 import {
   getOrInitLiveStateForHost,
-  gradeUngradedLiveResponsesAndSyncLeaderboard,
   performLiveHostAction,
   type SparkLiveResponse,
 } from '../services/liveQuizService';
@@ -70,8 +69,7 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
     setLastSyncError(null);
   }, []);
 
-  // Host grading & auto-lock guard refs
-  const gradingBusyRef = useRef(false);
+  // Host auto-lock guard ref
   const autoLockedDeadlineKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -95,7 +93,6 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
       let integrityEvents: IntegrityEventRecord[] = [];
       let leaderboardEntries: LiveLeaderboardEntry[] = [];
       let initAttempted = false;
-      let gradeTimer: number | null = null;
       let autoLockTimer: number | null = null;
 
       const rebuildHostSnapshot = () => {
@@ -142,38 +139,6 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
 
         setConnectionStatus('CONNECTED');
         applySnapshot(nextHostSnapshot as T);
-
-        // Schedule authoritative grading on Host whenever ungraded responses arrive
-        if (responses.some((r) => r.isGraded === false) && questionsWithKeys.length > 0 && !gradingBusyRef.current) {
-          if (gradeTimer) window.clearTimeout(gradeTimer);
-          const quizSnap = quiz;
-          const stateSnap = liveState;
-          const respsSnap = responses;
-          const sessSnap = sessions;
-          const intSnap = integrityEvents;
-          gradeTimer = window.setTimeout(async () => {
-            if (cancelled || gradingBusyRef.current) return;
-            gradingBusyRef.current = true;
-            try {
-              await gradeUngradedLiveResponsesAndSyncLeaderboard({
-                quiz: quizSnap,
-                questionsWithKeys,
-                liveState: stateSnap,
-                responses: respsSnap,
-                sessions: sessSnap,
-                integrityEvents: intSnap,
-              });
-            } catch (err) {
-              if (!cancelled) {
-                setLastSyncError(
-                  err instanceof Error ? err.message : 'Unable to grade incoming live response.'
-                );
-              }
-            } finally {
-              gradingBusyRef.current = false;
-            }
-          }, 300);
-        }
 
         // Schedule automatic deadline lock cleanly from shared questionDeadlineAt
         if (autoLockTimer) {
@@ -314,7 +279,6 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
 
       return () => {
         cancelled = true;
-        if (gradeTimer) window.clearTimeout(gradeTimer);
         if (autoLockTimer) window.clearTimeout(autoLockTimer);
         for (const unsub of unsubs) {
           unsub();
@@ -353,19 +317,34 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
 
       let revealedAnswer: LiveParticipantSnapshot['revealedAnswer'] = null;
       if (liveState.answerRevealed && activeQId && safeCurrentQuestion) {
-        const keyData = keyCache.get(activeQId);
-        if (keyData) {
+        const revealedPayload = liveState.revealedAnswerData;
+        if (revealedPayload && revealedPayload.questionId === activeQId) {
           revealedAnswer = {
             questionId: activeQId,
-            correctOptionIndex: keyData.correctOptionIndex,
-            explanation: liveState.explanationVisible ? keyData.explanation : null,
-            distribution: {
+            correctOptionIndex: revealedPayload.correctOptionIndex,
+            explanation: liveState.explanationVisible ? revealedPayload.explanation : null,
+            distribution: revealedPayload.distribution ?? {
               questionId: activeQId,
               totalSubmitted: liveState.submittedCount ?? 0,
               optionCounts: safeCurrentQuestion.options.map(() => 0),
               optionPercentages: safeCurrentQuestion.options.map(() => 0),
             },
           };
+        } else {
+          const keyData = keyCache.get(activeQId);
+          if (keyData) {
+            revealedAnswer = {
+              questionId: activeQId,
+              correctOptionIndex: keyData.correctOptionIndex,
+              explanation: liveState.explanationVisible ? keyData.explanation : null,
+              distribution: {
+                questionId: activeQId,
+                totalSubmitted: liveState.submittedCount ?? 0,
+                optionCounts: safeCurrentQuestion.options.map(() => 0),
+                optionPercentages: safeCurrentQuestion.options.map(() => 0),
+              },
+            };
+          }
         }
       }
 
@@ -376,7 +355,7 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
       const canViewLb = Boolean(liveState.displayLeaderboard && liveState.participantCanViewLeaderboard);
       const visibleLb = canViewLb ? leaderboardEntries ?? [] : null;
       const myLbEntry =
-        visibleLb && user ? visibleLb.find((e) => e.userId === user.id) ?? null : null;
+        visibleLb && user ? visibleLb.find((e) => e.userId === (user.uid ?? user.id)) ?? null : null;
 
       const nextQuizMeta = quizEvent
         ? {
@@ -397,11 +376,12 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
 
       if (!nextQuizMeta) return;
 
+      const actorUid = user.uid ?? user.id;
       const nextSnapshot: LiveParticipantSnapshot = {
         serverNow: Date.now(),
         quiz: nextQuizMeta,
-        sessionId: baseSeed?.sessionId ?? `live_${quizId}_${user.id}`,
-        participantId: baseSeed?.participantId ?? user.participantId ?? user.id,
+        sessionId: baseSeed?.sessionId ?? `live_${quizId}_${actorUid}`,
+        participantId: baseSeed?.participantId ?? user.participantId ?? actorUid,
         totalQuestions: quizEvent?.questionCount ?? baseSeed?.totalQuestions ?? 0,
         liveState,
         connectedParticipantCount: 0,
@@ -509,19 +489,16 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
             }
           }
 
-          if (liveState.answerRevealed && qId && !keyCache.has(qId)) {
-            try {
-              const keySnap = await getDoc(doc(db, 'answer_keys', qId));
-              if (keySnap.exists()) {
-                const k = keySnap.data() as { correctOptionIndex: number; explanation?: string };
-                keyCache.set(qId, {
-                  correctOptionIndex: k.correctOptionIndex,
-                  explanation: k.explanation ?? '',
-                });
-              }
-            } catch {
-              // Only readable after answerRevealed == true per Firestore rules
-            }
+          if (
+            liveState.answerRevealed &&
+            qId &&
+            liveState.revealedAnswerData &&
+            liveState.revealedAnswerData.questionId === qId
+          ) {
+            keyCache.set(qId, {
+              correctOptionIndex: liveState.revealedAnswerData.correctOptionIndex,
+              explanation: liveState.revealedAnswerData.explanation ?? '',
+            });
           }
 
           ensureLeaderboardSubscription(
@@ -535,7 +512,7 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
         query(
           collection(db, 'live_responses'),
           where('quizId', '==', quizId),
-          where('userId', '==', user.id)
+          where('userId', '==', user.uid ?? user.id)
         ),
         (snap) => {
           myResponses = snap.docs.map((d) => d.data() as SparkLiveResponse);

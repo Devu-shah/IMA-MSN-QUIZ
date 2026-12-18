@@ -55,6 +55,7 @@ import type {
 import { ApiError, triggerCsvDownload } from '../lib/api';
 import { handleFirestoreError, OperationType } from '../lib/firebase';
 import { provisionAuthUserViaSecondaryApp } from '../lib/firebaseAuth';
+import { workerPost } from '../lib/workerClient';
 import {
   appendAuditLog,
   deleteDocsInBatches,
@@ -69,7 +70,7 @@ import {
   toPublicUser,
   withIndexFallback,
 } from './firestoreCore';
-import { combineQuestionsWithKeys, saveQuizReportAndResults } from './quizCatalogService';
+import { combineQuestionsWithKeys } from './quizCatalogService';
 
 export interface EnrichedAdminQuiz extends QuizEvent {
   questionCount: number;
@@ -1331,58 +1332,12 @@ export async function decideAdminQuizReport(
   quizId: string,
   decision: 'APPROVE' | 'REJECT',
   notes: string,
-  actor: PublicUser
+  _actor: PublicUser
 ): Promise<{ report: QuizReportRecord; quiz: QuizEvent }> {
-  const db = getDbOrThrow();
-  try {
-    const [quiz, reportSnap] = await Promise.all([
-      getQuizByIdOrThrow(quizId),
-      getDoc(doc(db, 'quiz_reports', quizId)),
-    ]);
-
-    if (!reportSnap.exists()) {
-      throw new ApiError('Prepared examination report not found.', 404);
-    }
-    const report = reportSnap.data() as QuizReportRecord;
-    const now = Date.now();
-    const nextApprovalStatus = decision === 'APPROVE' ? 'APPROVED_PUBLISHED' : 'REJECTED';
-
-    const updatedReport: QuizReportRecord = {
-      ...report,
-      approvalStatus: nextApprovalStatus,
-      reviewedBy: actor.id,
-      reviewedByName: actor.fullName,
-      reviewedAt: now,
-      ...(notes.trim() ? { reviewNotes: notes.trim() } : {}),
-    };
-    const updatedQuiz: QuizEvent = {
-      ...quiz,
-      resultApprovalStatus: nextApprovalStatus,
-      ...(decision === 'REJECT' && notes.trim() ? { resultRejectionReason: notes.trim() } : {}),
-      updatedAt: now,
-    };
-    if (decision === 'APPROVE') delete updatedQuiz.resultRejectionReason;
-
-    await saveQuizReportAndResults(db, updatedReport, updatedQuiz);
-
-    await appendAuditLog({
-      actorId: actor.id,
-      actorName: actor.fullName,
-      actorRole: actor.role,
-      action: decision === 'APPROVE' ? 'RESULTS_APPROVED_PUBLISHED' : 'RESULTS_REJECTED',
-      targetType: 'REPORT',
-      targetId: quiz.id,
-      summary:
-        decision === 'APPROVE'
-          ? `Approved and published final results for "${quiz.title}"`
-          : `Rejected prepared results for "${quiz.title}"${notes.trim() ? `: ${notes.trim()}` : ''}`,
-    });
-
-    return { report: updatedReport, quiz: updatedQuiz };
-  } catch (err) {
-    if (err instanceof ApiError) throw err;
-    handleFirestoreError(err, OperationType.WRITE, `quiz_reports/${quizId}`);
-  }
+  return workerPost<{ report: QuizReportRecord; quiz: QuizEvent }>(
+    `/api/admin/reports/${encodeURIComponent(quizId)}/decide`,
+    { decision, notes }
+  );
 }
 
 export async function listAdminAuditLogsPage(options?: {

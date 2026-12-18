@@ -19,8 +19,7 @@ import {
   query,
   where,
 } from 'firebase/firestore';
-import { generateCsv } from '../../shared/csv';
-import { evaluateIntegritySummary } from '../../shared/integrity';
+import { evaluateIntegritySummary, formatIntegrityReportCsv } from '../../shared/integrity';
 import type {
   IntegrityEventRecord,
   IntegrityEventType,
@@ -318,52 +317,7 @@ export async function reviewIntegritySession(params: {
 }
 
 export function exportIntegrityReportCsv(summaries: IntegritySummary[], quizLabel?: string): void {
-  const headers = [
-    'Participant ID',
-    'Participant Name',
-    'Medical College',
-    'Quiz Title',
-    'Session Status',
-    'Started At (ISO)',
-    'Submitted At (ISO)',
-    'Conflict Count',
-    'Total Integrity Events',
-    'Interruption Seconds',
-    'Risk Category',
-    'Risk Score',
-    'Review Status',
-    'Reviewed By',
-    'Review Notes',
-    'Event Breakdown',
-  ];
-
-  const rows = summaries.map((s) => {
-    const breakdown = Object.entries(s.violationCounts)
-      .filter(([, count]) => (count ?? 0) > 0)
-      .map(([k, count]) => `${k}:${count ?? 0}`)
-      .join(' | ');
-
-    return [
-      s.participantId,
-      s.participantName,
-      s.college,
-      s.quizTitle ?? s.quizId,
-      s.sessionStatus ?? '',
-      s.startedAt ? new Date(s.startedAt).toISOString() : '',
-      s.submittedAt ? new Date(s.submittedAt).toISOString() : '',
-      s.conflictCount ?? 0,
-      s.totalEvents,
-      Math.round((s.totalInterruptionDurationMs / 1000) * 10) / 10,
-      s.riskCategory,
-      s.riskScore,
-      s.reviewStatus ?? 'PENDING_REVIEW',
-      s.reviewedByName ?? '',
-      s.reviewNotes ?? '',
-      breakdown,
-    ];
-  });
-
-  const csv = generateCsv(headers, rows);
+  const csv = formatIntegrityReportCsv(summaries);
   const stamp = new Date().toISOString().slice(0, 10);
   const slug = quizLabel ? `${quizLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-` : '';
   triggerCsvDownload(csv, `ima-msn-security-report-${slug}${stamp}.csv`);

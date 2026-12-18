@@ -150,7 +150,7 @@ export function IntegritySessionDrawer({
                     {data.summary.riskCategory} ({data.summary.riskLevel})
                   </p>
                   <p className="font-mono text-[11px] text-[#75838A] tabular-nums">
-                    Score: {data.summary.riskScore} · Conflicts: {data.summary.conflictCount}
+                    Score: {data.summary.riskScore} · Conflicts: {data.summary.conflictCount ?? 0}
                   </p>
                 </div>
                 <div className="bg-[#111B20] p-3.5">
@@ -169,7 +169,10 @@ export function IntegritySessionDrawer({
                     Review Status
                   </p>
                   <p className="mt-1 font-mono font-semibold text-[#66D6CB]">
-                    {data.summary.reviewStatus.replace(/_/g, ' ')}
+                    {(
+                      data.summary.reviewStatus ??
+                      (data.summary.flaggedForHumanReview ? 'PENDING_REVIEW' : 'NOT_FLAGGED')
+                    ).replace(/_/g, ' ')}
                   </p>
                   <p className="text-[11px] text-[#75838A] tabular-nums">
                     Interruption: {(data.summary.totalInterruptionDurationMs / 1000).toFixed(1)}s

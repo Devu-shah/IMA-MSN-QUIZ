@@ -1824,8 +1824,56 @@ test('10. Mandatory Enrollment Consent, Worker Integrity Telemetry, Session Lock
   );
   assert.equal(tamperedConsent.status, 409);
 
+  const outdatedConsent = await callApi(
+    handler,
+    '/api/participant/quizzes/quiz_strict_sec/register',
+    {
+      method: 'POST',
+      token: p1Token,
+      body: {
+        consent: {
+          accepted: true,
+          policyVersion: '2025-legacy',
+          policyContentHash: expectedHash,
+        },
+      },
+    }
+  );
+  assert.equal(outdatedConsent.status, 409);
+
   // Valid consent atomically creates registration + enrollment_consents/${regId}
   const okReg = await callApi(handler, '/api/participant/quizzes/quiz_strict_sec/register', {
+    method: 'POST',
+    token: p1Token,
+    body: {
+      consent: {
+        accepted: true,
+        policyVersion: CURRENT_INTEGRITY_POLICY_VERSION,
+        policyContentHash: expectedHash,
+        acceptedAt: 999, // client timestamp must be ignored
+      },
+    },
+  });
+  assert.equal(okReg.status, 200);
+  const storedConsent = store.rawGet<{
+    userId: string;
+    quizId: string;
+    participantId: string;
+    policyVersion: string;
+    policyContentHash: string;
+    accepted: boolean;
+    acceptedAt: number;
+  }>('enrollment_consents/quiz_strict_sec_part_1');
+  assert.equal(storedConsent?.accepted, true);
+  assert.equal(storedConsent?.userId, 'part_1');
+  assert.equal(storedConsent?.quizId, 'quiz_strict_sec');
+  assert.equal(storedConsent?.participantId, 'MSN-1001');
+  assert.equal(storedConsent?.acceptedAt, now);
+  assert.equal(storedConsent?.policyVersion, CURRENT_INTEGRITY_POLICY_VERSION);
+  assert.equal(storedConsent?.policyContentHash, expectedHash);
+
+  // Duplicate registration fails 409 and never increments capacity count or alters stored consent
+  const dupReg = await callApi(handler, '/api/participant/quizzes/quiz_strict_sec/register', {
     method: 'POST',
     token: p1Token,
     body: {
@@ -1836,15 +1884,43 @@ test('10. Mandatory Enrollment Consent, Worker Integrity Telemetry, Session Lock
       },
     },
   });
-  assert.equal(okReg.status, 200);
-  const storedConsent = store.rawGet<{
-    policyVersion: string;
+  assert.equal(dupReg.status, 409);
+  const quizAfterDup = store.rawGet<{ registeredCount: number }>('quizzes/quiz_strict_sec');
+  assert.equal(quizAfterDup?.registeredCount, 1);
+
+  // Policy update requires new acceptance for subsequent users while preserving historical consent
+  const p2Token = await mintFirebaseToken(keys.privateKey, {
+    uid: 'part_2',
+    email: 'student2@med.edu',
+    nowSec,
+  });
+  const quizBeforeUpdate = store.rawGet<Record<string, unknown>>('quizzes/quiz_strict_sec');
+  store.seedDoc('quizzes/quiz_strict_sec', {
+    ...quizBeforeUpdate,
+    termsAndConditions: 'Updated Strict Finals Policy v2.',
+  });
+  const staleHashAfterUpdate = await callApi(
+    handler,
+    '/api/participant/quizzes/quiz_strict_sec/register',
+    {
+      method: 'POST',
+      token: p2Token,
+      body: {
+        consent: {
+          accepted: true,
+          policyVersion: CURRENT_INTEGRITY_POLICY_VERSION,
+          policyContentHash: expectedHash,
+        },
+      },
+    }
+  );
+  assert.equal(staleHashAfterUpdate.status, 409);
+  const historicalConsent = store.rawGet<{
     policyContentHash: string;
-    accepted: boolean;
+    acceptedAt: number;
   }>('enrollment_consents/quiz_strict_sec_part_1');
-  assert.equal(storedConsent?.accepted, true);
-  assert.equal(storedConsent?.policyVersion, CURRENT_INTEGRITY_POLICY_VERSION);
-  assert.equal(storedConsent?.policyContentHash, expectedHash);
+  assert.equal(historicalConsent?.policyContentHash, expectedHash);
+  assert.equal(historicalConsent?.acceptedAt, now);
 
   // B. Start session with tabInstanceId = 'tab_alpha'
   const startAlpha = await callApi(handler, '/api/exam/quiz_strict_sec/start', {
@@ -1970,6 +2046,29 @@ test('10. Mandatory Enrollment Consent, Worker Integrity Telemetry, Session Lock
   assert.equal(limitedRes.status, 200);
   assert.equal((limitedRes.json as { rateLimited: boolean }).rateLimited, true);
 
+  // Participant cannot access or tamper with Admin integrity review or another candidate's session
+  const participantReview = await callApi(
+    handler,
+    `/api/admin/integrity/${startAlphaJson.session.id}/review`,
+    {
+      method: 'POST',
+      token: p1Token,
+      body: { decision: 'CLEARED', reviewNotes: 'Self clear' },
+    }
+  );
+  assert.equal(participantReview.status, 403);
+
+  const crossSessionEvent = await callApi(handler, '/api/integrity/events', {
+    method: 'POST',
+    token: p2Token,
+    body: {
+      sessionId: startAlphaJson.session.id,
+      quizId: 'quiz_strict_sec',
+      eventType: 'TAB_HIDDEN',
+    },
+  });
+  assert.equal(crossSessionEvent.status, 403);
+
   // E. Admin review workflow enforces RBAC and records review + audit log
   const nonAdminReview = await callApi(
     handler,
@@ -2000,6 +2099,18 @@ test('10. Mandatory Enrollment Consent, Worker Integrity Telemetry, Session Lock
   assert.equal(reviewedSession?.integrityReviewStatus, 'CLEARED');
   assert.equal(reviewedSession?.reviewNotes, 'Verified accidental tab switch.');
   assert.equal(reviewedSession?.reviewedByName, 'National Admin');
+
+  const reviewAuditLogs = await store.queryCollection<{
+    actorId: string;
+    action: string;
+    targetId: string;
+  }>('audit_logs', [{ field: 'action', op: 'EQUAL', value: 'INTEGRITY_REVIEW_CLEARED' }]);
+  assert.ok(
+    reviewAuditLogs.some(
+      (entry) =>
+        entry.data.actorId === 'admin_1' && entry.data.targetId === startAlphaJson.session.id
+    )
+  );
 });
 
 

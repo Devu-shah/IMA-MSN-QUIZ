@@ -6,6 +6,7 @@
 // scientific proof of misconduct.
 // ============================================================================
 
+import { generateCsv } from './csv';
 import type {
   ExaminationSecurityMode,
   IntegrityEventRecord,
@@ -393,4 +394,53 @@ export function evaluateIntegritySummary(params: {
     lastEventType,
     lastEventAt,
   };
+}
+
+export function formatIntegrityReportCsv(summaries: IntegritySummary[]): string {
+  const headers = [
+    'Participant ID',
+    'Participant Name',
+    'Medical College',
+    'Quiz Title',
+    'Session Status',
+    'Started At (ISO)',
+    'Submitted At (ISO)',
+    'Conflict Count',
+    'Total Integrity Events',
+    'Interruption Seconds',
+    'Risk Category',
+    'Risk Score',
+    'Review Status',
+    'Reviewed By',
+    'Review Notes',
+    'Event Breakdown',
+  ];
+
+  const rows = summaries.map((s) => {
+    const breakdown = Object.entries(s.violationCounts)
+      .filter(([, count]) => (count ?? 0) > 0)
+      .map(([k, count]) => `${k}:${count ?? 0}`)
+      .join(' | ');
+
+    return [
+      s.participantId,
+      s.participantName,
+      s.college,
+      s.quizTitle ?? s.quizId,
+      s.sessionStatus ?? '',
+      s.startedAt ? new Date(s.startedAt).toISOString() : '',
+      s.submittedAt ? new Date(s.submittedAt).toISOString() : '',
+      s.conflictCount ?? 0,
+      s.totalEvents,
+      Math.round((s.totalInterruptionDurationMs / 1000) * 10) / 10,
+      s.riskCategory,
+      s.riskScore,
+      s.reviewStatus ?? (s.flaggedForHumanReview ? 'PENDING_REVIEW' : 'NOT_FLAGGED'),
+      s.reviewedByName ?? '',
+      s.reviewNotes ?? '',
+      breakdown,
+    ];
+  });
+
+  return generateCsv(headers, rows);
 }

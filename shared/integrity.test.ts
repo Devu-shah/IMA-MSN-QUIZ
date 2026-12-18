@@ -5,6 +5,7 @@ import {
   DEFAULT_INTEGRITY_POLICY,
   deriveRiskCategory,
   evaluateIntegritySummary,
+  formatIntegrityReportCsv,
   getIntegrityPolicyForSecurityMode,
   shouldDebounceEvent,
 } from './integrity';
@@ -140,4 +141,30 @@ test('CSV export neutralizes Excel/Sheets formula injection prefixes', () => {
 
   const csv = generateCsv(['Participant', 'Notes'], [['MSN-1001', '=HYPERLINK("http://evil")']]);
   assert.ok(csv.includes(`"'=HYPERLINK(""http://evil"")"`));
+
+  const summary = evaluateIntegritySummary({
+    sessionId: 'sess_csv_1',
+    quizId: 'quiz_csv_1',
+    quizTitle: 'Finals Round',
+    participantId: 'IMAMSN-2026-042',
+    participantName: '=MaliciousName',
+    college: 'AIIMS',
+    events: [makeEvent('CONFLICTING_SESSION', 1000)],
+    session: {
+      status: 'AUTO_SUBMITTED',
+      startedAt: 1000,
+      submittedAt: 5000,
+      conflictCount: 1,
+      integrityReviewStatus: 'CLEARED',
+      reviewedByName: 'National Admin',
+      reviewNotes: 'Approved reconnection',
+    },
+  });
+  const reportCsv = formatIntegrityReportCsv([summary]);
+  assert.ok(reportCsv.includes('Participant ID,Participant Name,Medical College'));
+  assert.ok(reportCsv.includes('IMAMSN-2026-042'));
+  assert.ok(reportCsv.includes("'=MaliciousName"));
+  assert.ok(reportCsv.includes('AUTO_SUBMITTED'));
+  assert.ok(reportCsv.includes('CLEARED'));
+  assert.ok(reportCsv.includes('CONFLICTING_SESSION:1'));
 });

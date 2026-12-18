@@ -48,7 +48,7 @@ import type {
   RegistrationRecord,
 } from '../../shared/types';
 import { ApiError, triggerCsvDownload } from '../lib/api';
-import { handleFirestoreError, OperationType } from '../lib/firebase';
+import { getPendingFirebaseHandles, handleFirestoreError, OperationType } from '../lib/firebase';
 import { workerGet, workerPost } from '../lib/workerClient';
 import {
   appendAuditLog,
@@ -402,9 +402,12 @@ export async function listAssignedQuizzes(
 ): Promise<AssignedQuizSummary[]> {
   const db = getDbOrThrow();
   const maxQuizzes = Math.max(1, Math.min(100, options?.limit ?? 50));
-  const qmActorId = actor.uid || actor.id;
+  const authUid = getPendingFirebaseHandles().auth?.currentUser?.uid;
+  const qmActorId = authUid || actor.uid || actor.id;
+
+  let quizzes: QuizEvent[] = [];
   try {
-    const quizzes =
+    quizzes =
       actor.role === 'ADMIN'
         ? await withIndexFallback(
             async () => {
@@ -445,52 +448,60 @@ export async function listAssignedQuizzes(
                 .sort((a, b) => b.updatedAt - a.updatedAt);
             }
           );
-
-    return await Promise.all(
-      quizzes.map(async (quiz) => {
-        const [questionCount, registrationCount, activeSessionCount, submittedSessionCount] =
-          await Promise.all([
-            typeof quiz.questionCount === 'number'
-              ? Promise.resolve(quiz.questionCount)
-              : safeCountQuery(query(collection(db, 'questions'), where('quizId', '==', quiz.id))),
-            typeof quiz.registeredCount === 'number'
-              ? Promise.resolve(quiz.registeredCount)
-              : safeCountQuery(
-                  query(
-                    collection(db, 'registrations'),
-                    where('quizId', '==', quiz.id),
-                    where('status', '==', 'REGISTERED')
-                  )
-                ),
-            safeCountQuery(
-              query(
-                collection(db, 'quiz_sessions'),
-                where('quizId', '==', quiz.id),
-                where('status', '==', 'IN_PROGRESS')
-              )
-            ),
-            safeCountQuery(
-              query(
-                collection(db, 'quiz_sessions'),
-                where('quizId', '==', quiz.id),
-                where('status', 'in', ['SUBMITTED', 'AUTO_SUBMITTED'])
-              )
-            ),
-          ]);
-        return {
-          ...quiz,
-          questionCount,
-          registrationCount,
-          activeSessionCount,
-          submittedSessionCount,
-          readiness: buildSummaryReadiness(quiz, questionCount),
-        };
-      })
-    );
   } catch (err) {
     if (err instanceof ApiError) throw err;
     handleFirestoreError(err, OperationType.LIST, 'quizzes');
   }
+
+  const safeCountOrZero = async (q: Query<DocumentData>): Promise<number> => {
+    try {
+      return await safeCountQuery(q);
+    } catch {
+      return 0;
+    }
+  };
+
+  return await Promise.all(
+    quizzes.map(async (quiz) => {
+      const [questionCount, registrationCount, activeSessionCount, submittedSessionCount] =
+        await Promise.all([
+          typeof quiz.questionCount === 'number'
+            ? Promise.resolve(quiz.questionCount)
+            : safeCountOrZero(query(collection(db, 'questions'), where('quizId', '==', quiz.id))),
+          typeof quiz.registeredCount === 'number'
+            ? Promise.resolve(quiz.registeredCount)
+            : safeCountOrZero(
+                query(
+                  collection(db, 'registrations'),
+                  where('quizId', '==', quiz.id),
+                  where('status', '==', 'REGISTERED')
+                )
+              ),
+          safeCountOrZero(
+            query(
+              collection(db, 'quiz_sessions'),
+              where('quizId', '==', quiz.id),
+              where('status', '==', 'IN_PROGRESS')
+            )
+          ),
+          safeCountOrZero(
+            query(
+              collection(db, 'quiz_sessions'),
+              where('quizId', '==', quiz.id),
+              where('status', 'in', ['SUBMITTED', 'AUTO_SUBMITTED'])
+            )
+          ),
+        ]);
+      return {
+        ...quiz,
+        questionCount,
+        registrationCount,
+        activeSessionCount,
+        submittedSessionCount,
+        readiness: buildSummaryReadiness(quiz, questionCount),
+      };
+    })
+  );
 }
 
 export async function getQuizWorkspace(

@@ -1,4 +1,3 @@
-
 name: Deploy IMA MSN Quiz Platform
 
 on:
@@ -45,6 +44,9 @@ jobs:
       - name: Worker TypeScript Check
         run: npm run lint:worker
 
+      - name: Security Rules and Code Lint
+        run: npx eslint .
+
       - name: Run Shared Tests
         run: npm test
 
@@ -77,6 +79,20 @@ jobs:
         with:
           node-version: 22
 
+      - name: Verify Cloudflare Credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Missing GitHub secret CLOUDFLARE_API_TOKEN."
+            exit 1
+          fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Missing GitHub secret CLOUDFLARE_ACCOUNT_ID."
+            exit 1
+          fi
+
       - name: Deploy Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -84,6 +100,16 @@ jobs:
         run: |
           npx --yes wrangler@4 deploy \
             --config worker/wrangler.toml
+
+      - name: Sync Worker Secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_SERVICE_ACCOUNT_EMAIL: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EMAIL }}
+          FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+          WORKER_HEALTH_CHECK_SECRET: ${{ secrets.WORKER_HEALTH_CHECK_SECRET }}
+        run: node worker/scripts/sync-secrets.mjs
 
 
   # ==========================================
@@ -143,31 +169,47 @@ jobs:
             --max-time 20 \
             https://ima-msn-quiz-api.theprogrammerdevansh.workers.dev/health
 
+          echo ""
           echo "Worker is responding successfully."
 
       - name: Check Firestore Connectivity
         env:
           HEALTH_SECRET: ${{ secrets.WORKER_HEALTH_CHECK_SECRET }}
-
         run: |
           if [ -z "$HEALTH_SECRET" ]; then
             echo "::error::WORKER_HEALTH_CHECK_SECRET is missing."
             exit 1
           fi
 
-          CODE=$(curl --silent --show-error \
-            --output response.json \
-            --write-out "%{http_code}" \
-            --max-time 30 \
-            --header "X-Health-Check-Secret: $HEALTH_SECRET" \
-            https://ima-msn-quiz-api.theprogrammerdevansh.workers.dev/api/health/ready)
+          CODE="000"
+          for ATTEMPT in 1 2 3; do
+            CODE=$(curl --silent --show-error \
+              --output response.json \
+              --write-out "%{http_code}" \
+              --max-time 30 \
+              --header "X-Health-Check-Secret: $HEALTH_SECRET" \
+              https://ima-msn-quiz-api.theprogrammerdevansh.workers.dev/api/health/ready)
+
+            if [ "$CODE" = "200" ]; then
+              break
+            fi
+
+            echo "Readiness attempt $ATTEMPT returned HTTP $CODE"
+            if [ "$ATTEMPT" -lt 3 ]; then
+              sleep 3
+            fi
+          done
 
           if [ "$CODE" != "200" ]; then
+            cat response.json || true
+            echo ""
             echo "::error::Firestore readiness check failed. HTTP $CODE"
             exit 1
           fi
 
           if ! grep -q '"status":"ready"' response.json; then
+            cat response.json || true
+            echo ""
             echo "::error::Unexpected readiness response."
             exit 1
           fi

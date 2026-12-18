@@ -1,4 +1,3 @@
-
 name: Backend Health Monitor
 
 on:
@@ -7,13 +6,6 @@ on:
   schedule:
     # Every 6 hours
     - cron: "0 */6 * * *"
-
-  push:
-    branches:
-      - main
-    paths:
-      - "worker/**"
-      - ".github/workflows/backend-health-check.yml"
 
 permissions:
   contents: read
@@ -57,12 +49,13 @@ jobs:
 
           if [ "$HTTP_CODE" != "200" ]; then
             echo "::error::Backend readiness check failed. HTTP $HTTP_CODE"
-            cat response.json
+            cat response.json || true
             exit 1
           fi
 
           if ! grep -q '"status":"ready"' response.json; then
             echo "::error::Unexpected backend readiness response."
+            cat response.json || true
             exit 1
           fi
 
@@ -75,4 +68,3 @@ jobs:
           echo "- Cloudflare Worker: Checked" >> "$GITHUB_STEP_SUMMARY"
           echo "- Firestore connectivity: See previous step" >> "$GITHUB_STEP_SUMMARY"
           echo "- Workflow completed: $(date -u)" >> "$GITHUB_STEP_SUMMARY"
-          

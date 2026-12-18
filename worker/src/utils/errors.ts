@@ -4,13 +4,15 @@
 
 export class WorkerHttpError extends Error {
   public readonly status: number;
+  public readonly code?: string;
   public readonly details?: unknown;
 
-  constructor(message: string, status = 400, details?: unknown) {
+  constructor(message: string, status = 400, details?: unknown, code?: string) {
     super(message);
     this.name = 'WorkerHttpError';
     this.status = status;
     this.details = details;
+    this.code = code;
   }
 }
 
@@ -38,6 +40,7 @@ export function errorResponse(
     return jsonResponse(
       {
         error: err.message,
+        ...(err.code ? { code: err.code } : {}),
         ...(err.details !== undefined ? { details: err.details } : {}),
       },
       err.status,
@@ -49,6 +52,7 @@ export function errorResponse(
   return jsonResponse(
     {
       error: 'An internal server error occurred while processing the request.',
+      code: 'INTERNAL_ERROR',
     },
     500,
     corsHeaders

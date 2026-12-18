@@ -5,7 +5,11 @@
 // ============================================================================
 
 import { authenticateRequest, type PublicKeyResolver } from './auth/firebaseAuth';
-import { createFirestoreRestStore } from './firestore/restClient';
+import {
+  assertWorkerFirestoreConfig,
+  createFirestoreRestStore,
+  getGoogleAccessToken,
+} from './firestore/restClient';
 import {
   handleOpenExamQuestion,
   handleStartExam,
@@ -33,6 +37,7 @@ const MAX_JSON_BODY_BYTES = 256 * 1024; // 256 KB strict payload cap
 export interface WorkerDependencies {
   envOverride?: Partial<WorkerEnv>;
   storeFactory?: (env: WorkerEnv) => FirestoreStore;
+  fetchFn?: typeof fetch;
   resolvePublicKey?: PublicKeyResolver;
   nowFn?: () => number;
 }
@@ -227,13 +232,44 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
         }
 
         try {
-          const store = deps?.storeFactory
-            ? deps.storeFactory(env)
-            : createFirestoreRestStore(env);
-          await store.queryCollection('users', [], { limit: 1 });
+          if (deps?.storeFactory) {
+            const store = deps.storeFactory(env);
+            await store.queryCollection('users', [], { limit: 1 });
+          } else {
+            assertWorkerFirestoreConfig(env);
+            await getGoogleAccessToken(env, deps?.fetchFn);
+            const store = createFirestoreRestStore(env, deps?.fetchFn);
+            await store.queryCollection('users', [], { limit: 1 });
+          }
           return jsonResponse({ status: 'ready' }, 200, corsHeaders);
-        } catch {
-          return jsonResponse({ error: 'Service unavailable.' }, 503, corsHeaders);
+        } catch (err) {
+          if (err instanceof WorkerHttpError) {
+            const code = err.code ?? 'FIRESTORE_READINESS_FAILED';
+            const status = err.status >= 400 && err.status < 600 ? err.status : 503;
+            console.error('[health-ready]', JSON.stringify({ code, status }));
+            return jsonResponse(
+              {
+                status: 'not_ready',
+                code,
+                error: err.message,
+              },
+              status,
+              corsHeaders
+            );
+          }
+          console.error(
+            '[health-ready]',
+            JSON.stringify({ code: 'FIRESTORE_READINESS_FAILED', status: 503 })
+          );
+          return jsonResponse(
+            {
+              status: 'not_ready',
+              code: 'FIRESTORE_READINESS_FAILED',
+              error: 'Firestore readiness check failed.',
+            },
+            503,
+            corsHeaders
+          );
         }
       }
 
@@ -241,7 +277,7 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
       const nowSec = Math.floor(now / 1000);
       const store = deps?.storeFactory
         ? deps.storeFactory(env)
-        : createFirestoreRestStore(env);
+        : createFirestoreRestStore(env, deps?.fetchFn);
 
       const actor = await authenticateRequest(
         request,

@@ -17,7 +17,12 @@ import type {
   QuestionPublic,
   QuizEvent,
 } from '../../shared/types';
-import { bytesToBase64Url } from '../src/auth/firebaseAuth';
+import { resolveWorkerSecretsFromEnv } from '../scripts/sync-secrets.mjs';
+import { bytesToBase64Url, decodeJwtPart } from '../src/auth/firebaseAuth';
+import {
+  buildFirestoreEndpoints,
+  resetFirestoreRestClientCachesForTests,
+} from '../src/firestore/restClient';
 import { createWorkerFetchHandler } from '../src/router';
 import type { FirestoreStore, QueryFilter, WorkerEnv } from '../src/types';
 import { MockFirestoreStore } from './mockStore';
@@ -1267,34 +1272,49 @@ test('7. Readiness Health Endpoint (/api/health/ready)', async () => {
   );
   assert.equal(postRes.status, 404);
 
-  // Firestore query failure -> generic 503 with zero credential/token/key/error leakage
-  const sensitiveError =
-    'OAuth token ya29.super-secret-token failed for firebase-adminsdk@ima-msn.iam.gserviceaccount.com -----BEGIN PRIVATE KEY----- MIIEvQIBADAN';
-  const failingStore: FirestoreStore = {
-    ...spyStore,
-    queryCollection: async () => {
-      throw new Error(sensitiveError);
-    },
+  // Unexpected Firestore error -> generic 503 with zero credential/token/key/error leakage in body OR logs
+  const loggedLines: string[] = [];
+  const origConsoleError = console.error;
+  console.error = (...args: unknown[]) => {
+    loggedLines.push(args.map((a) => String(a)).join(' '));
   };
-  const handlerFailingQuery = createWorkerFetchHandler({
-    envOverride: { WORKER_HEALTH_CHECK_SECRET: healthSecret },
-    storeFactory: () => failingStore,
-  });
-  const failQueryRes = await handlerFailingQuery(
-    new Request('https://worker.example/api/health/ready', {
-      method: 'GET',
-      headers: { 'X-Health-Check-Secret': healthSecret },
-    }),
-    BASE_ENV
-  );
-  assert.equal(failQueryRes.status, 503);
-  const failQueryText = await failQueryRes.text();
-  assert.deepEqual(JSON.parse(failQueryText), { error: 'Service unavailable.' });
-  assert.equal(failQueryText.includes('ya29.'), false);
-  assert.equal(failQueryText.includes('PRIVATE KEY'), false);
-  assert.equal(failQueryText.includes('gserviceaccount.com'), false);
+  try {
+    const sensitiveError =
+      'OAuth token ya29.super-secret-token failed for firebase-adminsdk@ima-msn.iam.gserviceaccount.com -----BEGIN PRIVATE KEY----- MIIEvQIBADAN';
+    const failingStore: FirestoreStore = {
+      ...spyStore,
+      queryCollection: async () => {
+        throw new Error(sensitiveError);
+      },
+    };
+    const handlerFailingQuery = createWorkerFetchHandler({
+      envOverride: { WORKER_HEALTH_CHECK_SECRET: healthSecret },
+      storeFactory: () => failingStore,
+    });
+    const failQueryRes = await handlerFailingQuery(
+      new Request('https://worker.example/api/health/ready', {
+        method: 'GET',
+        headers: { 'X-Health-Check-Secret': healthSecret },
+      }),
+      BASE_ENV
+    );
+    assert.equal(failQueryRes.status, 503);
+    const failQueryText = await failQueryRes.text();
+    assert.deepEqual(JSON.parse(failQueryText), {
+      status: 'not_ready',
+      code: 'FIRESTORE_READINESS_FAILED',
+      error: 'Firestore readiness check failed.',
+    });
+    const combinedOutput = `${failQueryText}\n${loggedLines.join('\n')}`;
+    assert.equal(combinedOutput.includes('ya29.'), false);
+    assert.equal(combinedOutput.includes('PRIVATE KEY'), false);
+    assert.equal(combinedOutput.includes('gserviceaccount.com'), false);
+    assert.equal(combinedOutput.includes(healthSecret), false);
+  } finally {
+    console.error = origConsoleError;
+  }
 
-  // Default createFirestoreRestStore() path when credentials are missing -> generic 503 without config leak
+  // Default createFirestoreRestStore() path when credentials are missing -> 503 WORKER_CREDENTIALS_MISSING
   const handlerRealStoreNoCreds = createWorkerFetchHandler({
     envOverride: { WORKER_HEALTH_CHECK_SECRET: healthSecret },
   });
@@ -1306,10 +1326,24 @@ test('7. Readiness Health Endpoint (/api/health/ready)', async () => {
     BASE_ENV
   );
   assert.equal(noCredsRes.status, 503);
-  const noCredsText = await noCredsRes.text();
-  assert.deepEqual(JSON.parse(noCredsText), { error: 'Service unavailable.' });
-  assert.equal(noCredsText.includes('FIREBASE_PRIVATE_KEY'), false);
-  assert.equal(noCredsText.includes('FIREBASE_SERVICE_ACCOUNT_EMAIL'), false);
+  const noCredsBody = (await noCredsRes.json()) as {
+    status: string;
+    code: string;
+    error: string;
+  };
+  assert.equal(noCredsBody.status, 'not_ready');
+  assert.equal(noCredsBody.code, 'WORKER_CREDENTIALS_MISSING');
+
+  // Unauthenticated caller NEVER sees internal diagnostic details even when Worker creds are missing
+  const unauthBrokenCredsRes = await handlerRealStoreNoCreds(
+    new Request('https://worker.example/api/health/ready', {
+      method: 'GET',
+      headers: { 'X-Health-Check-Secret': 'wrong-secret' },
+    }),
+    BASE_ENV
+  );
+  assert.equal(unauthBrokenCredsRes.status, 401);
+  assert.deepEqual(await unauthBrokenCredsRes.json(), { error: 'Unauthorized.' });
 
   // Existing /health endpoint remains unaffected without secret
   const healthRes = await handlerWithSecret(
@@ -1323,4 +1357,345 @@ test('7. Readiness Health Endpoint (/api/health/ready)', async () => {
     zeroCostWorker: true,
   });
 });
+
+test('8. Google OAuth2 RS256 Signing, Firestore REST Endpoint & Diagnostic Classification', async () => {
+  resetFirestoreRestClientCachesForTests();
+
+  const keys = await createEphemeralRsaKeys();
+  const pkcs8Buf = await webcrypto.subtle.exportKey('pkcs8', keys.privateKey);
+  const pkcs8Base64 = Buffer.from(pkcs8Buf).toString('base64');
+  const wrappedLines = pkcs8Base64.match(/.{1,64}/g)?.join('\\n') ?? pkcs8Base64;
+  // Intentionally wrap in quotes with escaped \n newlines to verify PEM normalization
+  const quotedEscapedPem = `"-----BEGIN PRIVATE KEY-----\\n${wrappedLines}\\n-----END PRIVATE KEY-----\\n"`;
+
+  const saEmail = 'ima-msn-quiz-worker@ima-msn-national.iam.gserviceaccount.com';
+  const healthSecret = 'health-check-secret-e2e-2026';
+  const expectedEndpoints = buildFirestoreEndpoints(PROJECT_ID, DATABASE_ID);
+  assert.equal(
+    expectedEndpoints.baseUrl,
+    `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents`
+  );
+
+  // 1) Full end-to-end OAuth2 + Firestore REST readiness success (even with 0 user documents)
+  let oauthCalls = 0;
+  let firestoreCalls = 0;
+  let verifiedAssertionPayload: Record<string, unknown> | null = null;
+  let observedFirestoreUrl = '';
+  let observedFirestoreBody: Record<string, unknown> | null = null;
+  let observedBearer = '';
+
+  const okFetch: typeof fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (url === 'https://oauth2.googleapis.com/token') {
+      oauthCalls += 1;
+      const bodyParams = new URLSearchParams(String(init?.body ?? ''));
+      assert.equal(bodyParams.get('grant_type'), 'urn:ietf:params:oauth:grant-type:jwt-bearer');
+      const assertion = bodyParams.get('assertion') ?? '';
+      const [h, p, s] = assertion.split('.');
+      assert.ok(h && p && s);
+      const validSig = await webcrypto.subtle.verify(
+        'RSASSA-PKCS1-v1_5',
+        keys.publicKey,
+        Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64'),
+        new TextEncoder().encode(`${h}.${p}`)
+      );
+      assert.equal(validSig, true);
+      verifiedAssertionPayload = decodeJwtPart(p);
+      return new Response(
+        JSON.stringify({ access_token: 'ya29.mock-access-token-1', expires_in: 3600 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (url.startsWith('https://firestore.googleapis.com/')) {
+      firestoreCalls += 1;
+      observedFirestoreUrl = url;
+      observedBearer = String((init?.headers as Record<string, string>)?.Authorization ?? '');
+      observedFirestoreBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      // Empty collection returns readTime entry without user records
+      return new Response(JSON.stringify([{ readTime: '2026-12-18T00:00:00Z' }]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    throw new Error(`Unexpected fetch URL: ${url}`);
+  };
+
+  const saEnv: Partial<WorkerEnv> = {
+    FIREBASE_SERVICE_ACCOUNT_EMAIL: saEmail,
+    FIREBASE_PRIVATE_KEY: quotedEscapedPem,
+    WORKER_HEALTH_CHECK_SECRET: healthSecret,
+  };
+  const okHandler = createWorkerFetchHandler({ envOverride: saEnv, fetchFn: okFetch });
+
+  const ready1 = await okHandler(
+    new Request('https://worker.example/api/health/ready', {
+      method: 'GET',
+      headers: { 'X-Health-Check-Secret': healthSecret },
+    }),
+    BASE_ENV
+  );
+  assert.equal(ready1.status, 200);
+  assert.deepEqual(await ready1.json(), { status: 'ready' });
+  assert.equal(oauthCalls, 1);
+  assert.equal(firestoreCalls, 1);
+  assert.equal(verifiedAssertionPayload?.['iss'], saEmail);
+  assert.equal(verifiedAssertionPayload?.['scope'], 'https://www.googleapis.com/auth/datastore');
+  assert.equal(verifiedAssertionPayload?.['aud'], 'https://oauth2.googleapis.com/token');
+  assert.equal(observedFirestoreUrl, `${expectedEndpoints.baseUrl}:runQuery`);
+  assert.equal(observedBearer, 'Bearer ya29.mock-access-token-1');
+  assert.deepEqual(observedFirestoreBody, {
+    structuredQuery: {
+      from: [{ collectionId: 'users' }],
+      limit: 1,
+    },
+  });
+
+  // Second readiness call reuses cached OAuth token (oauthCalls stays 1)
+  const ready2 = await okHandler(
+    new Request('https://worker.example/api/health/ready', {
+      method: 'GET',
+      headers: { 'X-Health-Check-Secret': healthSecret },
+    }),
+    BASE_ENV
+  );
+  assert.equal(ready2.status, 200);
+  assert.equal(oauthCalls, 1);
+  assert.equal(firestoreCalls, 2);
+
+  // 2) Firestore 401 invalidates cache & refreshes OAuth token automatically
+  let tokenCounter = 1;
+  let forceFirst401 = true;
+  const retry401Handler = createWorkerFetchHandler({
+    envOverride: saEnv,
+    fetchFn: async (input) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (url === 'https://oauth2.googleapis.com/token') {
+        tokenCounter += 1;
+        return new Response(
+          JSON.stringify({ access_token: `ya29.refreshed-${tokenCounter}`, expires_in: 3600 }),
+          { status: 200 }
+        );
+      }
+      if (forceFirst401) {
+        forceFirst401 = false;
+        return new Response(
+          JSON.stringify({ error: { code: 401, message: 'Invalid Credentials', status: 'UNAUTHENTICATED' } }),
+          { status: 401 }
+        );
+      }
+      return new Response(JSON.stringify([{ readTime: '2026-12-18T00:00:00Z' }]), { status: 200 });
+    },
+  });
+  const recoveredRes = await retry401Handler(
+    new Request('https://worker.example/api/health/ready', {
+      method: 'GET',
+      headers: { 'X-Health-Check-Secret': healthSecret },
+    }),
+    BASE_ENV
+  );
+  assert.equal(recoveredRes.status, 200);
+  assert.equal(tokenCounter, 2);
+
+  // 3) Invalid PEM format -> INVALID_PRIVATE_KEY (503)
+  resetFirestoreRestClientCachesForTests();
+  const badPemHandler = createWorkerFetchHandler({
+    envOverride: {
+      ...saEnv,
+      FIREBASE_PRIVATE_KEY: '-----BEGIN RSA PRIVATE KEY-----\nnot-pkcs8\n-----END RSA PRIVATE KEY-----',
+    },
+  });
+  const badPemRes = await badPemHandler(
+    new Request('https://worker.example/api/health/ready', {
+      method: 'GET',
+      headers: { 'X-Health-Check-Secret': healthSecret },
+    }),
+    BASE_ENV
+  );
+  assert.equal(badPemRes.status, 503);
+  assert.equal(((await badPemRes.json()) as { code: string }).code, 'INVALID_PRIVATE_KEY');
+
+  // 4) OAuth invalid_grant (Invalid JWT Signature) -> OAUTH_INVALID_JWT_SIGNATURE (503)
+  const loggedDiagnostics: string[] = [];
+  const origErr = console.error;
+  console.error = (...args: unknown[]) => {
+    loggedDiagnostics.push(args.map((a) => String(a)).join(' '));
+  };
+  try {
+    resetFirestoreRestClientCachesForTests();
+    const badSigHandler = createWorkerFetchHandler({
+      envOverride: saEnv,
+      fetchFn: async () =>
+        new Response(
+          JSON.stringify({ error: 'invalid_grant', error_description: 'Invalid JWT Signature.' }),
+          { status: 400 }
+        ),
+    });
+    const badSigRes = await badSigHandler(
+      new Request('https://worker.example/api/health/ready', {
+        method: 'GET',
+        headers: { 'X-Health-Check-Secret': healthSecret },
+      }),
+      BASE_ENV
+    );
+    assert.equal(badSigRes.status, 503);
+    assert.equal(((await badSigRes.json()) as { code: string }).code, 'OAUTH_INVALID_JWT_SIGNATURE');
+
+    // 5) Firestore 403 IAM permission denied -> FIRESTORE_IAM_PERMISSION_DENIED
+    resetFirestoreRestClientCachesForTests();
+    const iamDeniedHandler = createWorkerFetchHandler({
+      envOverride: saEnv,
+      fetchFn: async (input) => {
+        const url = typeof input === 'string' ? input : input.url;
+        if (url === 'https://oauth2.googleapis.com/token') {
+          return new Response(JSON.stringify({ access_token: 'ya29.tok', expires_in: 3600 }), {
+            status: 200,
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 403,
+              message: 'Missing or insufficient permissions.',
+              status: 'PERMISSION_DENIED',
+            },
+          }),
+          { status: 403 }
+        );
+      },
+    });
+    const iamRes = await iamDeniedHandler(
+      new Request('https://worker.example/api/health/ready', {
+        method: 'GET',
+        headers: { 'X-Health-Check-Secret': healthSecret },
+      }),
+      BASE_ENV
+    );
+    assert.equal(iamRes.status, 503);
+    assert.equal(((await iamRes.json()) as { code: string }).code, 'FIRESTORE_IAM_PERMISSION_DENIED');
+
+    // 6) Firestore 403 API disabled -> FIRESTORE_API_DISABLED
+    resetFirestoreRestClientCachesForTests();
+    const apiDisabledHandler = createWorkerFetchHandler({
+      envOverride: saEnv,
+      fetchFn: async (input) => {
+        const url = typeof input === 'string' ? input : input.url;
+        if (url === 'https://oauth2.googleapis.com/token') {
+          return new Response(JSON.stringify({ access_token: 'ya29.tok', expires_in: 3600 }), {
+            status: 200,
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 403,
+              message: 'Cloud Firestore API has not been used in project ima-msn-national before or it is disabled.',
+              status: 'PERMISSION_DENIED',
+            },
+          }),
+          { status: 403 }
+        );
+      },
+    });
+    const disabledRes = await apiDisabledHandler(
+      new Request('https://worker.example/api/health/ready', {
+        method: 'GET',
+        headers: { 'X-Health-Check-Secret': healthSecret },
+      }),
+      BASE_ENV
+    );
+    assert.equal(disabledRes.status, 503);
+    assert.equal(((await disabledRes.json()) as { code: string }).code, 'FIRESTORE_API_DISABLED');
+
+    // 7) Firestore 404 database not found -> FIRESTORE_DATABASE_NOT_FOUND
+    resetFirestoreRestClientCachesForTests();
+    const dbNotFoundHandler = createWorkerFetchHandler({
+      envOverride: saEnv,
+      fetchFn: async (input) => {
+        const url = typeof input === 'string' ? input : input.url;
+        if (url === 'https://oauth2.googleapis.com/token') {
+          return new Response(JSON.stringify({ access_token: 'ya29.tok', expires_in: 3600 }), {
+            status: 200,
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 404,
+              message: `Database projects/${PROJECT_ID}/databases/${DATABASE_ID} does not exist.`,
+              status: 'NOT_FOUND',
+            },
+          }),
+          { status: 404 }
+        );
+      },
+    });
+    const db404Res = await dbNotFoundHandler(
+      new Request('https://worker.example/api/health/ready', {
+        method: 'GET',
+        headers: { 'X-Health-Check-Secret': healthSecret },
+      }),
+      BASE_ENV
+    );
+    assert.equal(db404Res.status, 503);
+    assert.equal(((await db404Res.json()) as { code: string }).code, 'FIRESTORE_DATABASE_NOT_FOUND');
+
+    // Verify no private key, token, email, or secret ever appeared in console.error diagnostics
+    const allLogs = loggedDiagnostics.join('\n');
+    assert.equal(allLogs.includes('BEGIN PRIVATE KEY'), false);
+    assert.equal(allLogs.includes('ya29.'), false);
+    assert.equal(allLogs.includes(saEmail), false);
+    assert.equal(allLogs.includes(healthSecret), false);
+  } finally {
+    console.error = origErr;
+    resetFirestoreRestClientCachesForTests();
+  }
+});
+
+test('9. Deployment Secret Sync Resolver (Dedicated & Service-Account JSON Fallback)', () => {
+  const samplePem = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCtest\n-----END PRIVATE KEY-----';
+
+  // Case 1: Dedicated secrets
+  const dedicated = resolveWorkerSecretsFromEnv({
+    FIREBASE_SERVICE_ACCOUNT_EMAIL: 'worker@ima-msn-national.iam.gserviceaccount.com',
+    FIREBASE_PRIVATE_KEY: `"${samplePem.replace(/\n/g, '\\n')}"`,
+    WORKER_HEALTH_CHECK_SECRET: 'super-secret-health-key',
+  });
+  assert.equal(dedicated.sourceMode, 'dedicated');
+  assert.equal(
+    dedicated.secrets.FIREBASE_SERVICE_ACCOUNT_EMAIL,
+    'worker@ima-msn-national.iam.gserviceaccount.com'
+  );
+  assert.equal(dedicated.secrets.FIREBASE_PRIVATE_KEY, samplePem);
+  assert.equal(dedicated.secrets.WORKER_HEALTH_CHECK_SECRET, 'super-secret-health-key');
+
+  // Case 2: Fallback extraction from FIREBASE_SERVICE_ACCOUNT JSON
+  const fromJson = resolveWorkerSecretsFromEnv({
+    FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
+      type: 'service_account',
+      project_id: PROJECT_ID,
+      client_email: 'firebase-admin@ima-msn-national.iam.gserviceaccount.com',
+      private_key: samplePem,
+    }),
+    WORKER_HEALTH_CHECK_SECRET: 'super-secret-health-key',
+  });
+  assert.equal(fromJson.sourceMode, 'service-account-json');
+  assert.equal(
+    fromJson.secrets.FIREBASE_SERVICE_ACCOUNT_EMAIL,
+    'firebase-admin@ima-msn-national.iam.gserviceaccount.com'
+  );
+  assert.equal(fromJson.secrets.FIREBASE_PRIVATE_KEY, samplePem);
+
+  // Case 3: Missing WORKER_HEALTH_CHECK_SECRET rejects cleanly
+  assert.throws(
+    () =>
+      resolveWorkerSecretsFromEnv({
+        FIREBASE_SERVICE_ACCOUNT_EMAIL: 'worker@ima-msn-national.iam.gserviceaccount.com',
+        FIREBASE_PRIVATE_KEY: samplePem,
+      }),
+    /WORKER_HEALTH_CHECK_SECRET/
+  );
+});
+
 

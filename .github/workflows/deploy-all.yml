@@ -1,0 +1,139 @@
+
+name: Deploy IMA MSN Quiz Platform
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate and Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Frontend type check
+        run: npm run lint
+
+      - name: Worker type check
+        run: npm run lint:worker
+
+      - name: Shared tests
+        run: npm test
+
+      - name: Worker tests
+        run: npm run test:worker
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Build Worker
+        run: npm run build:worker
+
+  deploy_worker:
+    name: Deploy Cloudflare Worker
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy --config worker/wrangler.toml
+
+  deploy_hosting:
+    name: Deploy Firebase Hosting
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build website
+        run: npm run build
+
+      - name: Authenticate with Google
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
+
+      - name: Deploy Firebase Hosting
+        run: |
+          npx --yes firebase-tools deploy \
+            --only hosting \
+            --project ima-msn-national \
+            --non-interactive
+
+  verify_backend:
+    name: Verify Deployment
+    needs:
+      - deploy_worker
+      - deploy_hosting
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Worker health
+        run: |
+          curl --fail --silent --show-error \
+            --max-time 20 \
+            https://ima-msn-quiz-api.theprogrammerdevansh.workers.dev/health
+
+      - name: Check Firestore connectivity
+        env:
+          HEALTH_SECRET: ${{ secrets.WORKER_HEALTH_CHECK_SECRET }}
+        run: |
+          if [ -z "$HEALTH_SECRET" ]; then
+            echo "::error::WORKER_HEALTH_CHECK_SECRET is missing."
+            exit 1
+          fi
+
+          CODE=$(curl --silent --show-error \
+            --output response.json \
+            --write-out "%{http_code}" \
+            --max-time 30 \
+            --header "X-Health-Check-Secret: $HEALTH_SECRET" \
+            https://ima-msn-quiz-api.theprogrammerdevansh.workers.dev/api/health/ready)
+
+          if [ "$CODE" != "200" ] || ! grep -q '"status":"ready"' response.json; then
+            echo "::error::Firestore readiness check failed. HTTP $CODE"
+            cat response.json
+            exit 1
+          fi
+
+          echo "Cloudflare Worker and Firestore are ready."
+          

@@ -1,0 +1,78 @@
+
+name: Backend Health Monitor
+
+on:
+  workflow_dispatch:
+
+  schedule:
+    # Every 6 hours
+    - cron: "0 */6 * * *"
+
+  push:
+    branches:
+      - main
+    paths:
+      - "worker/**"
+      - ".github/workflows/backend-health-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-health-monitor
+  cancel-in-progress: true
+
+jobs:
+  health-check:
+    name: Check Cloudflare and Firestore
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check Cloudflare Worker
+        run: |
+          echo "Checking Cloudflare Worker..."
+          curl --fail --silent --show-error \
+            --max-time 20 \
+            https://ima-msn-quiz-api.theprogrammerdevansh.workers.dev/health
+
+      - name: Check authenticated Firestore connectivity
+        env:
+          HEALTH_SECRET: ${{ secrets.WORKER_HEALTH_CHECK_SECRET }}
+        run: |
+          if [ -z "$HEALTH_SECRET" ]; then
+            echo "::error::WORKER_HEALTH_CHECK_SECRET is not configured."
+            exit 1
+          fi
+
+          echo "Checking authenticated Firestore connectivity..."
+
+          HTTP_CODE=$(curl --silent --show-error \
+            --output response.json \
+            --write-out "%{http_code}" \
+            --max-time 30 \
+            --request GET \
+            --header "X-Health-Check-Secret: $HEALTH_SECRET" \
+            https://ima-msn-quiz-api.theprogrammerdevansh.workers.dev/api/health/ready)
+
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "::error::Backend readiness check failed. HTTP $HTTP_CODE"
+            cat response.json
+            exit 1
+          fi
+
+          if ! grep -q '"status":"ready"' response.json; then
+            echo "::error::Unexpected backend readiness response."
+            exit 1
+          fi
+
+          echo "Worker and Firestore connectivity verified."
+
+      - name: Health check summary
+        if: always()
+        run: |
+          echo "## Backend Health Check" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Cloudflare Worker: Checked" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Firestore connectivity: See previous step" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Workflow completed: $(date -u)" >> "$GITHUB_STEP_SUMMARY"
+          

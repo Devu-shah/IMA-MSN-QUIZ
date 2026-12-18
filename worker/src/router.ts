@@ -17,6 +17,10 @@ import {
   handleSubmitExamSession,
 } from './handlers/examHandlers';
 import {
+  handleAdminReviewIntegritySession,
+  handleLogIntegrityEvent,
+} from './handlers/integrityHandlers';
+import {
   handleJoinLiveQuiz,
   handleLiveHostAction,
   handleSubmitLiveAnswer,
@@ -103,6 +107,8 @@ function matchPath(
   | { handler: 'QM_CONTROL'; quizId: string }
   | { handler: 'QM_PREPARE_RESULTS'; quizId: string }
   | { handler: 'ADMIN_DECIDE_REPORT'; quizId: string }
+  | { handler: 'INTEGRITY_LOG_EVENT' }
+  | { handler: 'ADMIN_REVIEW_INTEGRITY'; sessionId: string }
   | null {
   const normalized = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 
@@ -172,6 +178,18 @@ function matchPath(
   const adminDecide = /^\/api\/admin\/reports\/([^/]+)\/decide$/.exec(normalized);
   if (adminDecide && method === 'POST') {
     return { handler: 'ADMIN_DECIDE_REPORT', quizId: decodeURIComponent(adminDecide[1]) };
+  }
+
+  if (normalized === '/api/integrity/events' && method === 'POST') {
+    return { handler: 'INTEGRITY_LOG_EVENT' };
+  }
+
+  const adminIntegrityReview = /^\/api\/admin\/integrity\/([^/]+)\/review$/.exec(normalized);
+  if (adminIntegrityReview && method === 'POST') {
+    return {
+      handler: 'ADMIN_REVIEW_INTEGRITY',
+      sessionId: decodeURIComponent(adminIntegrityReview[1]),
+    };
   }
 
   return null;
@@ -354,7 +372,14 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
           return jsonResponse(data, 200, corsHeaders);
         }
         case 'PARTICIPANT_REGISTER': {
-          const data = await handleRegisterForQuiz({ store, actor, quizId: route.quizId, now });
+          const body = await readJsonBody(request);
+          const data = await handleRegisterForQuiz({
+            store,
+            actor,
+            quizId: route.quizId,
+            body,
+            now,
+          });
           return jsonResponse(data, 200, corsHeaders);
         }
         case 'PARTICIPANT_RESULTS': {
@@ -380,6 +405,22 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
             store,
             actor,
             quizId: route.quizId,
+            body,
+            now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'INTEGRITY_LOG_EVENT': {
+          const body = await readJsonBody(request);
+          const data = await handleLogIntegrityEvent({ store, actor, body, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'ADMIN_REVIEW_INTEGRITY': {
+          const body = await readJsonBody(request);
+          const data = await handleAdminReviewIntegritySession({
+            store,
+            actor,
+            sessionId: route.sessionId,
             body,
             now,
           });

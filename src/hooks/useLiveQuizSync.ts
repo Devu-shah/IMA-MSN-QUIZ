@@ -422,6 +422,10 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
             instructions: quizEvent.instructions,
             status: quizEvent.status,
             resultApprovalStatus: quizEvent.resultApprovalStatus,
+            securityMode:
+              quizEvent.config.securityMode ??
+              quizEvent.config.integrityPolicy.securityMode ??
+              'ENHANCED',
             integrityPolicy: quizEvent.config.integrityPolicy,
             scoring: quizEvent.config.scoring,
           }
@@ -464,6 +468,12 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
         leaderboard: visibleLb,
         myLeaderboardEntry: myLbEntry,
         integrityRiskLevel: baseSeed?.integrityRiskLevel ?? 'NORMAL',
+        ...(baseSeed?.sessionConflictDetected
+          ? {
+              sessionConflictDetected: baseSeed.sessionConflictDetected,
+              sessionConflictNotice: baseSeed.sessionConflictNotice,
+            }
+          : {}),
       };
 
       setConnectionStatus('CONNECTED');

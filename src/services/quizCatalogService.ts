@@ -29,10 +29,12 @@ import {
   type ParticipantQuizFeedResponse,
   type ParticipantQuizSummary,
 } from '../../shared/quizFeeds';
+import { getIntegrityPolicyForSecurityMode } from '../../shared/integrity';
 import { evaluateExamReadiness } from '../../shared/readiness';
 import type {
   AnswerKeyRecord,
   ExaminationConfig,
+  ExaminationSecurityMode,
   IntegritySummary,
   PaginatedResponse,
   PublicUser,
@@ -350,12 +352,20 @@ export async function getParticipantQuizFeed(params: {
   }
 }
 
+export interface RegistrationConsentSubmission {
+  accepted: boolean;
+  policyVersion: string;
+  policyContentHash: string;
+}
+
 export async function registerForQuiz(
   quizId: string,
-  _user: PublicUser
+  _user: PublicUser,
+  consent: RegistrationConsentSubmission
 ): Promise<RegistrationRecord> {
   const res = await workerPost<{ registration: RegistrationRecord }>(
-    `/api/participant/quizzes/${encodeURIComponent(quizId)}/register`
+    `/api/participant/quizzes/${encodeURIComponent(quizId)}/register`,
+    { consent }
   );
   return res.registration;
 }
@@ -392,6 +402,7 @@ export async function listAssignedQuizzes(
 ): Promise<AssignedQuizSummary[]> {
   const db = getDbOrThrow();
   const maxQuizzes = Math.max(1, Math.min(100, options?.limit ?? 50));
+  const qmActorId = actor.uid || actor.id;
   try {
     const quizzes =
       actor.role === 'ADMIN'
@@ -414,7 +425,7 @@ export async function listAssignedQuizzes(
               const snap = await getDocs(
                 query(
                   collection(db, 'quizzes'),
-                  where('assignedQuizMasterIds', 'array-contains', actor.id),
+                  where('assignedQuizMasterIds', 'array-contains', qmActorId),
                   orderBy('updatedAt', 'desc'),
                   limit(maxQuizzes)
                 )
@@ -425,7 +436,7 @@ export async function listAssignedQuizzes(
               const snap = await getDocs(
                 query(
                   collection(db, 'quizzes'),
-                  where('assignedQuizMasterIds', 'array-contains', actor.id),
+                  where('assignedQuizMasterIds', 'array-contains', qmActorId),
                   limit(maxQuizzes)
                 )
               );
@@ -546,6 +557,14 @@ export async function updateQuizConfig(
       incomingConfig.mode === 'SYNCHRONIZED' || incomingConfig.mode === 'INDIVIDUAL'
         ? incomingConfig.mode
         : quiz.config.mode,
+    securityMode: (() => {
+      const candidate =
+        incomingConfig.securityMode ?? incomingIntegrity.securityMode;
+      if (candidate === 'STANDARD' || candidate === 'ENHANCED' || candidate === 'STRICT') {
+        return candidate;
+      }
+      return quiz.config.securityMode ?? quiz.config.integrityPolicy.securityMode ?? 'ENHANCED';
+    })(),
     totalDurationSeconds,
     defaultQuestionTimerSeconds:
       Number(incomingConfig.defaultQuestionTimerSeconds) >= 10
@@ -559,10 +578,22 @@ export async function updateQuizConfig(
       typeof incomingConfig.randomizeOptions === 'boolean'
         ? incomingConfig.randomizeOptions
         : quiz.config.randomizeOptions,
-    allowRevisiting:
-      typeof incomingConfig.allowRevisiting === 'boolean'
+    allowRevisiting: (() => {
+      const nextMode =
+        incomingConfig.securityMode ??
+        incomingIntegrity.securityMode ??
+        quiz.config.securityMode ??
+        quiz.config.integrityPolicy.securityMode ??
+        'ENHANCED';
+      if (nextMode === 'STRICT') return false;
+      return typeof incomingConfig.allowRevisiting === 'boolean'
         ? incomingConfig.allowRevisiting
-        : quiz.config.allowRevisiting,
+        : quiz.config.allowRevisiting;
+    })(),
+    allowMultipleAttempts:
+      typeof incomingConfig.allowMultipleAttempts === 'boolean'
+        ? incomingConfig.allowMultipleAttempts
+        : quiz.config.allowMultipleAttempts ?? false,
     autoSubmitOnDeadline:
       typeof incomingConfig.autoSubmitOnDeadline === 'boolean'
         ? incomingConfig.autoSubmitOnDeadline
@@ -624,33 +655,67 @@ export async function updateQuizConfig(
             ? Number(incomingScoring.maxScoreLimit)
             : quiz.config.scoring.maxScoreLimit,
     },
-    integrityPolicy: {
-      ...quiz.config.integrityPolicy,
-      requireFullscreen:
-        typeof incomingIntegrity.requireFullscreen === 'boolean'
-          ? incomingIntegrity.requireFullscreen
-          : quiz.config.integrityPolicy.requireFullscreen,
-      warningThreshold:
-        Number(incomingIntegrity.warningThreshold) > 0
-          ? Number(incomingIntegrity.warningThreshold)
-          : quiz.config.integrityPolicy.warningThreshold,
-      suspiciousThreshold:
-        Number(incomingIntegrity.suspiciousThreshold) > 0
-          ? Number(incomingIntegrity.suspiciousThreshold)
-          : quiz.config.integrityPolicy.suspiciousThreshold,
-      criticalThreshold:
-        Number(incomingIntegrity.criticalThreshold) > 0
-          ? Number(incomingIntegrity.criticalThreshold)
-          : quiz.config.integrityPolicy.criticalThreshold,
-      restrictCopyPaste:
-        typeof incomingIntegrity.restrictCopyPaste === 'boolean'
-          ? incomingIntegrity.restrictCopyPaste
-          : quiz.config.integrityPolicy.restrictCopyPaste,
-      enableDynamicWatermark:
-        typeof incomingIntegrity.enableDynamicWatermark === 'boolean'
-          ? incomingIntegrity.enableDynamicWatermark
-          : quiz.config.integrityPolicy.enableDynamicWatermark,
-    },
+    integrityPolicy: (() => {
+      const nextMode: ExaminationSecurityMode =
+        incomingConfig.securityMode === 'STANDARD' ||
+        incomingConfig.securityMode === 'ENHANCED' ||
+        incomingConfig.securityMode === 'STRICT'
+          ? incomingConfig.securityMode
+          : incomingIntegrity.securityMode === 'STANDARD' ||
+              incomingIntegrity.securityMode === 'ENHANCED' ||
+              incomingIntegrity.securityMode === 'STRICT'
+            ? incomingIntegrity.securityMode
+            : quiz.config.securityMode ?? quiz.config.integrityPolicy.securityMode ?? 'ENHANCED';
+
+      const basePolicy = getIntegrityPolicyForSecurityMode(nextMode, quiz.config.integrityPolicy);
+      const moderateThreshold =
+        Number(incomingIntegrity.moderateThreshold) > 0
+          ? Math.floor(Number(incomingIntegrity.moderateThreshold))
+          : basePolicy.moderateThreshold ?? basePolicy.warningThreshold;
+      const highThreshold =
+        Number(incomingIntegrity.highThreshold) > moderateThreshold
+          ? Math.floor(Number(incomingIntegrity.highThreshold))
+          : basePolicy.highThreshold ?? basePolicy.suspiciousThreshold;
+
+      return {
+        ...basePolicy,
+        securityMode: nextMode,
+        requireFullscreen:
+          typeof incomingIntegrity.requireFullscreen === 'boolean'
+            ? incomingIntegrity.requireFullscreen
+            : basePolicy.requireFullscreen,
+        moderateThreshold,
+        highThreshold,
+        warningThreshold:
+          Number(incomingIntegrity.warningThreshold) > 0
+            ? Number(incomingIntegrity.warningThreshold)
+            : moderateThreshold,
+        suspiciousThreshold:
+          Number(incomingIntegrity.suspiciousThreshold) > 0
+            ? Number(incomingIntegrity.suspiciousThreshold)
+            : highThreshold,
+        criticalThreshold:
+          Number(incomingIntegrity.criticalThreshold) > 0
+            ? Number(incomingIntegrity.criticalThreshold)
+            : Math.max(highThreshold + 5, basePolicy.criticalThreshold),
+        restrictCopyPaste:
+          typeof incomingIntegrity.restrictCopyPaste === 'boolean'
+            ? incomingIntegrity.restrictCopyPaste
+            : basePolicy.restrictCopyPaste,
+        enableDynamicWatermark:
+          typeof incomingIntegrity.enableDynamicWatermark === 'boolean'
+            ? incomingIntegrity.enableDynamicWatermark
+            : basePolicy.enableDynamicWatermark,
+        maxEventsPerMinute:
+          Number(incomingIntegrity.maxEventsPerMinute) >= 10
+            ? Math.min(180, Math.floor(Number(incomingIntegrity.maxEventsPerMinute)))
+            : basePolicy.maxEventsPerMinute,
+        requireAdminReviewOnHighRisk:
+          typeof incomingIntegrity.requireAdminReviewOnHighRisk === 'boolean'
+            ? incomingIntegrity.requireAdminReviewOnHighRisk
+            : basePolicy.requireAdminReviewOnHighRisk,
+      };
+    })(),
   };
 
   const now = Date.now();
@@ -1124,10 +1189,11 @@ export async function listQuestionBankPage(
         );
       }
 
+      const qbActorId = actor.uid || actor.id;
       return withIndexFallback(
         async () => {
           let ownQuery = query(
-            applyFilters(query(collection(db, 'question_bank'), where('ownerId', '==', actor.id))),
+            applyFilters(query(collection(db, 'question_bank'), where('ownerId', '==', qbActorId))),
             orderBy('updatedAt', 'desc'),
             orderBy(documentId(), 'desc')
           );
@@ -1167,7 +1233,7 @@ export async function listQuestionBankPage(
         },
         async () => {
           const [ownSnap, sharedSnap] = await Promise.all([
-            getDocs(query(collection(db, 'question_bank'), where('ownerId', '==', actor.id), limit(200))),
+            getDocs(query(collection(db, 'question_bank'), where('ownerId', '==', qbActorId), limit(200))),
             getDocs(
               query(
                 collection(db, 'question_bank'),

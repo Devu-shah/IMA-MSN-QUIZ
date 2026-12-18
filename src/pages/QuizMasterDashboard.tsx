@@ -12,7 +12,12 @@ import {
   Trophy,
   XCircle,
 } from 'lucide-react';
+import {
+  getIntegrityPolicyForSecurityMode,
+  SECURITY_MODE_PRESETS,
+} from '../../shared/integrity';
 import type {
+  ExaminationSecurityMode,
   IntegritySummary,
   QuestionWithKey,
   QuizEvent,
@@ -96,6 +101,13 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
   const [cfgLiveLeaderboard, setCfgLiveLeaderboard] = useState(false);
   const [cfgRequireFs, setCfgRequireFs] = useState(true);
   const [cfgWatermark, setCfgWatermark] = useState(true);
+  const [cfgRestrictCopyPaste, setCfgRestrictCopyPaste] = useState(true);
+  const [cfgSecurityMode, setCfgSecurityMode] = useState<ExaminationSecurityMode>('ENHANCED');
+  const [cfgAllowMultipleAttempts, setCfgAllowMultipleAttempts] = useState(false);
+  const [cfgModerateThreshold, setCfgModerateThreshold] = useState('4');
+  const [cfgHighThreshold, setCfgHighThreshold] = useState('9');
+  const [cfgMaxEventsPerMinute, setCfgMaxEventsPerMinute] = useState('45');
+  const [cfgRequireAdminReview, setCfgRequireAdminReview] = useState(true);
   const [savingConfig, setSavingConfig] = useState(false);
   const [preparingResults, setPreparingResults] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
@@ -149,8 +161,29 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
       setCfgShowScore(q.config.showScoreAfterApproval);
       setCfgLeaderboard(q.config.leaderboardEnabled);
       setCfgLiveLeaderboard(q.config.showLiveLeaderboard);
+      const resolvedMode: ExaminationSecurityMode =
+        q.config.securityMode ?? q.config.integrityPolicy.securityMode ?? 'ENHANCED';
+      setCfgSecurityMode(resolvedMode);
+      setCfgAllowMultipleAttempts(Boolean(q.config.allowMultipleAttempts));
       setCfgRequireFs(q.config.integrityPolicy.requireFullscreen);
       setCfgWatermark(q.config.integrityPolicy.enableDynamicWatermark);
+      setCfgRestrictCopyPaste(q.config.integrityPolicy.restrictCopyPaste);
+      setCfgModerateThreshold(
+        String(
+          q.config.integrityPolicy.moderateThreshold ??
+            q.config.integrityPolicy.warningThreshold ??
+            4
+        )
+      );
+      setCfgHighThreshold(
+        String(
+          q.config.integrityPolicy.highThreshold ??
+            q.config.integrityPolicy.suspiciousThreshold ??
+            9
+        )
+      );
+      setCfgMaxEventsPerMinute(String(q.config.integrityPolicy.maxEventsPerMinute ?? 45));
+      setCfgRequireAdminReview(q.config.integrityPolicy.requireAdminReviewOnHighRisk !== false);
     } catch (err) {
       showFeedback('error', err instanceof Error ? err.message : 'Failed to load quiz workspace.');
     }
@@ -218,11 +251,13 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
           instructions: cfgInstructions,
           config: {
             mode: cfgMode,
+            securityMode: cfgSecurityMode,
             totalDurationSeconds: Math.max(60, Math.round((Number(cfgDurationMin) || 30) * 60)),
             defaultQuestionTimerSeconds: Math.max(10, Number(cfgQuestionTimer) || 45),
             randomizeQuestions: cfgRandomQ,
             randomizeOptions: cfgRandomOpt,
-            allowRevisiting: cfgAllowRevisit,
+            allowRevisiting: cfgSecurityMode === 'STRICT' ? false : cfgAllowRevisit,
+            allowMultipleAttempts: cfgAllowMultipleAttempts,
             autoSubmitOnDeadline: cfgAutoSubmit,
             answerDisclosurePolicy: cfgDisclosure,
             showScoreAfterApproval: cfgShowScore,
@@ -237,8 +272,17 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
               maxScoreLimit: cfgMaxScore === '' ? null : Number(cfgMaxScore),
             },
             integrityPolicy: {
+              securityMode: cfgSecurityMode,
               requireFullscreen: cfgRequireFs,
+              restrictCopyPaste: cfgRestrictCopyPaste,
               enableDynamicWatermark: cfgWatermark,
+              moderateThreshold: Math.max(1, Number(cfgModerateThreshold) || 4),
+              highThreshold: Math.max(
+                (Number(cfgModerateThreshold) || 4) + 1,
+                Number(cfgHighThreshold) || 9
+              ),
+              maxEventsPerMinute: Math.max(10, Math.min(180, Number(cfgMaxEventsPerMinute) || 45)),
+              requireAdminReviewOnHighRisk: cfgRequireAdminReview,
             },
           },
         },
@@ -681,11 +725,26 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={cfgAllowRevisit}
+                      checked={cfgSecurityMode === 'STRICT' ? false : cfgAllowRevisit}
+                      disabled={cfgSecurityMode === 'STRICT'}
                       onChange={(e) => setCfgAllowRevisit(e.target.checked)}
+                      className="accent-[#66D6CB] disabled:opacity-40"
+                    />
+                    Allow revisiting previous questions{' '}
+                    {cfgSecurityMode === 'STRICT' && (
+                      <span className="font-mono text-[10px] text-amber-300">
+                        (Locked forward-only in Strict mode)
+                      </span>
+                    )}
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={cfgAllowMultipleAttempts}
+                      onChange={(e) => setCfgAllowMultipleAttempts(e.target.checked)}
                       className="accent-[#66D6CB]"
                     />
-                    Allow revisiting previous questions
+                    Allow multiple attempts per participant (disabled by default)
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -704,6 +763,15 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                       className="accent-[#66D6CB]"
                     />
                     Request fullscreen mode before examination start
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={cfgRestrictCopyPaste}
+                      onChange={(e) => setCfgRestrictCopyPaste(e.target.checked)}
+                      className="accent-[#66D6CB]"
+                    />
+                    Restrict copy, cut, paste, and right-click context menu
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -779,6 +847,133 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                     </label>
                   </div>
                 </div>
+              </div>
+
+              {/* Configurable Security Mode & Review Thresholds */}
+              <div className="border-t border-[#75838A]/25 pt-5 space-y-4">
+                <div>
+                  <h3 className="font-display text-lg font-bold uppercase tracking-wide text-[#E8E8DE]">
+                    Security Mode &amp; Monitoring Policy
+                  </h3>
+                  <p className="text-xs text-[#A6B1B6]">
+                    Select a preset security tier or fine-tune suspicious-activity thresholds and
+                    telemetry rate limits.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  {(['STANDARD', 'ENHANCED', 'STRICT'] as ExaminationSecurityMode[]).map(
+                    (modeKey) => {
+                      const preset = SECURITY_MODE_PRESETS[modeKey];
+                      const active = cfgSecurityMode === modeKey;
+                      return (
+                        <button
+                          key={modeKey}
+                          type="button"
+                          onClick={() => {
+                            const nextPolicy = getIntegrityPolicyForSecurityMode(modeKey);
+                            setCfgSecurityMode(modeKey);
+                            setCfgRequireFs(nextPolicy.requireFullscreen);
+                            setCfgRestrictCopyPaste(nextPolicy.restrictCopyPaste);
+                            setCfgWatermark(nextPolicy.enableDynamicWatermark);
+                            setCfgModerateThreshold(String(nextPolicy.moderateThreshold ?? 4));
+                            setCfgHighThreshold(String(nextPolicy.highThreshold ?? 9));
+                            setCfgMaxEventsPerMinute(String(nextPolicy.maxEventsPerMinute ?? 45));
+                            setCfgRequireAdminReview(
+                              nextPolicy.requireAdminReviewOnHighRisk !== false
+                            );
+                            if (modeKey === 'STRICT') {
+                              setCfgAllowRevisit(false);
+                            }
+                          }}
+                          className={`rounded-sm border p-3.5 text-left transition-colors ${
+                            active
+                              ? 'border-[#B9D96B] bg-[#B9D96B]/10 text-[#E8E8DE]'
+                              : 'border-[#75838A]/35 bg-[#111B20] text-[#A6B1B6] hover:border-[#66D6CB]/60'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-bold uppercase text-[#E8E8DE]">
+                              {preset.label}
+                            </span>
+                            {active && (
+                              <span className="font-mono text-[10px] font-bold uppercase text-[#B9D96B]">
+                                Active
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1.5 text-[11px] leading-relaxed text-[#A6B1B6]">
+                            {preset.description}
+                          </p>
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div>
+                    <label
+                      htmlFor="cfg-mod-thresh"
+                      className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A6B1B6]"
+                    >
+                      Moderate Risk Threshold
+                    </label>
+                    <input
+                      id="cfg-mod-thresh"
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={cfgModerateThreshold}
+                      onChange={(e) => setCfgModerateThreshold(e.target.value)}
+                      className={`${darkInput} min-h-[40px] font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="cfg-high-thresh"
+                      className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A6B1B6]"
+                    >
+                      High Risk Threshold
+                    </label>
+                    <input
+                      id="cfg-high-thresh"
+                      type="number"
+                      min={2}
+                      max={200}
+                      value={cfgHighThreshold}
+                      onChange={(e) => setCfgHighThreshold(e.target.value)}
+                      className={`${darkInput} min-h-[40px] font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="cfg-max-epm"
+                      className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A6B1B6]"
+                    >
+                      Telemetry Limit / Min
+                    </label>
+                    <input
+                      id="cfg-max-epm"
+                      type="number"
+                      min={10}
+                      max={180}
+                      value={cfgMaxEventsPerMinute}
+                      onChange={(e) => setCfgMaxEventsPerMinute(e.target.value)}
+                      className={`${darkInput} min-h-[40px] font-mono`}
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs text-[#E8E8DE] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={cfgRequireAdminReview}
+                    onChange={(e) => setCfgRequireAdminReview(e.target.checked)}
+                    className="accent-[#66D6CB]"
+                  />
+                  Automatically flag High-Risk sessions for mandatory Administrator review
+                </label>
               </div>
 
               <div className="flex justify-end border-t border-[#75838A]/25 pt-4">
@@ -1307,9 +1502,10 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                         <tr>
                           <th className="px-4 py-3 font-semibold">Participant</th>
                           <th className="px-4 py-3 font-semibold">College</th>
-                          <th className="px-4 py-3 font-semibold text-right">Violations</th>
+                          <th className="px-4 py-3 font-semibold text-right">Events / Conflicts</th>
                           <th className="px-4 py-3 font-semibold text-right">Interruption</th>
                           <th className="px-4 py-3 font-semibold">Risk Category</th>
+                          <th className="px-4 py-3 font-semibold">Review Status</th>
                           <th className="px-4 py-3 font-semibold text-right">Evidence</th>
                         </tr>
                       </thead>
@@ -1327,13 +1523,24 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                             <td className="px-4 py-3 text-[#A6B1B6]">{s.college}</td>
                             <td className="px-4 py-3 text-right font-mono tabular-nums text-[#E8E8DE]">
                               {s.totalEvents}
+                              {s.conflictCount > 0 ? ` · ${s.conflictCount}C` : ''}
                             </td>
                             <td className="px-4 py-3 text-right font-mono tabular-nums text-[#A6B1B6]">
                               {(s.totalInterruptionDurationMs / 1000).toFixed(1)}s
                             </td>
-                            <td className="px-4 py-3 font-mono font-semibold text-[#E8E8DE]">
-                              {s.riskLevel}
-                              {s.flaggedForHumanReview ? ' (Review)' : ''}
+                            <td
+                              className={`px-4 py-3 font-mono font-semibold ${
+                                s.riskCategory === 'HIGH'
+                                  ? 'text-rose-400'
+                                  : s.riskCategory === 'MODERATE'
+                                    ? 'text-amber-300'
+                                    : 'text-[#B9D96B]'
+                              }`}
+                            >
+                              {s.riskCategory} ({s.riskScore})
+                            </td>
+                            <td className="px-4 py-3 font-mono text-[11px] text-[#66D6CB]">
+                              {s.reviewStatus.replace(/_/g, ' ')}
                             </td>
                             <td className="px-4 py-3 text-right">
                               <button

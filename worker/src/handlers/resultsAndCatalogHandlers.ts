@@ -5,10 +5,16 @@
 // ============================================================================
 
 import { evaluateIntegritySummary } from '../../../shared/integrity';
+import {
+  CONSENT_CHECKBOX_LABEL,
+  CURRENT_INTEGRITY_POLICY_VERSION,
+  computePolicyContentHash,
+} from '../../../shared/integrityPolicy';
 import { createInitialLiveState } from '../../../shared/liveEngine';
 import { evaluateExamReadiness } from '../../../shared/readiness';
 import { buildRankedLeaderboard, evaluateSessionScore } from '../../../shared/scoring';
 import type {
+  EnrollmentConsentRecord,
   ExaminationConfig,
   IntegrityEventRecord,
   LiveQuizSessionState,
@@ -40,14 +46,44 @@ export async function handleRegisterForQuiz(params: {
   store: FirestoreStore;
   actor: AuthenticatedActor;
   quizId: string;
+  body?: Record<string, unknown>;
   now?: number;
-}): Promise<{ registration: RegistrationRecord }> {
-  const { store, actor, quizId } = params;
+}): Promise<{ registration: RegistrationRecord; consent: EnrollmentConsentRecord }> {
+  const { store, actor, quizId, body = {} } = params;
   const now = params.now ?? Date.now();
   assertValidDocId(quizId, 'Quiz ID');
 
+  const rawConsent = body.consent;
+  if (!rawConsent || typeof rawConsent !== 'object' || Array.isArray(rawConsent)) {
+    throw new WorkerHttpError(
+      'You must read and accept the Examination Integrity & Fair-Play Notice and Terms & Conditions before registering.',
+      400
+    );
+  }
+  const consentPayload = rawConsent as Record<string, unknown>;
+  if (consentPayload.accepted !== true) {
+    throw new WorkerHttpError(
+      'Explicit consent acceptance is required prior to quiz registration.',
+      400
+    );
+  }
+
+  const submittedVersion =
+    typeof consentPayload.policyVersion === 'string' ? consentPayload.policyVersion.trim() : '';
+  if (!submittedVersion || submittedVersion !== CURRENT_INTEGRITY_POLICY_VERSION) {
+    throw new WorkerHttpError(
+      'Your examination integrity policy notice is outdated or missing. Please review the latest notice and try again.',
+      409
+    );
+  }
+
+  const submittedHash =
+    typeof consentPayload.policyContentHash === 'string'
+      ? consentPayload.policyContentHash.trim()
+      : '';
+
   const regId = `${quizId}_${actor.uid}`;
-  const reg = await store.runTransaction(async (tx) => {
+  const { registration, consent } = await store.runTransaction(async (tx) => {
     const [quizSnap, existingRegSnap, profileSnap] = await Promise.all([
       tx.getDoc<QuizEvent>(`quizzes/${quizId}`),
       tx.getDoc<RegistrationRecord>(`registrations/${regId}`),
@@ -64,6 +100,14 @@ export async function handleRegisterForQuiz(params: {
 
     if (existingRegSnap && existingRegSnap.data.status === 'REGISTERED') {
       throw new WorkerHttpError('You are already registered for this examination.', 409);
+    }
+
+    const expectedHash = await computePolicyContentHash(quiz.termsAndConditions);
+    if (!submittedHash || submittedHash !== expectedHash) {
+      throw new WorkerHttpError(
+        'Examination integrity notice or Terms & Conditions have changed. Please review the updated disclosure before confirming registration.',
+        409
+      );
     }
 
     const currentCount = typeof quiz.registeredCount === 'number' ? quiz.registeredCount : 0;
@@ -85,6 +129,19 @@ export async function handleRegisterForQuiz(params: {
       );
     }
     const profile = profileSnap.data;
+
+    const consentRecord: EnrollmentConsentRecord = {
+      id: regId,
+      quizId,
+      userId: actor.uid,
+      participantId: profile.participantId,
+      policyVersion: CURRENT_INTEGRITY_POLICY_VERSION,
+      policyContentHash: expectedHash,
+      accepted: true,
+      acceptedAt: now,
+      declarationText: CONSENT_CHECKBOX_LABEL,
+    };
+
     const record: RegistrationRecord = {
       id: regId,
       quizId,
@@ -99,11 +156,21 @@ export async function handleRegisterForQuiz(params: {
       ...(profile.studentId ? { studentId: profile.studentId } : {}),
       status: 'REGISTERED',
       registeredAt: now,
+      consentId: regId,
+      consentPolicyVersion: CURRENT_INTEGRITY_POLICY_VERSION,
+      consentPolicyHash: expectedHash,
+      consentAcceptedAt: now,
     };
 
     tx.set(
+      `enrollment_consents/${regId}`,
+      stripUndefined(consentRecord) as unknown as Record<string, unknown>,
+      { exists: false }
+    );
+    tx.set(
       `registrations/${regId}`,
-      stripUndefined({ ...record, uid: actor.uid }) as Record<string, unknown>
+      stripUndefined({ ...record, uid: actor.uid }) as Record<string, unknown>,
+      existingRegSnap ? { updateTime: existingRegSnap.updateTime } : { exists: false }
     );
     tx.patch(
       `quizzes/${quizId}`,
@@ -114,10 +181,10 @@ export async function handleRegisterForQuiz(params: {
       { updateTime: quizSnap.updateTime }
     );
 
-    return record;
+    return { registration: record, consent: consentRecord };
   });
 
-  return { registration: reg };
+  return { registration, consent };
 }
 
 export async function handleControlQuiz(params: {
@@ -623,6 +690,7 @@ export async function handlePrepareQuizResults(params: {
       college: session.college,
       events: eventsBySession.get(session.id) ?? [],
       policy: quiz.config.integrityPolicy,
+      session,
     })
   );
 

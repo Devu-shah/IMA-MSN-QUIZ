@@ -1,46 +1,101 @@
-import React, { useEffect, useState } from 'react';
-import { X, ShieldAlert } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import type {
   IntegrityEventRecord,
+  IntegrityReviewStatus,
   IntegritySummary,
   QuizSessionRecord,
 } from '../../../shared/types';
 import { useAuth } from '../../context/AuthContext';
-import { getIntegritySessionDetail } from '../../services/integrityService';
+import { getIntegritySessionDetail, reviewIntegritySession } from '../../services/integrityService';
 
 interface IntegritySessionDrawerProps {
   sessionId: string;
   onClose: () => void;
+  onReviewed?: () => Promise<void> | void;
 }
 
-export function IntegritySessionDrawer({ sessionId, onClose }: IntegritySessionDrawerProps) {
+export function IntegritySessionDrawer({
+  sessionId,
+  onClose,
+  onReviewed,
+}: IntegritySessionDrawerProps) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reviewNotes, setReviewNotes] = useState('');
+  const [savingReview, setSavingReview] = useState(false);
+  const [reviewFeedback, setReviewFeedback] = useState<string | null>(null);
   const [data, setData] = useState<{
     session: QuizSessionRecord;
     summary: IntegritySummary;
     events: IntegrityEventRecord[];
   } | null>(null);
 
-  useEffect(() => {
+  const loadDetail = useCallback(async () => {
     if (!user) return;
-    let active = true;
     setLoading(true);
-    getIntegritySessionDetail(sessionId, user)
-      .then((res) => {
-        if (active) setData(res);
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load session timeline.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+    setError(null);
+    try {
+      const res = await getIntegritySessionDetail(sessionId, user);
+      setData(res);
+      setReviewNotes(res.summary.reviewNotes ?? res.session.reviewNotes ?? '');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load session timeline.');
+    } finally {
+      setLoading(false);
+    }
   }, [sessionId, user]);
+
+  useEffect(() => {
+    void loadDetail();
+  }, [loadDetail]);
+
+  const handleDecision = async (
+    decision: Extract<IntegrityReviewStatus, 'CLEARED' | 'REVIEWED' | 'ESCALATED'>
+  ) => {
+    if (!user || user.role !== 'ADMIN') return;
+    setSavingReview(true);
+    setReviewFeedback(null);
+    setError(null);
+    try {
+      const res = await reviewIntegritySession({
+        sessionId,
+        decision,
+        reviewNotes,
+      });
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              session: res.session,
+              summary: {
+                ...prev.summary,
+                reviewStatus: res.reviewStatus,
+                reviewedAt: res.reviewedAt,
+                reviewedByName: res.reviewedByName,
+                reviewNotes: res.reviewNotes,
+              },
+            }
+          : prev
+      );
+      setReviewFeedback(`Review decision "${res.reviewStatus}" recorded.`);
+      if (onReviewed) {
+        await onReviewed();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to submit Administrator review.');
+    } finally {
+      setSavingReview(false);
+    }
+  };
+
+  const riskCategoryColor =
+    data?.summary.riskCategory === 'HIGH'
+      ? 'text-rose-400'
+      : data?.summary.riskCategory === 'MODERATE'
+        ? 'text-amber-300'
+        : 'text-[#B9D96B]';
 
   return (
     <div
@@ -71,7 +126,11 @@ export function IntegritySessionDrawer({ sessionId, onClose }: IntegritySessionD
 
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
           {loading && <p className="text-sm text-[#75838A]">Loading recorded session evidence...</p>}
-          {error && <p className="text-sm text-rose-400">{error}</p>}
+          {error && (
+            <div className="rounded-sm border border-rose-500/40 bg-rose-950/35 px-3.5 py-2.5 text-xs text-rose-200">
+              {error}
+            </div>
+          )}
 
           {data && (
             <>
@@ -85,36 +144,60 @@ export function IntegritySessionDrawer({ sessionId, onClose }: IntegritySessionD
                 </div>
                 <div className="bg-[#111B20] p-3.5">
                   <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
-                    Risk Category
+                    Risk Classification
                   </p>
-                  <p className="mt-1 font-mono font-semibold text-[#E8E8DE]">
-                    {data.summary.riskLevel}
+                  <p className={`mt-1 font-mono font-bold ${riskCategoryColor}`}>
+                    {data.summary.riskCategory} ({data.summary.riskLevel})
                   </p>
-                  <p className="font-mono text-[11px] text-[#75838A]">
-                    Score: {data.summary.riskScore}
+                  <p className="font-mono text-[11px] text-[#75838A] tabular-nums">
+                    Score: {data.summary.riskScore} · Conflicts: {data.summary.conflictCount}
                   </p>
                 </div>
                 <div className="bg-[#111B20] p-3.5">
                   <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
-                    Interruptive Events
+                    Recorded Events
                   </p>
-                  <p className="mt-1 font-mono font-semibold text-[#E8E8DE]">
+                  <p className="mt-1 font-mono font-semibold text-[#E8E8DE] tabular-nums">
                     {data.summary.totalEvents}
                   </p>
-                  <p className="text-[11px] text-[#75838A]">
+                  <p className="text-[11px] text-[#75838A] tabular-nums">
                     Correlated bursts: {data.summary.correlatedIncidents}
                   </p>
                 </div>
                 <div className="bg-[#111B20] p-3.5">
                   <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
-                    Interruption Time
+                    Review Status
                   </p>
-                  <p className="mt-1 font-mono font-semibold text-[#E8E8DE]">
-                    {(data.summary.totalInterruptionDurationMs / 1000).toFixed(1)}s
+                  <p className="mt-1 font-mono font-semibold text-[#66D6CB]">
+                    {data.summary.reviewStatus.replace(/_/g, ' ')}
                   </p>
-                  <p className="text-[11px] text-[#75838A]">
-                    {data.session.deviceInfo.isTabletSuspected ? 'Tablet suspected' : 'Phone/Desktop'}
+                  <p className="text-[11px] text-[#75838A] tabular-nums">
+                    Interruption: {(data.summary.totalInterruptionDurationMs / 1000).toFixed(1)}s
                   </p>
+                </div>
+              </div>
+
+              {/* Session Timing & Device Strip */}
+              <div className="grid grid-cols-1 gap-2 rounded-sm border border-[#75838A]/25 bg-[#111B20] px-4 py-3 text-[11px] text-[#A6B1B6] sm:grid-cols-3">
+                <div>
+                  <span className="text-[#75838A]">Attempt ID: </span>
+                  <span className="font-mono text-[#E8E8DE]">
+                    {data.session.attemptId ?? data.session.id}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#75838A]">Started: </span>
+                  <span className="font-mono text-[#E8E8DE] tabular-nums">
+                    {new Date(data.session.startedAt).toLocaleString()}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#75838A]">Submitted: </span>
+                  <span className="font-mono text-[#E8E8DE] tabular-nums">
+                    {data.session.submittedAt
+                      ? `${new Date(data.session.submittedAt).toLocaleTimeString()} (${data.session.status})`
+                      : data.session.status}
+                  </span>
                 </div>
               </div>
 
@@ -122,10 +205,94 @@ export function IntegritySessionDrawer({ sessionId, onClose }: IntegritySessionD
                 <div className="flex items-start gap-2.5 rounded-sm border border-amber-400/40 bg-amber-950/30 p-3 text-xs text-amber-200">
                   <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
                   <span>
-                    Flagged for human committee review due to repeated or correlated interruptions.
-                    Browser signals alone do not constitute automatic disqualification.
+                    Flagged for human committee review due to repeated or correlated interruptions or
+                    concurrent session conflicts. Browser signals alone do not constitute automatic
+                    disqualification.
                   </span>
                 </div>
+              )}
+
+              {/* Administrator Review Decision Form */}
+              {user?.role === 'ADMIN' ? (
+                <section className="rounded-sm border border-[#66D6CB]/35 bg-[#111B20] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="h-4 w-4 text-[#66D6CB]" aria-hidden="true" />
+                      <h3 className="font-display text-sm font-bold uppercase tracking-wide text-[#E8E8DE]">
+                        Administrator Review Decision
+                      </h3>
+                    </div>
+                    {data.summary.reviewedByName && (
+                      <span className="font-mono text-[11px] text-[#75838A]">
+                        Last reviewed by {data.summary.reviewedByName}{' '}
+                        {data.summary.reviewedAt
+                          ? `on ${new Date(data.summary.reviewedAt).toLocaleString()}`
+                          : ''}
+                      </span>
+                    )}
+                  </div>
+
+                  {reviewFeedback && (
+                    <p className="rounded-sm border border-[#B9D96B]/40 bg-[#172329] px-3 py-2 text-xs font-medium text-[#B9D96B]">
+                      {reviewFeedback}
+                    </p>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="admin-review-notes"
+                      className="block font-mono text-[11px] uppercase tracking-wider text-[#A6B1B6]"
+                    >
+                      Committee Review Notes (Audit Trail)
+                    </label>
+                    <textarea
+                      id="admin-review-notes"
+                      rows={2}
+                      maxLength={1000}
+                      value={reviewNotes}
+                      onChange={(e) => setReviewNotes(e.target.value)}
+                      placeholder="Document justification for clearing, noting, or escalating this session..."
+                      className="mt-1.5 w-full rounded-sm border border-[#75838A]/35 bg-[#0C1317] p-2.5 text-xs text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={savingReview}
+                      onClick={() => void handleDecision('CLEARED')}
+                      className="min-h-[38px] rounded-sm bg-[#B9D96B] px-3.5 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:brightness-105 disabled:opacity-50"
+                    >
+                      Clear Attempt
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingReview}
+                      onClick={() => void handleDecision('REVIEWED')}
+                      className="min-h-[38px] rounded-sm border border-[#66D6CB]/50 bg-[#172329] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#66D6CB] hover:bg-[#66D6CB]/10 disabled:opacity-50"
+                    >
+                      Mark Reviewed
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingReview}
+                      onClick={() => void handleDecision('ESCALATED')}
+                      className="min-h-[38px] rounded-sm border border-rose-500/50 bg-rose-950/35 px-3.5 text-xs font-semibold uppercase tracking-wider text-rose-200 hover:bg-rose-950/60 disabled:opacity-50"
+                    >
+                      Escalate Flag
+                    </button>
+                  </div>
+                </section>
+              ) : (
+                data.summary.reviewedByName && (
+                  <div className="rounded-sm border border-[#75838A]/30 bg-[#111B20] p-3 text-xs text-[#A6B1B6]">
+                    <span className="font-mono text-[11px] uppercase text-[#66D6CB]">
+                      Admin Review: {data.summary.reviewStatus}
+                    </span>{' '}
+                    by {data.summary.reviewedByName}
+                    {data.summary.reviewNotes ? ` — ${data.summary.reviewNotes}` : ''}
+                  </div>
+                )
               )}
 
               <div>
@@ -158,7 +325,7 @@ export function IntegritySessionDrawer({ sessionId, onClose }: IntegritySessionD
                           {ev.interruptionDurationMs > 0 && (
                             <>
                               <span className="mx-2 text-[#75838A]">·</span>
-                              <span className="font-mono text-amber-300">
+                              <span className="font-mono text-amber-300 tabular-nums">
                                 Duration: {(ev.interruptionDurationMs / 1000).toFixed(1)}s
                               </span>
                             </>

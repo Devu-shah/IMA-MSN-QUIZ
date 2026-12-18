@@ -490,3 +490,24 @@ export async function updateParticipantProfile(
     handleFirestoreError(err, OperationType.UPDATE, `participants/${uid}`);
   }
 }
+
+export async function updateDashboardTourCompletion(
+  uid: string,
+  version: string
+): Promise<{ dashboardTourCompletedAt: number; dashboardTourVersion: string }> {
+  const db = getDbOrThrow();
+  const completedAt = Date.now();
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      dashboardTourCompletedAt: completedAt,
+      dashboardTourVersion: version,
+      updatedAt: completedAt,
+    });
+    return {
+      dashboardTourCompletedAt: completedAt,
+      dashboardTourVersion: version,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
+  }
+}

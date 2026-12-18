@@ -8,7 +8,14 @@
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import test from 'node:test';
-import { DEFAULT_INTEGRITY_POLICY } from '../../shared/integrity';
+import {
+  DEFAULT_INTEGRITY_POLICY,
+  getIntegrityPolicyForSecurityMode,
+} from '../../shared/integrity';
+import {
+  CURRENT_INTEGRITY_POLICY_VERSION,
+  computePolicyContentHash,
+} from '../../shared/integrityPolicy';
 import type {
   AnswerKeyRecord,
   ExaminationConfig,
@@ -690,10 +697,18 @@ test('4. Authoritative Exam Flow, Option-Map Secrecy, Deadline Auto-Submit & Rep
   });
   assert.equal(unregStart.status, 403);
 
-  // Register first
+  // Register first with verifiable consent acceptance
+  const examHash = await computePolicyContentHash('Standard academic integrity applies.');
   const regRes = await callApi(handler, '/api/participant/quizzes/quiz_exam/register', {
     method: 'POST',
     token: part1Token,
+    body: {
+      consent: {
+        accepted: true,
+        policyVersion: CURRENT_INTEGRITY_POLICY_VERSION,
+        policyContentHash: examHash,
+      },
+    },
   });
   assert.equal(regRes.status, 200);
 
@@ -833,13 +848,23 @@ test('5. Live Quiz Window, Concurrent Server Grading, Leaderboard Ranking & Answ
     nowSec,
   });
 
+  const liveHash = await computePolicyContentHash('Standard academic integrity applies.');
+  const validConsentBody = {
+    consent: {
+      accepted: true,
+      policyVersion: CURRENT_INTEGRITY_POLICY_VERSION,
+      policyContentHash: liveHash,
+    },
+  };
   await callApi(handler, '/api/participant/quizzes/quiz_live/register', {
     method: 'POST',
     token: p1Token,
+    body: validConsentBody,
   });
   await callApi(handler, '/api/participant/quizzes/quiz_live/register', {
     method: 'POST',
     token: p2Token,
+    body: validConsentBody,
   });
 
   // Start live quiz (enters WAITING_ROOM)
@@ -1069,12 +1094,22 @@ test('6. Registration Capacity, Admin Approval Gate & Disclosure Policy Enforcem
     nowSec,
   });
 
+  const capHash = await computePolicyContentHash('Standard academic integrity applies.');
+  const capConsentBody = {
+    consent: {
+      accepted: true,
+      policyVersion: CURRENT_INTEGRITY_POLICY_VERSION,
+      policyContentHash: capHash,
+    },
+  };
+
   // Capacity = 1: first participant registers (200), duplicate (409), second participant blocked (400)
   assert.equal(
     (
       await callApi(handler, '/api/participant/quizzes/quiz_cap/register', {
         method: 'POST',
         token: p1Token,
+        body: capConsentBody,
       })
     ).status,
     200
@@ -1084,6 +1119,7 @@ test('6. Registration Capacity, Admin Approval Gate & Disclosure Policy Enforcem
       await callApi(handler, '/api/participant/quizzes/quiz_cap/register', {
         method: 'POST',
         token: p1Token,
+        body: capConsentBody,
       })
     ).status,
     409
@@ -1093,6 +1129,7 @@ test('6. Registration Capacity, Admin Approval Gate & Disclosure Policy Enforcem
       await callApi(handler, '/api/participant/quizzes/quiz_cap/register', {
         method: 'POST',
         token: p2Token,
+        body: capConsentBody,
       })
     ).status,
     400
@@ -1697,5 +1734,273 @@ test('9. Deployment Secret Sync Resolver (Dedicated & Service-Account JSON Fallb
     /WORKER_HEALTH_CHECK_SECRET/
   );
 });
+
+test('10. Mandatory Enrollment Consent, Worker Integrity Telemetry, Session Locking, STRICT Mode & Admin Review', async () => {
+  let now = 1_750_000_000_000;
+  const nowSec = Math.floor(now / 1000);
+  const store = new MockFirestoreStore();
+  seedCoreActors(store, now);
+
+  const strictPolicy = getIntegrityPolicyForSecurityMode('STRICT', {
+    maxEventsPerMinute: 3,
+    debounceWindowMs: 1000,
+  });
+  const { q1, q2 } = seedQuizWithQuestions(store, now, {
+    id: 'quiz_strict_sec',
+    status: 'LIVE',
+    termsAndConditions: 'Strict National Finals Conduct Policy.',
+    config: createDefaultExamConfig({
+      mode: 'INDIVIDUAL',
+      securityMode: 'STRICT',
+      allowRevisiting: false,
+      integrityPolicy: strictPolicy,
+    }),
+  });
+
+  const keys = await createEphemeralRsaKeys();
+  const handler = createWorkerFetchHandler({
+    storeFactory: () => store,
+    resolvePublicKey: keys.resolvePublicKey,
+    nowFn: () => now,
+  });
+
+  const adminToken = await mintFirebaseToken(keys.privateKey, {
+    uid: 'admin_1',
+    email: 'admin@imamsn.org',
+    nowSec,
+  });
+  const qmToken = await mintFirebaseToken(keys.privateKey, {
+    uid: 'qm_assigned',
+    email: 'qm1@imamsn.org',
+    nowSec,
+  });
+  const p1Token = await mintFirebaseToken(keys.privateKey, {
+    uid: 'part_1',
+    email: 'student1@med.edu',
+    nowSec,
+  });
+
+  const expectedHash = await computePolicyContentHash('Strict National Finals Conduct Policy.');
+
+  // A. Registration without consent or tampered hash / version must fail 400
+  const noConsent = await callApi(handler, '/api/participant/quizzes/quiz_strict_sec/register', {
+    method: 'POST',
+    token: p1Token,
+    body: {},
+  });
+  assert.equal(noConsent.status, 400);
+
+  const unacceptedConsent = await callApi(
+    handler,
+    '/api/participant/quizzes/quiz_strict_sec/register',
+    {
+      method: 'POST',
+      token: p1Token,
+      body: {
+        consent: {
+          accepted: false,
+          policyVersion: CURRENT_INTEGRITY_POLICY_VERSION,
+          policyContentHash: expectedHash,
+        },
+      },
+    }
+  );
+  assert.equal(unacceptedConsent.status, 400);
+
+  const tamperedConsent = await callApi(
+    handler,
+    '/api/participant/quizzes/quiz_strict_sec/register',
+    {
+      method: 'POST',
+      token: p1Token,
+      body: {
+        consent: {
+          accepted: true,
+          policyVersion: CURRENT_INTEGRITY_POLICY_VERSION,
+          policyContentHash: 'tampered_hash_0000',
+        },
+      },
+    }
+  );
+  assert.equal(tamperedConsent.status, 409);
+
+  // Valid consent atomically creates registration + enrollment_consents/${regId}
+  const okReg = await callApi(handler, '/api/participant/quizzes/quiz_strict_sec/register', {
+    method: 'POST',
+    token: p1Token,
+    body: {
+      consent: {
+        accepted: true,
+        policyVersion: CURRENT_INTEGRITY_POLICY_VERSION,
+        policyContentHash: expectedHash,
+      },
+    },
+  });
+  assert.equal(okReg.status, 200);
+  const storedConsent = store.rawGet<{
+    policyVersion: string;
+    policyContentHash: string;
+    accepted: boolean;
+  }>('enrollment_consents/quiz_strict_sec_part_1');
+  assert.equal(storedConsent?.accepted, true);
+  assert.equal(storedConsent?.policyVersion, CURRENT_INTEGRITY_POLICY_VERSION);
+  assert.equal(storedConsent?.policyContentHash, expectedHash);
+
+  // B. Start session with tabInstanceId = 'tab_alpha'
+  const startAlpha = await callApi(handler, '/api/exam/quiz_strict_sec/start', {
+    method: 'POST',
+    token: p1Token,
+    body: { tabInstanceId: 'tab_alpha' },
+  });
+  assert.equal(startAlpha.status, 200);
+  const startAlphaJson = startAlpha.json as {
+    session: { id: string; attemptId?: string };
+    sessionConflictDetected?: boolean;
+  };
+  assert.ok(startAlphaJson.session.attemptId);
+  assert.equal(Boolean(startAlphaJson.sessionConflictDetected), false);
+
+  // Same-tab reload preserves attemptId & raises zero conflict
+  now += 5000;
+  const reloadAlpha = await callApi(handler, '/api/exam/quiz_strict_sec/start', {
+    method: 'POST',
+    token: p1Token,
+    body: { tabInstanceId: 'tab_alpha' },
+  });
+  assert.equal(reloadAlpha.status, 200);
+  const reloadJson = reloadAlpha.json as {
+    session: { attemptId?: string };
+    sessionConflictDetected?: boolean;
+  };
+  assert.equal(reloadJson.session.attemptId, startAlphaJson.session.attemptId);
+  assert.equal(Boolean(reloadJson.sessionConflictDetected), false);
+
+  // Different tab within 60s triggers CONFLICTING_SESSION + audit log + notice
+  now += 2000;
+  const startBeta = await callApi(handler, '/api/exam/quiz_strict_sec/start', {
+    method: 'POST',
+    token: p1Token,
+    body: { tabInstanceId: 'tab_beta' },
+  });
+  assert.equal(startBeta.status, 200);
+  const startBetaJson = startBeta.json as {
+    sessionConflictDetected?: boolean;
+    sessionConflictNotice?: string;
+  };
+  assert.equal(startBetaJson.sessionConflictDetected, true);
+  assert.ok(typeof startBetaJson.sessionConflictNotice === 'string');
+
+  // C. STRICT mode blocks backward question navigation
+  const openQ2 = await callApi(handler, '/api/exam/quiz_strict_sec/open-question', {
+    method: 'POST',
+    token: p1Token,
+    body: { questionId: q2.id, tabInstanceId: 'tab_beta' },
+  });
+  assert.equal(openQ2.status, 200);
+
+  const openQ1Back = await callApi(handler, '/api/exam/quiz_strict_sec/open-question', {
+    method: 'POST',
+    token: p1Token,
+    body: { questionId: q1.id, tabInstanceId: 'tab_beta' },
+  });
+  assert.equal(openQ1Back.status, 403);
+
+  // D. POST /api/integrity/events stamps server timestamp & never exposes scores/weights
+  now += 5000;
+  const spoofedRes = await callApi(handler, '/api/integrity/events', {
+    method: 'POST',
+    token: p1Token,
+    body: {
+      sessionId: startAlphaJson.session.id,
+      quizId: 'quiz_strict_sec',
+      eventType: 'TAB_HIDDEN',
+      clientTimestamp: 12345, // must be ignored by server
+      tabInstanceId: 'tab_beta',
+    },
+  });
+  assert.equal(spoofedRes.status, 200);
+  const intJson = spoofedRes.json as Record<string, unknown>;
+  assert.equal(intJson.accepted, true);
+  assert.equal('riskScore' in intJson, false);
+  assert.equal('riskLevel' in intJson, false);
+  assert.equal('riskCategory' in intJson, false);
+
+  // Verify stored event timestamp is authoritative server `now`, not 12345
+  const recordedEvents = (
+    await store.queryCollection<{ timestamp: number; eventType: string }>('integrity_events', [
+      { field: 'quizId', op: 'EQUAL', value: 'quiz_strict_sec' },
+    ])
+  ).map((d) => d.data);
+  const tabEvent = recordedEvents.find((e) => e.eventType === 'TAB_HIDDEN');
+  assert.equal(tabEvent?.timestamp, now);
+
+  // Immediate duplicate is debounced
+  const debouncedRes = await callApi(handler, '/api/integrity/events', {
+    method: 'POST',
+    token: p1Token,
+    body: {
+      sessionId: startAlphaJson.session.id,
+      quizId: 'quiz_strict_sec',
+      eventType: 'TAB_HIDDEN',
+    },
+  });
+  assert.equal(debouncedRes.status, 200);
+  assert.equal((debouncedRes.json as { debounced: boolean }).debounced, true);
+
+  // Rapid burst exceeding maxEventsPerMinute = 3 gets rateLimited: true
+  now += 2000;
+  await callApi(handler, '/api/integrity/events', {
+    method: 'POST',
+    token: p1Token,
+    body: {
+      sessionId: startAlphaJson.session.id,
+      quizId: 'quiz_strict_sec',
+      eventType: 'COPY_ATTEMPT',
+    },
+  });
+  const limitedRes = await callApi(handler, '/api/integrity/events', {
+    method: 'POST',
+    token: p1Token,
+    body: {
+      sessionId: startAlphaJson.session.id,
+      quizId: 'quiz_strict_sec',
+      eventType: 'PASTE_ATTEMPT',
+    },
+  });
+  assert.equal(limitedRes.status, 200);
+  assert.equal((limitedRes.json as { rateLimited: boolean }).rateLimited, true);
+
+  // E. Admin review workflow enforces RBAC and records review + audit log
+  const nonAdminReview = await callApi(
+    handler,
+    `/api/admin/integrity/${startAlphaJson.session.id}/review`,
+    {
+      method: 'POST',
+      token: qmToken,
+      body: { decision: 'CLEARED', reviewNotes: 'Not allowed' },
+    }
+  );
+  assert.equal(nonAdminReview.status, 403);
+
+  const adminReview = await callApi(
+    handler,
+    `/api/admin/integrity/${startAlphaJson.session.id}/review`,
+    {
+      method: 'POST',
+      token: adminToken,
+      body: { decision: 'CLEARED', reviewNotes: 'Verified accidental tab switch.' },
+    }
+  );
+  assert.equal(adminReview.status, 200);
+  const reviewedSession = store.rawGet<{
+    integrityReviewStatus: string;
+    reviewNotes: string;
+    reviewedByName: string;
+  }>(`quiz_sessions/${startAlphaJson.session.id}`);
+  assert.equal(reviewedSession?.integrityReviewStatus, 'CLEARED');
+  assert.equal(reviewedSession?.reviewNotes, 'Verified accidental tab switch.');
+  assert.equal(reviewedSession?.reviewedByName, 'National Admin');
+});
+
 
 

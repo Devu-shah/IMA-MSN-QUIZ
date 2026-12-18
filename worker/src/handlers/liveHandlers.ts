@@ -38,10 +38,12 @@ import {
   assertValidDocId,
   buildAuditLogOp,
   combineQuestionsWithKeys,
+  genId,
   getQuizOrThrow,
   saveQuizReportAndResults,
   stripUndefined,
 } from '../utils/helpers';
+import { recordSessionConflictEvent } from './integrityHandlers';
 
 export type WorkerLiveResponse = LiveResponseRecord & { isGraded?: boolean };
 
@@ -274,16 +276,47 @@ export async function handleJoinLiveQuiz(params: {
     );
   }
 
+  const tabInstanceId =
+    typeof body.tabInstanceId === 'string' && body.tabInstanceId.trim()
+      ? body.tabInstanceId.trim().slice(0, 80)
+      : undefined;
+
   const sessionId = existingSessDocs[0]?.data.id ?? `live_${quiz.id}_${actor.uid}`;
-  const session = await store.runTransaction(async (tx) => {
+  const { session, conflictPreviousTabId } = await store.runTransaction(async (tx) => {
     const sessSnap = await tx.getDoc<QuizSessionRecord>(`quiz_sessions/${sessionId}`);
     if (sessSnap) {
+      const existing = sessSnap.data;
+      const isConflict = Boolean(
+        tabInstanceId &&
+          existing.activeTabId &&
+          existing.activeTabId !== tabInstanceId &&
+          now - (existing.lastHeartbeatAt ?? existing.lastActiveAt) <= 60_000
+      );
+      const nextAttemptId = existing.attemptId || genId('att');
+      const nextTabId = tabInstanceId ?? existing.activeTabId;
+
       tx.patch(
         `quiz_sessions/${sessionId}`,
-        { lastActiveAt: now, deviceInfo },
+        stripUndefined({
+          attemptId: nextAttemptId,
+          ...(nextTabId ? { activeTabId: nextTabId } : {}),
+          lastHeartbeatAt: now,
+          lastActiveAt: now,
+          deviceInfo,
+        }) as Record<string, unknown>,
         { updateTime: sessSnap.updateTime }
       );
-      return { ...sessSnap.data, lastActiveAt: now, deviceInfo };
+      return {
+        session: {
+          ...existing,
+          attemptId: nextAttemptId,
+          ...(nextTabId ? { activeTabId: nextTabId } : {}),
+          lastHeartbeatAt: now,
+          lastActiveAt: now,
+          deviceInfo,
+        },
+        conflictPreviousTabId: isConflict ? (existing.activeTabId ?? null) : null,
+      };
     }
     const created: QuizSessionRecord = {
       id: sessionId,
@@ -293,6 +326,10 @@ export async function handleJoinLiveQuiz(params: {
       participantName: reg.fullName,
       college: reg.college,
       batchYear: reg.batchYear,
+      attemptId: genId('att'),
+      ...(tabInstanceId ? { activeTabId: tabInstanceId } : {}),
+      lastHeartbeatAt: now,
+      conflictCount: 0,
       questionOrder: [],
       optionMaps: {},
       startedAt: now,
@@ -310,8 +347,22 @@ export async function handleJoinLiveQuiz(params: {
       stripUndefined(created) as unknown as Record<string, unknown>,
       { exists: false }
     );
-    return created;
+    return { session: created, conflictPreviousTabId: null as string | null };
   });
+
+  let sessionConflictDetected = false;
+  if (conflictPreviousTabId && tabInstanceId) {
+    sessionConflictDetected = true;
+    await recordSessionConflictEvent({
+      store,
+      quiz,
+      session,
+      actor,
+      previousTabId: conflictPreviousTabId,
+      incomingTabId: tabInstanceId,
+      now,
+    });
+  }
 
   const liveState: LiveQuizSessionState =
     liveSnap?.data ??
@@ -402,6 +453,7 @@ export async function handleJoinLiveQuiz(params: {
     college: session.college,
     events: intDocs.map((d) => d.data),
     policy: quiz.config.integrityPolicy,
+    session,
   });
 
   return {
@@ -417,6 +469,7 @@ export async function handleJoinLiveQuiz(params: {
       instructions: quiz.instructions,
       status: quiz.status,
       resultApprovalStatus: quiz.resultApprovalStatus,
+      securityMode: quiz.config.securityMode ?? quiz.config.integrityPolicy.securityMode ?? 'ENHANCED',
       integrityPolicy: quiz.config.integrityPolicy,
       scoring: quiz.config.scoring,
     },
@@ -446,6 +499,13 @@ export async function handleJoinLiveQuiz(params: {
     leaderboard,
     myLeaderboardEntry,
     integrityRiskLevel: intSummary.riskLevel,
+    ...(sessionConflictDetected
+      ? {
+          sessionConflictDetected: true,
+          sessionConflictNotice:
+            'Another active browser tab or device session was detected for this attempt. Keep only this active window open; the conflict has been logged for review.',
+        }
+      : {}),
   };
 }
 

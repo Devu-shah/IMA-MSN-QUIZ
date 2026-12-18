@@ -16,6 +16,8 @@ import type {
   AdminUserDirectoryEntry,
   AdminUsersPageResponse,
   AuditLogRecord,
+  IntegrityReviewStatus,
+  IntegrityRiskCategory,
   IntegritySummary,
   PaginatedResponse,
   PublicUser,
@@ -45,7 +47,10 @@ import {
   listQuizMasters,
   updateQuizEvent,
 } from '../services/adminService';
-import { listAdminIntegritySummaries } from '../services/integrityService';
+import {
+  exportIntegrityReportCsv,
+  listAdminIntegritySummaries,
+} from '../services/integrityService';
 import { exportQuizResultsCsv } from '../services/quizCatalogService';
 import { EventFormModal } from '../components/admin/EventFormModal';
 import { IntegritySessionDrawer } from '../components/admin/IntegritySessionDrawer';
@@ -127,6 +132,9 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   const [regSearch, setRegSearch] = useState('');
   const [regQuizFilter, setRegQuizFilter] = useState('');
   const [integrityQuizFilter, setIntegrityQuizFilter] = useState('');
+  const [integritySearch, setIntegritySearch] = useState('');
+  const [integrityRiskFilter, setIntegrityRiskFilter] = useState<'ALL' | IntegrityRiskCategory>('ALL');
+  const [integrityReviewFilter, setIntegrityReviewFilter] = useState<'ALL' | IntegrityReviewStatus>('ALL');
   const [reviewSessionId, setReviewSessionId] = useState<string | null>(null);
   const [rejectNotesByQuiz, setRejectNotesByQuiz] = useState<Record<string, string>>({});
 
@@ -598,9 +606,38 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     );
   });
 
-  const filteredIntegrity = integritySummaries.filter((s) =>
+  const quizScopedIntegrity = integritySummaries.filter((s) =>
     integrityQuizFilter ? s.quizId === integrityQuizFilter : true
   );
+  const filteredIntegrity = quizScopedIntegrity.filter((s) => {
+    if (integrityRiskFilter !== 'ALL' && s.riskCategory !== integrityRiskFilter) return false;
+    if (integrityReviewFilter !== 'ALL' && s.reviewStatus !== integrityReviewFilter) return false;
+    if (!integritySearch.trim()) return true;
+    const q = integritySearch.trim().toLowerCase();
+    return (
+      s.participantName.toLowerCase().includes(q) ||
+      s.participantId.toLowerCase().includes(q) ||
+      s.college.toLowerCase().includes(q) ||
+      (s.quizTitle ?? '').toLowerCase().includes(q)
+    );
+  });
+
+  const integrityMetrics = {
+    registeredCount: integrityQuizFilter
+      ? quizzes.find((q) => q.id === integrityQuizFilter)?.registrationCount ?? 0
+      : quizzes.reduce((acc, q) => acc + (q.registrationCount ?? 0), 0) ||
+        stats?.registeredParticipants ||
+        0,
+    activeCount: quizScopedIntegrity.filter((s) => s.sessionStatus === 'IN_PROGRESS').length,
+    submittedCount: quizScopedIntegrity.filter((s) => s.sessionStatus === 'SUBMITTED').length,
+    autoSubmittedCount: quizScopedIntegrity.filter((s) => s.sessionStatus === 'AUTO_SUBMITTED').length,
+    flaggedCount: quizScopedIntegrity.filter(
+      (s) => s.flaggedForHumanReview || s.reviewStatus === 'PENDING_REVIEW' || s.reviewStatus === 'ESCALATED'
+    ).length,
+    lowCount: quizScopedIntegrity.filter((s) => s.riskCategory === 'LOW').length,
+    moderateCount: quizScopedIntegrity.filter((s) => s.riskCategory === 'MODERATE').length,
+    highCount: quizScopedIntegrity.filter((s) => s.riskCategory === 'HIGH').length,
+  };
 
   const totalUserCount = stats?.totalUsers ?? userCounts?.total ?? directoryUsers.length;
   const tabs: Array<{ id: AdminTab; label: string }> = [
@@ -1261,35 +1298,151 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       {/* TAB 5: EXAMINATION OVERSIGHT & SECURITY DASHBOARD */}
       {activeTab === 'oversight' && (
         <section className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-sm border border-[#75838A]/30 bg-[#172329] p-4">
-            <div>
-              <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#E8E8DE]">
-                Quiz Integrity Monitor — Security Review Dashboard
-              </h2>
-              <p className="text-xs text-[#75838A]">
-                Treat recorded signals as evidence for human review, never automatic proof of
-                misconduct.
-              </p>
+          <div className="rounded-sm border border-[#75838A]/30 bg-[#172329] p-4 space-y-4">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#E8E8DE]">
+                  Quiz Integrity Monitor — Security Review Dashboard
+                </h2>
+                <p className="text-xs text-[#75838A]">
+                  Treat recorded signals as structured evidence for Administrator review, never
+                  automatic proof of misconduct.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={filteredIntegrity.length === 0}
+                onClick={() => {
+                  const selectedQuiz = quizzes.find((q) => q.id === integrityQuizFilter);
+                  exportIntegrityReportCsv(filteredIntegrity, selectedQuiz?.title);
+                  setBanner({ type: 'success', text: 'Security oversight report exported to CSV.' });
+                }}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-sm border border-[#66D6CB]/50 bg-[#111B20] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#66D6CB] hover:bg-[#66D6CB]/10 disabled:opacity-40 whitespace-nowrap self-start lg:self-auto"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Export Security CSV
+              </button>
             </div>
-            <select
-              aria-label="Filter integrity reports by quiz"
-              value={integrityQuizFilter}
-              onChange={(e) => setIntegrityQuizFilter(e.target.value)}
-              className="min-h-[42px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-sm text-[#E8E8DE] focus:border-[#66D6CB] focus:outline-none"
-            >
-              <option value="">All Examinations</option>
-              {quizzes.map((q) => (
-                <option key={q.id} value={q.id}>
-                  {q.title}
-                </option>
-              ))}
-            </select>
+
+            {/* Live Security & Attempt Metrics Strip */}
+            <div className="grid grid-cols-2 gap-px rounded-sm border border-[#75838A]/30 bg-[#75838A]/25 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="bg-[#111B20] p-3">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
+                  Registered
+                </p>
+                <p className="mt-1 font-mono text-lg font-bold text-[#E8E8DE] tabular-nums">
+                  {integrityMetrics.registeredCount}
+                </p>
+              </div>
+              <div className="bg-[#111B20] p-3">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
+                  Active / In Progress
+                </p>
+                <p className="mt-1 font-mono text-lg font-bold text-[#66D6CB] tabular-nums">
+                  {integrityMetrics.activeCount}
+                </p>
+              </div>
+              <div className="bg-[#111B20] p-3">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
+                  Submitted / Auto
+                </p>
+                <p className="mt-1 font-mono text-lg font-bold text-[#B9D96B] tabular-nums">
+                  {integrityMetrics.submittedCount} / {integrityMetrics.autoSubmittedCount}
+                </p>
+              </div>
+              <div className="bg-[#111B20] p-3">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
+                  Flagged / Review
+                </p>
+                <p className="mt-1 font-mono text-lg font-bold text-amber-300 tabular-nums">
+                  {integrityMetrics.flaggedCount}
+                </p>
+              </div>
+              <div className="bg-[#111B20] p-3">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
+                  Low / Moderate
+                </p>
+                <p className="mt-1 font-mono text-lg font-bold text-[#E8E8DE] tabular-nums">
+                  <span className="text-[#B9D96B]">{integrityMetrics.lowCount}</span> /{' '}
+                  <span className="text-amber-300">{integrityMetrics.moderateCount}</span>
+                </p>
+              </div>
+              <div className="bg-[#111B20] p-3">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
+                  High Risk
+                </p>
+                <p className="mt-1 font-mono text-lg font-bold text-rose-400 tabular-nums">
+                  {integrityMetrics.highCount}
+                </p>
+              </div>
+            </div>
+
+            {/* Oversight Filters */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#75838A]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  aria-label="Search participant ID, name, or college"
+                  value={integritySearch}
+                  onChange={(e) => setIntegritySearch(e.target.value)}
+                  placeholder="Search participant or college..."
+                  className="w-full min-h-[40px] rounded-sm border border-[#75838A]/35 bg-[#111B20] pl-9 pr-3 text-xs text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none"
+                />
+              </div>
+
+              <select
+                aria-label="Filter integrity reports by quiz"
+                value={integrityQuizFilter}
+                onChange={(e) => setIntegrityQuizFilter(e.target.value)}
+                className="min-h-[40px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-xs text-[#E8E8DE] focus:border-[#66D6CB] focus:outline-none"
+              >
+                <option value="">All Examinations</option>
+                {quizzes.map((q) => (
+                  <option key={q.id} value={q.id}>
+                    {q.title}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter by risk category"
+                value={integrityRiskFilter}
+                onChange={(e) =>
+                  setIntegrityRiskFilter(e.target.value as 'ALL' | IntegrityRiskCategory)
+                }
+                className="min-h-[40px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-xs text-[#E8E8DE] focus:border-[#66D6CB] focus:outline-none"
+              >
+                <option value="ALL">All Risk Categories</option>
+                <option value="HIGH">High Risk</option>
+                <option value="MODERATE">Moderate Risk</option>
+                <option value="LOW">Low Risk</option>
+              </select>
+
+              <select
+                aria-label="Filter by Administrator review status"
+                value={integrityReviewFilter}
+                onChange={(e) =>
+                  setIntegrityReviewFilter(e.target.value as 'ALL' | IntegrityReviewStatus)
+                }
+                className="min-h-[40px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-xs text-[#E8E8DE] focus:border-[#66D6CB] focus:outline-none"
+              >
+                <option value="ALL">All Review Statuses</option>
+                <option value="PENDING_REVIEW">Pending Review</option>
+                <option value="CLEARED">Cleared</option>
+                <option value="REVIEWED">Reviewed</option>
+                <option value="ESCALATED">Escalated</option>
+              </select>
+            </div>
           </div>
 
           {filteredIntegrity.length === 0 ? (
             <EmptyState
-              title="No active or completed examination sessions"
-              description="Live participant activity and browser integrity summaries will appear here once participants begin an examination."
+              title="No matching examination sessions"
+              description="Live participant activity, concurrent session conflicts, and integrity summaries will appear here once sessions match your active filters."
             />
           ) : (
             <div className="rounded-sm border border-[#75838A]/30 bg-[#172329] overflow-hidden">
@@ -1298,54 +1451,77 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                   <thead className="border-b border-[#75838A]/25 bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#75838A]">
                     <tr>
                       <th className="px-4 py-3 font-semibold">Participant</th>
-                      <th className="px-4 py-3 font-semibold">Quiz</th>
-                      <th className="px-4 py-3 font-semibold text-right">Violations</th>
-                      <th className="px-4 py-3 font-semibold">Categories</th>
-                      <th className="px-4 py-3 font-semibold">Last Recorded Event</th>
-                      <th className="px-4 py-3 font-semibold text-right">Interruption</th>
-                      <th className="px-4 py-3 font-semibold">Risk Category</th>
+                      <th className="px-4 py-3 font-semibold">Quiz &amp; Status</th>
+                      <th className="px-4 py-3 font-semibold">Start / Submit</th>
+                      <th className="px-4 py-3 font-semibold text-right">Events &amp; Conflicts</th>
+                      <th className="px-4 py-3 font-semibold">Risk Category &amp; Score</th>
+                      <th className="px-4 py-3 font-semibold">Review Status</th>
                       <th className="px-4 py-3 font-semibold text-right">Timeline</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#75838A]/20">
                     {filteredIntegrity.map((row) => {
-                      const categories = Object.entries(row.violationCounts)
-                        .map(([k, v]) => `${k.replace(/_/g, ' ')} (${v})`)
-                        .join(', ');
                       const riskColor =
-                        row.riskLevel === 'CRITICAL'
+                        row.riskCategory === 'HIGH'
                           ? 'text-rose-400 font-bold'
-                          : row.riskLevel === 'SUSPICIOUS'
-                            ? 'text-amber-400 font-semibold'
-                            : row.riskLevel === 'WARNING'
-                              ? 'text-amber-300 font-medium'
-                              : 'text-[#B9D96B] font-medium';
+                          : row.riskCategory === 'MODERATE'
+                            ? 'text-amber-300 font-semibold'
+                            : 'text-[#B9D96B] font-medium';
+                      const reviewColor =
+                        row.reviewStatus === 'ESCALATED'
+                          ? 'text-rose-300'
+                          : row.reviewStatus === 'CLEARED'
+                            ? 'text-[#B9D96B]'
+                            : row.reviewStatus === 'REVIEWED'
+                              ? 'text-[#66D6CB]'
+                              : 'text-amber-300';
                       return (
                         <tr key={row.sessionId} className="hover:bg-[#111B20]/60">
                           <td className="px-4 py-3">
                             <p className="font-semibold text-[#E8E8DE]">{row.participantName}</p>
                             <p className="font-mono text-[11px] text-[#75838A]">
-                              {row.participantId}
+                              {row.participantId} · {row.college}
                             </p>
                           </td>
-                          <td className="px-4 py-3 text-[#A6B1B6]">{row.quizTitle}</td>
-                          <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold text-[#E8E8DE]">
-                            {row.totalEvents}
+                          <td className="px-4 py-3">
+                            <p className="text-[#E8E8DE]">{row.quizTitle}</p>
+                            <p className="font-mono text-[11px] text-[#75838A]">
+                              {row.sessionStatus ?? 'SESSION'}
+                            </p>
                           </td>
-                          <td className="px-4 py-3 text-[#A6B1B6] max-w-xs truncate">
-                            {categories || 'None'}
-                          </td>
-                          <td className="px-4 py-3 font-mono text-[11px] text-[#75838A]">
-                            {row.lastEventType
-                              ? `${row.lastEventType} · ${new Date(row.lastEventAt ?? 0).toLocaleTimeString()}`
-                              : 'None'}
+                          <td className="px-4 py-3 font-mono text-[11px] text-[#A6B1B6] tabular-nums">
+                            <div>
+                              Start: {row.startedAt ? new Date(row.startedAt).toLocaleTimeString() : '—'}
+                            </div>
+                            <div>
+                              End:{' '}
+                              {row.submittedAt ? new Date(row.submittedAt).toLocaleTimeString() : 'Active'}
+                            </div>
                           </td>
                           <td className="px-4 py-3 text-right font-mono tabular-nums text-[#E8E8DE]">
-                            {(row.totalInterruptionDurationMs / 1000).toFixed(1)}s
+                            <div>
+                              {row.totalEvents} events ·{' '}
+                              {(row.totalInterruptionDurationMs / 1000).toFixed(1)}s
+                            </div>
+                            {row.conflictCount > 0 && (
+                              <div className="text-[11px] text-rose-300">
+                                {row.conflictCount} session conflict{row.conflictCount > 1 ? 's' : ''}
+                              </div>
+                            )}
                           </td>
-                          <td className={`px-4 py-3 font-mono ${riskColor}`}>
-                            {row.riskLevel}
-                            {row.flaggedForHumanReview ? ' (Review)' : ''}
+                          <td className={`px-4 py-3 font-mono tabular-nums ${riskColor}`}>
+                            <div>{row.riskCategory}</div>
+                            <div className="text-[11px] text-[#75838A]">
+                              Score: {row.riskScore} ({row.riskLevel})
+                            </div>
+                          </td>
+                          <td className={`px-4 py-3 font-mono text-[11px] font-semibold ${reviewColor}`}>
+                            <div>{row.reviewStatus.replace(/_/g, ' ')}</div>
+                            {row.reviewedByName && (
+                              <div className="font-sans font-normal text-[#75838A]">
+                                {row.reviewedByName}
+                              </div>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-right">
                             <button
@@ -1639,6 +1815,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         <IntegritySessionDrawer
           sessionId={reviewSessionId}
           onClose={() => setReviewSessionId(null)}
+          onReviewed={() => void loadIntegrity()}
         />
       )}
     </main>

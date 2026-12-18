@@ -45,6 +45,8 @@ export interface ExamStartPayload {
   questions: ParticipantExamQuestion[];
   savedDisplaySelections: Record<string, number>;
   integrityRiskLevel: IntegrityRiskLevel;
+  sessionConflictDetected?: boolean;
+  sessionConflictNotice?: string;
 }
 
 interface ExamRoomProps {
@@ -100,13 +102,19 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
   });
   const currentQuestion = questions[currentIdx];
 
+  const resolvedSecurityMode =
+    quiz.config.securityMode ?? quiz.config.integrityPolicy.securityMode ?? 'ENHANCED';
+  const allowRevisitingEffective =
+    quiz.config.allowRevisiting && resolvedSecurityMode !== 'STRICT';
+
   const integrity = useIntegrityMonitor({
     enabled: !submittedSummary,
     sessionId: session.id,
     quizId: quiz.id,
     currentQuestionId: currentQuestion?.id,
     policy: quiz.config.integrityPolicy,
-    initialRiskLevel: initialData.integrityRiskLevel,
+    securityMode: resolvedSecurityMode,
+    initialConflictNotice: initialData.sessionConflictNotice ?? null,
   });
 
   const handleSubmitExam = useCallback(
@@ -182,7 +190,7 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
         if (
           qLeft === 0 &&
           quiz.config.mode === 'INDIVIDUAL' &&
-          !quiz.config.allowRevisiting &&
+          !allowRevisitingEffective &&
           currentIdx < questions.length - 1
         ) {
           setCurrentIdx((idx) => Math.min(questions.length - 1, idx + 1));
@@ -200,7 +208,7 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
     currentQuestion,
     questionStartedLocalMs,
     quiz.config.mode,
-    quiz.config.allowRevisiting,
+    allowRevisitingEffective,
     quiz.config.autoSubmitOnDeadline,
     currentIdx,
     questions.length,
@@ -375,12 +383,12 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
   }
 
   const answeredCount = Object.keys(selections).length;
-  const riskColorClass =
-    integrity.riskLevel === 'CRITICAL'
-      ? 'text-rose-400 font-bold'
-      : integrity.riskLevel === 'SUSPICIOUS' || integrity.riskLevel === 'WARNING'
-        ? 'text-amber-300 font-semibold'
-        : 'text-[#B9D96B] font-semibold';
+  const securityModeLabel =
+    integrity.securityMode === 'STRICT'
+      ? 'Strict Proctored'
+      : integrity.securityMode === 'STANDARD'
+        ? 'Standard Safe'
+        : 'Enhanced Integrity';
 
   return (
     <div className="relative min-h-screen bg-[#111B20] text-[#E8E8DE] flex flex-col exam-no-select">
@@ -466,20 +474,31 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
               </span>
               <span aria-hidden="true">·</span>
               <span className="whitespace-nowrap">
-                Integrity: <span className={riskColorClass}>{integrity.riskLevel}</span>
+                Monitoring:{' '}
+                <strong className="text-[#66D6CB]">{securityModeLabel}</strong>
               </span>
+              {integrity.recordedNotices > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="whitespace-nowrap tabular-nums">
+                    Notices: <strong className="text-amber-300">{integrity.recordedNotices}</strong>
+                  </span>
+                </>
+              )}
             </div>
 
-            {!integrity.fullscreenActive && integrity.fullscreenSupported && (
-              <button
-                type="button"
-                onClick={() => void integrity.requestFullscreen()}
-                className="inline-flex items-center gap-1 font-semibold text-[#66D6CB] underline hover:no-underline whitespace-nowrap"
-              >
-                <Maximize2 className="h-3 w-3" aria-hidden="true" />
-                Re-enter Fullscreen
-              </button>
-            )}
+            {!integrity.fullscreenActive &&
+              integrity.fullscreenSupported &&
+              integrity.securityMode !== 'STANDARD' && (
+                <button
+                  type="button"
+                  onClick={() => void integrity.requestFullscreen()}
+                  className="inline-flex items-center gap-1 font-semibold text-[#66D6CB] underline hover:no-underline whitespace-nowrap"
+                >
+                  <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                  Re-enter Fullscreen
+                </button>
+              )}
           </div>
         </div>
       </header>
@@ -496,6 +515,25 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
               Connection temporarily lost. Selections are queued locally and will sync automatically
               when reconnected.
             </span>
+          </div>
+        )}
+
+        {integrity.conflictWarning && (
+          <div
+            role="alert"
+            className="flex flex-col gap-2 rounded-sm border border-rose-400/60 bg-rose-950/60 px-4 py-3 text-xs text-rose-100 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" aria-hidden="true" />
+              <span>{integrity.conflictWarning}</span>
+            </div>
+            <button
+              type="button"
+              onClick={integrity.dismissConflictWarning}
+              className="min-h-[34px] shrink-0 px-2 text-xs font-semibold text-rose-200 underline"
+            >
+              Acknowledge
+            </button>
           </div>
         )}
 
@@ -624,7 +662,7 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
         )}
 
         {/* Question Navigator */}
-        {quiz.config.mode === 'INDIVIDUAL' && quiz.config.allowRevisiting && (
+        {quiz.config.mode === 'INDIVIDUAL' && allowRevisitingEffective && (
           <section
             aria-label="Question navigator"
             className="rounded-sm border border-[#75838A]/35 bg-[#172329] p-4 space-y-2.5"
@@ -670,11 +708,14 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
             <>
               <button
                 type="button"
-                disabled={!quiz.config.allowRevisiting || currentIdx === 0}
-                onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+                disabled={!allowRevisitingEffective || currentIdx === 0}
+                onClick={() => {
+                  if (!allowRevisitingEffective) return;
+                  setCurrentIdx((i) => Math.max(0, i - 1));
+                }}
                 className="min-h-[48px] flex-1 max-w-[160px] rounded-sm border border-[#75838A]/45 bg-[#172329] px-4 text-xs font-bold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB] disabled:opacity-40"
               >
-                Previous
+                {allowRevisitingEffective ? 'Previous' : 'Forward Only'}
               </button>
 
               {currentIdx < questions.length - 1 ? (

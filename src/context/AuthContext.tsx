@@ -17,6 +17,7 @@ import {
 import {
   getPublicPlatformStatus,
   syncAuthenticatedUser,
+  updateDashboardTourCompletion,
   updateParticipantProfile as updateParticipantProfileService,
   type RegistrationProfileInput,
 } from '../services/authService';
@@ -63,6 +64,7 @@ interface AuthContextValue {
     state: string;
     studentId?: string;
   }) => Promise<{ user: PublicUser; participantProfile: ParticipantProfile }>;
+  completeDashboardTour: (version: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -283,6 +285,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user]
   );
 
+  const completeDashboardTour = useCallback(
+    async (version: string) => {
+      if (!user) return;
+      const now = Date.now();
+      setUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              dashboardTourCompletedAt: now,
+              dashboardTourVersion: version,
+            }
+          : prev
+      );
+      try {
+        await updateDashboardTourCompletion(user.uid ?? user.id, version);
+      } catch {
+        // Keep optimistic dismissal if offline/transiently unavailable
+      }
+    },
+    [user]
+  );
+
   const logout = useCallback(() => {
     void signOutFirebaseClient();
     setUser(null);
@@ -305,6 +329,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         syncFirebaseUser,
         registerParticipant,
         updateParticipantProfile,
+        completeDashboardTour,
         logout,
       }}
     >

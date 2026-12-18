@@ -14,6 +14,7 @@ import type {
   QuizStatus,
 } from '../../shared/types';
 import { ApiError } from '../lib/api';
+import { getOrCreateTabInstanceId } from '../lib/sessionLock';
 import { workerPost } from '../lib/workerClient';
 import { getDbOrThrow } from './firestoreCore';
 
@@ -38,6 +39,8 @@ export interface ExamStartPayload {
   }>;
   savedDisplaySelections: Record<string, number>;
   integrityRiskLevel: 'NORMAL' | 'WARNING' | 'SUSPICIOUS' | 'CRITICAL';
+  sessionConflictDetected?: boolean;
+  sessionConflictNotice?: string;
 }
 
 export async function startOrResumeExamSession(
@@ -52,7 +55,7 @@ export async function startOrResumeExamSession(
 ): Promise<ExamStartPayload> {
   return workerPost<ExamStartPayload>(
     `/api/exam/${encodeURIComponent(quizId)}/start`,
-    { deviceInfo }
+    { deviceInfo, tabInstanceId: getOrCreateTabInstanceId() }
   );
 }
 
@@ -66,7 +69,7 @@ export async function openExamQuestion(
   try {
     const res = await workerPost<{ session: QuizSessionRecord }>(
       `/api/exam/${encodeURIComponent(session.quizId)}/open-question`,
-      { questionId }
+      { questionId, tabInstanceId: getOrCreateTabInstanceId() }
     );
     return res.session;
   } catch {

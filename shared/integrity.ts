@@ -2,42 +2,132 @@
 // QUIZ INTEGRITY MONITOR — EVENT CLASSIFICATION, DEBOUNCING & RISK ENGINE
 // Treats browser signals as structured evidence for human review, never
 // auto-disqualifying a participant on a single interruption.
+// Default weights/thresholds below are initial configurable values, not
+// scientific proof of misconduct.
 // ============================================================================
 
 import type {
+  ExaminationSecurityMode,
   IntegrityEventRecord,
   IntegrityEventType,
   IntegrityPolicyConfig,
+  IntegrityRiskCategory,
   IntegrityRiskLevel,
   IntegritySeverity,
   IntegritySummary,
+  QuizSessionRecord,
 } from './types';
 
+export const DEFAULT_EVENT_WEIGHTS: Record<IntegrityEventType, number> = {
+  TAB_HIDDEN: 5,
+  FULLSCREEN_EXIT: 5,
+  COPY_ATTEMPT: 10,
+  PASTE_ATTEMPT: 10,
+  CUT_ATTEMPT: 10,
+  CONFLICTING_SESSION: 20,
+  FOCUS_LOST: 3,
+  PAGE_INTERRUPTION: 4,
+  PICTURE_IN_PICTURE_CHANGE: 5,
+  CONTEXT_MENU_ATTEMPT: 2,
+  PAGE_RELOAD: 2,
+  FULLSCREEN_ENTER: 0,
+  FOCUS_RESTORED: 0,
+  TAB_VISIBLE: 0,
+  NETWORK_OFFLINE: 0,
+  NETWORK_RECONNECTED: 0,
+  SESSION_RESTORED: 0,
+};
+
 export const DEFAULT_INTEGRITY_POLICY: IntegrityPolicyConfig = {
+  securityMode: 'ENHANCED',
   requireFullscreen: true,
-  warningThreshold: 2,
-  suspiciousThreshold: 6,
-  criticalThreshold: 11,
+  warningThreshold: 4,
+  suspiciousThreshold: 14,
+  criticalThreshold: 25,
+  moderateThreshold: 10,
+  highThreshold: 20,
   debounceWindowMs: 1500,
   correlationWindowMs: 2500,
   restrictCopyPaste: true,
   enableDynamicWatermark: true,
+  requireAdminReviewOnHighRisk: true,
+  maxEventsPerMinute: 45,
+  eventWeights: { ...DEFAULT_EVENT_WEIGHTS },
 };
 
-const EVENT_WEIGHTS: Record<IntegrityEventType, number> = {
-  FULLSCREEN_EXIT: 2.5,
-  TAB_HIDDEN: 2.5,
-  FOCUS_LOST: 1.5,
-  PICTURE_IN_PICTURE_CHANGE: 2.0,
-  PAGE_INTERRUPTION: 2.0,
-  COPY_ATTEMPT: 2.0,
-  PASTE_ATTEMPT: 2.0,
-  CONTEXT_MENU_ATTEMPT: 1.0,
-  FOCUS_RESTORED: 0,
-  TAB_VISIBLE: 0,
+export const SECURITY_MODE_PRESETS: Record<
+  ExaminationSecurityMode,
+  {
+    label: string;
+    description: string;
+    policyPatch: Partial<IntegrityPolicyConfig>;
+    recommendedAllowRevisiting: boolean;
+  }
+> = {
+  STANDARD: {
+    label: 'Standard',
+    description:
+      'Authenticated access, single active session per candidate, server-enforced timer & randomized delivery, secure submission, and simultaneous-session conflict detection without browser restriction warnings.',
+    policyPatch: {
+      securityMode: 'STANDARD',
+      requireFullscreen: false,
+      restrictCopyPaste: false,
+      enableDynamicWatermark: false,
+      requireAdminReviewOnHighRisk: true,
+    },
+    recommendedAllowRevisiting: true,
+  },
+  ENHANCED: {
+    label: 'Enhanced',
+    description:
+      'Includes Standard protections plus active browser monitoring (fullscreen, focus, visibility, clipboard, network/reload signals), integrity audit logging, and weighted human-review risk scoring.',
+    policyPatch: {
+      securityMode: 'ENHANCED',
+      requireFullscreen: true,
+      restrictCopyPaste: true,
+      enableDynamicWatermark: true,
+      requireAdminReviewOnHighRisk: true,
+    },
+    recommendedAllowRevisiting: true,
+  },
+  STRICT: {
+    label: 'Strict',
+    description:
+      'Includes Enhanced monitoring plus dynamic candidate watermark, tightened navigation controls (question revisiting disabled by default), conflict lock warning, and mandatory administrator review flagging on High-risk sessions.',
+    policyPatch: {
+      securityMode: 'STRICT',
+      requireFullscreen: true,
+      restrictCopyPaste: true,
+      enableDynamicWatermark: true,
+      requireAdminReviewOnHighRisk: true,
+      moderateThreshold: 8,
+      highThreshold: 16,
+      suspiciousThreshold: 12,
+      criticalThreshold: 20,
+    },
+    recommendedAllowRevisiting: false,
+  },
 };
 
-const INTERRUPTIVE_TYPES = new Set<IntegrityEventType>([
+export function getIntegrityPolicyForSecurityMode(
+  mode: ExaminationSecurityMode,
+  overrides?: Partial<IntegrityPolicyConfig>
+): IntegrityPolicyConfig {
+  const preset = SECURITY_MODE_PRESETS[mode] ?? SECURITY_MODE_PRESETS.ENHANCED;
+  return {
+    ...DEFAULT_INTEGRITY_POLICY,
+    ...preset.policyPatch,
+    ...overrides,
+    securityMode: mode,
+    eventWeights: {
+      ...DEFAULT_EVENT_WEIGHTS,
+      ...(preset.policyPatch.eventWeights ?? {}),
+      ...(overrides?.eventWeights ?? {}),
+    },
+  };
+}
+
+export const INTERRUPTIVE_INTEGRITY_TYPES = new Set<IntegrityEventType>([
   'FULLSCREEN_EXIT',
   'TAB_HIDDEN',
   'FOCUS_LOST',
@@ -45,24 +135,43 @@ const INTERRUPTIVE_TYPES = new Set<IntegrityEventType>([
   'PAGE_INTERRUPTION',
   'COPY_ATTEMPT',
   'PASTE_ATTEMPT',
+  'CUT_ATTEMPT',
   'CONTEXT_MENU_ATTEMPT',
+  'PAGE_RELOAD',
+  'CONFLICTING_SESSION',
+]);
+
+const NON_DEBOUNCED_TYPES = new Set<IntegrityEventType>([
+  'FOCUS_RESTORED',
+  'TAB_VISIBLE',
+  'FULLSCREEN_ENTER',
+  'NETWORK_RECONNECTED',
+  'SESSION_RESTORED',
+  'CONFLICTING_SESSION',
 ]);
 
 export function classifyEventSeverity(eventType: IntegrityEventType): IntegritySeverity {
   switch (eventType) {
+    case 'CONFLICTING_SESSION':
+    case 'COPY_ATTEMPT':
+    case 'PASTE_ATTEMPT':
+    case 'CUT_ATTEMPT':
     case 'FULLSCREEN_EXIT':
     case 'TAB_HIDDEN':
     case 'PICTURE_IN_PICTURE_CHANGE':
       return 'HIGH';
     case 'FOCUS_LOST':
     case 'PAGE_INTERRUPTION':
-    case 'COPY_ATTEMPT':
-    case 'PASTE_ATTEMPT':
       return 'MEDIUM';
     case 'CONTEXT_MENU_ATTEMPT':
+    case 'PAGE_RELOAD':
       return 'LOW';
+    case 'FULLSCREEN_ENTER':
     case 'FOCUS_RESTORED':
     case 'TAB_VISIBLE':
+    case 'NETWORK_OFFLINE':
+    case 'NETWORK_RECONNECTED':
+    case 'SESSION_RESTORED':
     default:
       return 'INFO';
   }
@@ -78,8 +187,7 @@ export function shouldDebounceEvent(
   candidateTimestamp: number,
   debounceWindowMs: number
 ): boolean {
-  // Never debounce restoration signals because they close interruption timers
-  if (candidateType === 'FOCUS_RESTORED' || candidateType === 'TAB_VISIBLE') {
+  if (NON_DEBOUNCED_TYPES.has(candidateType)) {
     return false;
   }
 
@@ -96,12 +204,29 @@ export function shouldDebounceEvent(
   return false;
 }
 
+export function deriveRiskCategory(
+  riskScore: number,
+  riskLevel: IntegrityRiskLevel,
+  policy: IntegrityPolicyConfig
+): IntegrityRiskCategory {
+  const highThreshold = policy.highThreshold ?? 20;
+  const moderateThreshold = policy.moderateThreshold ?? 10;
+
+  if (riskLevel === 'CRITICAL' || riskScore >= highThreshold) {
+    return 'HIGH';
+  }
+  if (riskLevel === 'SUSPICIOUS' || riskScore >= moderateThreshold) {
+    return 'MODERATE';
+  }
+  return 'LOW';
+}
+
 /**
  * Evaluates a session's integrity event timeline and produces an auditable risk summary.
- * - Correlates bursts of distinct signals within correlationWindowMs (e.g., FULLSCREEN_EXIT + TAB_HIDDEN + FOCUS_LOST
- *   happening together from one app switch) so a single OS interruption does not triple-penalize the student.
- * - Escalates gradually: Normal -> Warning -> Suspicious -> Critical (flagged for human review).
- * - Guarantees a single interruption never exceeds WARNING risk.
+ * - Correlates bursts of distinct signals within correlationWindowMs so one OS interruption
+ *   does not over-penalize a candidate.
+ * - Escalates gradually across LOW -> MODERATE -> HIGH (and NORMAL -> WARNING -> SUSPICIOUS -> CRITICAL).
+ * - Guarantees a single non-conflict interruption never exceeds WARNING risk or auto-disqualifies.
  */
 export function evaluateIntegritySummary(params: {
   sessionId: string;
@@ -112,6 +237,19 @@ export function evaluateIntegritySummary(params: {
   college: string;
   events: IntegrityEventRecord[];
   policy?: IntegrityPolicyConfig;
+  session?: Partial<
+    Pick<
+      QuizSessionRecord,
+      | 'startedAt'
+      | 'submittedAt'
+      | 'status'
+      | 'conflictCount'
+      | 'integrityReviewStatus'
+      | 'reviewedByName'
+      | 'reviewedAt'
+      | 'reviewNotes'
+    >
+  >;
 }): IntegritySummary {
   const {
     sessionId,
@@ -122,7 +260,13 @@ export function evaluateIntegritySummary(params: {
     college,
     events,
     policy = DEFAULT_INTEGRITY_POLICY,
+    session,
   } = params;
+
+  const weights: Record<IntegrityEventType, number> = {
+    ...DEFAULT_EVENT_WEIGHTS,
+    ...(policy.eventWeights ?? {}),
+  };
 
   const sorted = [...events].sort((a, b) => a.timestamp - b.timestamp);
   const violationCounts: Partial<Record<IntegrityEventType, number>> = {};
@@ -131,7 +275,6 @@ export function evaluateIntegritySummary(params: {
   let lastEventType: IntegrityEventType | null = null;
   let lastEventAt: number | null = null;
 
-  // Group interruptive events into correlated incidents within correlationWindowMs
   const incidents: IntegrityEventRecord[][] = [];
 
   for (const ev of sorted) {
@@ -142,12 +285,13 @@ export function evaluateIntegritySummary(params: {
       totalInterruptionDurationMs += ev.interruptionDurationMs;
     }
 
-    if (INTERRUPTIVE_TYPES.has(ev.eventType)) {
+    if (INTERRUPTIVE_INTEGRITY_TYPES.has(ev.eventType)) {
       violationCounts[ev.eventType] = (violationCounts[ev.eventType] ?? 0) + 1;
 
       const currentIncident = incidents[incidents.length - 1];
       if (
         currentIncident &&
+        ev.eventType !== 'CONFLICTING_SESSION' &&
         ev.timestamp - currentIncident[currentIncident.length - 1].timestamp <=
           policy.correlationWindowMs
       ) {
@@ -162,36 +306,43 @@ export function evaluateIntegritySummary(params: {
   let correlatedIncidents = 0;
 
   for (const incident of incidents) {
-    // Each incident contributes the highest single weight in the burst, plus a small correlation bonus
-    // if multiple distinct browser signals fired together.
     let maxWeight = 0;
     const uniqueTypes = new Set<IntegrityEventType>();
     for (const ev of incident) {
       uniqueTypes.add(ev.eventType);
-      const w = EVENT_WEIGHTS[ev.eventType] ?? 1;
+      const w = weights[ev.eventType] ?? 1;
       if (w > maxWeight) maxWeight = w;
     }
 
     if (uniqueTypes.size > 1) {
       correlatedIncidents += 1;
-      riskScore += maxWeight + 0.5;
+      riskScore += maxWeight + 2;
     } else {
       riskScore += maxWeight;
     }
   }
 
-  // Add modest weight for prolonged cumulative interruption duration (> 30s)
+  // Repeated activity escalation inside a sliding 2-minute window (4+ interruptive incidents)
+  if (incidents.length >= 4) {
+    const firstRecent = incidents[incidents.length - 4][0].timestamp;
+    const latest = incidents[incidents.length - 1][0].timestamp;
+    if (latest - firstRecent <= 120_000) {
+      riskScore += 5;
+    }
+  }
+
+  // Modest duration weight for cumulative absences > 30s across multiple incidents
   if (totalInterruptionDurationMs >= 30_000 && incidents.length > 1) {
-    riskScore += Math.min(4, Math.floor(totalInterruptionDurationMs / 30_000));
+    riskScore += Math.min(8, Math.floor(totalInterruptionDurationMs / 30_000) * 2);
   }
 
   riskScore = Math.round(riskScore * 10) / 10;
 
-  // Policy guarantee: a single isolated incident can never jump straight to SUSPICIOUS or CRITICAL
+  // Policy guarantee: a single isolated browser interruption never jumps to SUSPICIOUS or CRITICAL
   let riskLevel: IntegrityRiskLevel = 'NORMAL';
   if (incidents.length === 0) {
     riskLevel = 'NORMAL';
-  } else if (incidents.length === 1) {
+  } else if (incidents.length === 1 && !violationCounts.CONFLICTING_SESSION) {
     riskLevel = riskScore >= policy.warningThreshold ? 'WARNING' : 'NORMAL';
   } else if (riskScore >= policy.criticalThreshold) {
     riskLevel = 'CRITICAL';
@@ -201,7 +352,12 @@ export function evaluateIntegritySummary(params: {
     riskLevel = 'WARNING';
   }
 
-  const totalInterruptiveEvents = Object.values(violationCounts).reduce((sum, n) => sum + (n ?? 0), 0);
+  const riskCategory = deriveRiskCategory(riskScore, riskLevel, policy);
+  const totalInterruptiveEvents = Object.values(violationCounts).reduce(
+    (sum, n) => sum + (n ?? 0),
+    0
+  );
+  const conflictCount = session?.conflictCount ?? violationCounts.CONFLICTING_SESSION ?? 0;
 
   return {
     sessionId,
@@ -214,9 +370,26 @@ export function evaluateIntegritySummary(params: {
     violationCounts,
     totalInterruptionDurationMs,
     correlatedIncidents,
+    conflictCount,
     riskScore,
     riskLevel,
-    flaggedForHumanReview: riskLevel === 'SUSPICIOUS' || riskLevel === 'CRITICAL',
+    riskCategory,
+    flaggedForHumanReview:
+      riskLevel === 'SUSPICIOUS' ||
+      riskLevel === 'CRITICAL' ||
+      riskCategory === 'HIGH' ||
+      conflictCount > 0,
+    reviewStatus:
+      session?.integrityReviewStatus ??
+      (riskCategory === 'HIGH' || riskLevel === 'SUSPICIOUS' || riskLevel === 'CRITICAL'
+        ? 'PENDING_REVIEW'
+        : undefined),
+    reviewedByName: session?.reviewedByName,
+    reviewedAt: session?.reviewedAt,
+    reviewNotes: session?.reviewNotes,
+    startedAt: session?.startedAt,
+    submittedAt: session?.submittedAt,
+    sessionStatus: session?.status,
     lastEventType,
     lastEventAt,
   };

@@ -257,7 +257,13 @@ export async function getQuizByIdOrThrow(quizId: string): Promise<QuizEvent> {
 
 export function assertQuizMasterOrAdminAccess(quiz: QuizEvent, actor: PublicUser): void {
   if (actor.role === 'ADMIN') return;
-  if (actor.role === 'QUIZ_MASTER' && quiz.assignedQuizMasterIds.includes(actor.id)) return;
+  if (
+    actor.role === 'QUIZ_MASTER' &&
+    (quiz.assignedQuizMasterIds.includes(actor.id) ||
+      (Boolean(actor.uid) && quiz.assignedQuizMasterIds.includes(actor.uid!)))
+  ) {
+    return;
+  }
   throw new ApiError('You are not assigned as a Quiz Master for this examination.', 403);
 }
 

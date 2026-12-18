@@ -122,7 +122,8 @@ service cloud.firestore {
           'id', 'uid', 'email', 'fullName', 'name', 'role', 'passwordHash', 'passwordSalt',
           'organization', 'designation', 'college', 'batchYear', 'mobile', 'participantId',
           'accountStatus', 'authProviders', 'createdAt', 'updatedAt', 'lastLoginAt',
-          'isActive', 'isBanned', 'banReason', 'bannedAt', 'bannedBy', 'isSuperAdmin'
+          'isActive', 'isBanned', 'banReason', 'bannedAt', 'bannedBy', 'isSuperAdmin',
+          'dashboardTourCompletedAt', 'dashboardTourVersion'
         ])
         && isValidId(data.id)
         && data.email is string && data.email.size() > 0 && data.email.size() <= 254
@@ -216,7 +217,8 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'quizId', 'userId', 'status', 'registeredAt'])
         && data.keys().hasOnly([
           'id', 'quizId', 'userId', 'uid', 'participantId', 'fullName', 'participantName',
-          'email', 'mobileNumber', 'college', 'batchYear', 'state', 'studentId', 'status', 'registeredAt'
+          'email', 'mobileNumber', 'college', 'batchYear', 'state', 'studentId', 'status', 'registeredAt',
+          'consentId', 'consentPolicyVersion', 'consentPolicyHash', 'consentAcceptedAt'
         ])
         && isValidId(data.id)
         && isValidId(data.quizId)
@@ -236,9 +238,12 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'quizId', 'userId', 'participantId', 'participantName', 'startedAt', 'deadlineAt', 'status'])
         && data.keys().hasOnly([
           'id', 'quizId', 'userId', 'participantId', 'participantName', 'college', 'batchYear',
+          'attemptId', 'activeTabId', 'lastHeartbeatAt', 'conflictCount',
           'questionOrder', 'optionMaps', 'startedAt', 'deadlineAt', 'lastActiveAt',
           'currentQuestionIndex', 'questionOpenedAt', 'submittedAt', 'autoSubmitted',
-          'status', 'deviceInfo'
+          'status', 'integrityScore', 'integrityRiskLevel', 'integrityRiskCategory',
+          'integrityReviewStatus', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'reviewNotes',
+          'deviceInfo'
         ])
         && isValidId(data.id)
         && isValidId(data.quizId)
@@ -277,9 +282,11 @@ service cloud.firestore {
         && isValidId(data.sessionId)
         && isValidId(data.userId)
         && data.eventType in [
-          'FULLSCREEN_EXIT', 'FOCUS_LOST', 'FOCUS_RESTORED', 'TAB_HIDDEN', 'TAB_VISIBLE',
-          'PICTURE_IN_PICTURE_CHANGE', 'PAGE_INTERRUPTION', 'COPY_ATTEMPT',
-          'PASTE_ATTEMPT', 'CONTEXT_MENU_ATTEMPT'
+          'FULLSCREEN_EXIT', 'FULLSCREEN_ENTER', 'FOCUS_LOST', 'FOCUS_RESTORED',
+          'TAB_HIDDEN', 'TAB_VISIBLE', 'PICTURE_IN_PICTURE_CHANGE', 'PAGE_INTERRUPTION',
+          'COPY_ATTEMPT', 'PASTE_ATTEMPT', 'CUT_ATTEMPT', 'CONTEXT_MENU_ATTEMPT',
+          'NETWORK_OFFLINE', 'NETWORK_RECONNECTED', 'PAGE_RELOAD', 'SESSION_RESTORED',
+          'CONFLICTING_SESSION'
         ]
         && data.timestamp is number
         && (!('participantId' in data) || isValidId(data.participantId))
@@ -395,7 +402,8 @@ service cloud.firestore {
             && (request.auth.uid == userId || ('uid' in existing() && existing().uid == request.auth.uid))
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'fullName', 'name', 'college', 'batchYear', 'mobile',
-              'participantId', 'authProviders', 'uid', 'updatedAt', 'lastLoginAt'
+              'participantId', 'authProviders', 'uid', 'updatedAt', 'lastLoginAt',
+              'dashboardTourCompletedAt', 'dashboardTourVersion'
             ])
             && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
             && (!('uid' in existing()) || incoming().uid == existing().uid)
@@ -458,7 +466,7 @@ service cloud.firestore {
       );
       allow list: if isAdmin()
         || (existing().status in ['PUBLISHED', 'READY', 'LIVE', 'PAUSED', 'COMPLETED'])
-        || (isQuizMaster() && 'assignedQuizMasterIds' in existing() && existing().assignedQuizMasterIds is list && request.auth.uid in existing().assignedQuizMasterIds);
+        || (isQuizMaster() && request.auth.uid in existing().assignedQuizMasterIds);
 
       allow create: if isValidId(quizId) && isValidQuizPayload(incoming()) && isAdmin();
       allow delete: if isValidId(quizId) && isAdmin();
@@ -581,6 +589,25 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------------
+    // 7b. enrollment_consents — Immutable consent proof written via Worker ONLY
+    // ------------------------------------------------------------------------
+    match /enrollment_consents/{consentId} {
+      allow get: if isValidId(consentId) && (
+        isAdmin()
+        || (resource == null && hasUidSuffix(consentId))
+        || (resource != null && (
+              (isSignedIn() && existing().userId == request.auth.uid)
+              || isAssignedQuizMaster(existing().quizId)
+           ))
+      );
+      allow list: if isAdmin()
+        || (isSignedIn() && existing().userId == request.auth.uid)
+        || isAssignedQuizMaster(existing().quizId);
+
+      allow create, update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
     // 8. quiz_sessions — Authoritative writes via Worker ONLY
     // ------------------------------------------------------------------------
     match /quiz_sessions/{sessionId} {
@@ -627,7 +654,7 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------------
-    // 10. integrity_events — Append-only examination integrity signals
+    // 10. integrity_events — Authoritative append-only logs via Worker ONLY
     // ------------------------------------------------------------------------
     match /integrity_events/{eventId} {
       allow get: if isValidId(eventId) && (
@@ -641,17 +668,7 @@ service cloud.firestore {
         || isAssignedQuizMaster(existing().quizId)
         || (isSignedIn() && existing().userId == request.auth.uid);
 
-      allow create: if isValidId(eventId)
-        && isValidIntegrityEventPayload(incoming())
-        && incoming().id == eventId
-        && isSignedIn()
-        && isNotBanned()
-        && incoming().userId == request.auth.uid
-        && exists(/databases/$(database)/documents/quiz_sessions/$(incoming().sessionId))
-        && get(/databases/$(database)/documents/quiz_sessions/$(incoming().sessionId)).data.userId == request.auth.uid
-        && get(/databases/$(database)/documents/quiz_sessions/$(incoming().sessionId)).data.quizId == incoming().quizId;
-
-      allow update: if false;
+      allow create, update: if false;
       allow delete: if isValidId(eventId) && isAdmin();
     }
 

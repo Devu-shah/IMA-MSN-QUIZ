@@ -17,10 +17,12 @@ import { WorkerHttpError } from '../utils/errors';
 import {
   assertValidDocId,
   cryptoShuffle,
+  genId,
   getQuizOrThrow,
   listQuestionsPublic,
   stripUndefined,
 } from '../utils/helpers';
+import { recordSessionConflictEvent } from './integrityHandlers';
 
 export interface ExamSessionSecretRecord {
   id: string;
@@ -51,6 +53,8 @@ export interface ExamStartResponse {
   }>;
   savedDisplaySelections: Record<string, number>;
   integrityRiskLevel: 'NORMAL' | 'WARNING' | 'SUSPICIOUS' | 'CRITICAL';
+  sessionConflictDetected?: boolean;
+  sessionConflictNotice?: string;
 }
 
 function buildSanitizedQuestions(
@@ -115,6 +119,10 @@ export async function handleStartExam(params: {
     isTabletSuspected: Boolean(rawDev.isTabletSuspected),
     fullscreenSupported: Boolean(rawDev.fullscreenSupported),
   };
+  const tabInstanceId =
+    typeof body.tabInstanceId === 'string' && body.tabInstanceId.trim()
+      ? body.tabInstanceId.trim().slice(0, 80)
+      : undefined;
 
   const sessionId = `${quizId}_${actor.uid}`;
 
@@ -143,7 +151,12 @@ export async function handleStartExam(params: {
     throw new WorkerHttpError('This examination has no configured questions.', 400);
   }
 
-  const { session, optionMaps, expiredAutoSubmitted } = await store.runTransaction(async (tx) => {
+  const {
+    session,
+    optionMaps,
+    expiredAutoSubmitted,
+    conflictPreviousTabId,
+  } = await store.runTransaction(async (tx) => {
     const existingSnap = await tx.getDoc<QuizSessionRecord>(`quiz_sessions/${sessionId}`);
     const existingSecret = await tx.getDoc<ExamSessionSecretRecord>(
       `quiz_session_secrets/${sessionId}`
@@ -181,22 +194,41 @@ export async function handleStartExam(params: {
           session: autoSess,
           optionMaps: existingSecret?.data.optionMaps ?? existing.optionMaps ?? {},
           expiredAutoSubmitted: true,
+          conflictPreviousTabId: null as string | null,
         };
       }
 
+      const isSimultaneousConflict = Boolean(
+        tabInstanceId &&
+          existing.activeTabId &&
+          existing.activeTabId !== tabInstanceId &&
+          now - (existing.lastHeartbeatAt ?? existing.lastActiveAt) <= 60_000
+      );
+
+      const nextAttemptId = existing.attemptId || genId('att');
+      const nextActiveTabId = tabInstanceId ?? existing.activeTabId;
       const resumed: QuizSessionRecord = {
         ...existing,
+        attemptId: nextAttemptId,
+        ...(nextActiveTabId ? { activeTabId: nextActiveTabId } : {}),
+        lastHeartbeatAt: now,
         lastActiveAt: now,
       };
       tx.patch(
         `quiz_sessions/${sessionId}`,
-        { lastActiveAt: now },
+        stripUndefined({
+          attemptId: nextAttemptId,
+          ...(nextActiveTabId ? { activeTabId: nextActiveTabId } : {}),
+          lastHeartbeatAt: now,
+          lastActiveAt: now,
+        }) as Record<string, unknown>,
         { updateTime: existingSnap.updateTime }
       );
       return {
         session: resumed,
         optionMaps: existingSecret?.data.optionMaps ?? existing.optionMaps ?? {},
         expiredAutoSubmitted: false,
+        conflictPreviousTabId: isSimultaneousConflict ? (existing.activeTabId ?? null) : null,
       };
     }
 
@@ -223,6 +255,10 @@ export async function handleStartExam(params: {
       participantName: reg.fullName,
       college: reg.college,
       batchYear: reg.batchYear,
+      attemptId: genId('att'),
+      ...(tabInstanceId ? { activeTabId: tabInstanceId } : {}),
+      lastHeartbeatAt: now,
+      conflictCount: 0,
       questionOrder,
       // Confidential optionMaps are kept server-side in quiz_session_secrets
       optionMaps: {},
@@ -260,8 +296,25 @@ export async function handleStartExam(params: {
       session: createdSession,
       optionMaps: generatedOptionMaps,
       expiredAutoSubmitted: false,
+      conflictPreviousTabId: null as string | null,
     };
   });
+
+  let activeSession = session;
+  let sessionConflictDetected = false;
+  if (!expiredAutoSubmitted && conflictPreviousTabId && tabInstanceId) {
+    sessionConflictDetected = true;
+    const conflictOutcome = await recordSessionConflictEvent({
+      store,
+      quiz,
+      session,
+      actor,
+      previousTabId: conflictPreviousTabId,
+      incomingTabId: tabInstanceId,
+      now,
+    });
+    activeSession = conflictOutcome.updatedSession;
+  }
 
   if (expiredAutoSubmitted) {
     throw new WorkerHttpError(
@@ -302,6 +355,7 @@ export async function handleStartExam(params: {
     college: session.college,
     events,
     policy: quiz.config.integrityPolicy,
+    session: activeSession,
   });
 
   return {
@@ -313,10 +367,17 @@ export async function handleStartExam(params: {
       instructions: quiz.instructions,
       config: quiz.config,
     },
-    session: { ...session, optionMaps: {} },
-    questions: buildSanitizedQuestions(questions, session.questionOrder, optionMaps),
+    session: { ...activeSession, optionMaps: {} },
+    questions: buildSanitizedQuestions(questions, activeSession.questionOrder, optionMaps),
     savedDisplaySelections,
     integrityRiskLevel: integritySummary.riskLevel,
+    ...(sessionConflictDetected
+      ? {
+          sessionConflictDetected: true,
+          sessionConflictNotice:
+            'Another active browser tab or session was detected for this attempt. Your single active session has been transferred here and this conflict has been logged for review.',
+        }
+      : {}),
   };
 }
 
@@ -334,6 +395,9 @@ export async function handleOpenExamQuestion(params: {
   const questionId = typeof body.questionId === 'string' ? body.questionId.trim() : '';
   assertValidDocId(questionId, 'Question ID');
   const sessionId = `${quizId}_${actor.uid}`;
+  const quiz = await getQuizOrThrow(store, quizId);
+  const securityMode =
+    quiz.config.securityMode ?? quiz.config.integrityPolicy.securityMode ?? 'ENHANCED';
 
   const updated = await store.runTransaction(async (tx) => {
     const snap = await tx.getDoc<QuizSessionRecord>(`quiz_sessions/${sessionId}`);
@@ -351,6 +415,16 @@ export async function handleOpenExamQuestion(params: {
     if (qIndex === -1) {
       throw new WorkerHttpError('Question is not part of this examination session.', 400);
     }
+    if (
+      quiz.config.mode === 'INDIVIDUAL' &&
+      (!quiz.config.allowRevisiting || securityMode === 'STRICT') &&
+      qIndex < sess.currentQuestionIndex
+    ) {
+      throw new WorkerHttpError(
+        'Revisiting previous questions is disabled for this examination.',
+        403
+      );
+    }
     if (now > sess.deadlineAt + 2000) {
       throw new WorkerHttpError('Examination deadline has already expired.', 409);
     }
@@ -365,6 +439,7 @@ export async function handleOpenExamQuestion(params: {
         currentQuestionIndex: qIndex,
         questionOpenedAt: openedAt,
         lastActiveAt: now,
+        lastHeartbeatAt: now,
       },
       { updateTime: snap.updateTime }
     );
@@ -375,6 +450,7 @@ export async function handleOpenExamQuestion(params: {
       currentQuestionIndex: qIndex,
       questionOpenedAt: openedAt,
       lastActiveAt: now,
+      lastHeartbeatAt: now,
     };
   });
 

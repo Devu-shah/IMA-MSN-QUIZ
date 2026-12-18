@@ -17,6 +17,8 @@ export type QuizStatus =
 
 export type ExaminationMode = 'INDIVIDUAL' | 'SYNCHRONIZED';
 
+export type ExaminationSecurityMode = 'STANDARD' | 'ENHANCED' | 'STRICT';
+
 export type AnswerDisclosurePolicy =
   | 'NEVER'
   | 'AFTER_RESULT_APPROVAL'
@@ -30,6 +32,7 @@ export type ResultApprovalStatus =
 
 export type IntegrityEventType =
   | 'FULLSCREEN_EXIT'
+  | 'FULLSCREEN_ENTER'
   | 'FOCUS_LOST'
   | 'FOCUS_RESTORED'
   | 'TAB_HIDDEN'
@@ -38,11 +41,21 @@ export type IntegrityEventType =
   | 'PAGE_INTERRUPTION'
   | 'COPY_ATTEMPT'
   | 'PASTE_ATTEMPT'
-  | 'CONTEXT_MENU_ATTEMPT';
+  | 'CUT_ATTEMPT'
+  | 'CONTEXT_MENU_ATTEMPT'
+  | 'NETWORK_OFFLINE'
+  | 'NETWORK_RECONNECTED'
+  | 'PAGE_RELOAD'
+  | 'SESSION_RESTORED'
+  | 'CONFLICTING_SESSION';
 
 export type IntegritySeverity = 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH';
 
 export type IntegrityRiskLevel = 'NORMAL' | 'WARNING' | 'SUSPICIOUS' | 'CRITICAL';
+
+export type IntegrityRiskCategory = 'LOW' | 'MODERATE' | 'HIGH';
+
+export type IntegrityReviewStatus = 'PENDING_REVIEW' | 'CLEARED' | 'ESCALATED' | 'REVIEWED';
 
 export type TieBreakerCriterion =
   | 'TOTAL_RESPONSE_TIME_ASC'
@@ -77,6 +90,8 @@ export interface UserRecord {
   bannedAt?: number | null;
   bannedBy?: string | null;
   isSuperAdmin?: boolean;
+  dashboardTourCompletedAt?: number | null;
+  dashboardTourVersion?: string;
 }
 
 export type PublicUser = Omit<UserRecord, 'passwordHash' | 'passwordSalt'>;
@@ -148,24 +163,32 @@ export interface ScoringConfig {
 
 // Integrity violation policy inside "quizzes"
 export interface IntegrityPolicyConfig {
+  securityMode?: ExaminationSecurityMode;
   requireFullscreen: boolean;
   warningThreshold: number; // Weighted violation score -> WARNING
   suspiciousThreshold: number; // Weighted violation score -> SUSPICIOUS
   criticalThreshold: number; // Weighted violation score -> CRITICAL (human review)
+  moderateThreshold?: number; // Weighted score -> MODERATE riskCategory
+  highThreshold?: number; // Weighted score -> HIGH riskCategory
   debounceWindowMs: number;
   correlationWindowMs: number;
   restrictCopyPaste: boolean;
   enableDynamicWatermark: boolean;
+  requireAdminReviewOnHighRisk?: boolean;
+  maxEventsPerMinute?: number;
+  eventWeights?: Partial<Record<IntegrityEventType, number>>;
 }
 
 // Examination configuration inside "quizzes"
 export interface ExaminationConfig {
   mode: ExaminationMode;
+  securityMode?: ExaminationSecurityMode;
   totalDurationSeconds: number;
   defaultQuestionTimerSeconds: number;
   randomizeQuestions: boolean;
   randomizeOptions: boolean;
   allowRevisiting: boolean;
+  allowMultipleAttempts?: boolean;
   autoSubmitOnDeadline: boolean;
   answerDisclosurePolicy: AnswerDisclosurePolicy;
   showScoreAfterApproval: boolean;
@@ -286,6 +309,23 @@ export interface RegistrationRecord {
   studentId?: string;
   status: 'REGISTERED' | 'CANCELLED';
   registeredAt: number;
+  consentId?: string;
+  consentPolicyVersion?: string;
+  consentPolicyHash?: string;
+  consentAcceptedAt?: number;
+}
+
+// Collection: "enrollment_consents" (Immutable per enrollment)
+export interface EnrollmentConsentRecord {
+  id: string; // `${quizId}_${userId}`
+  quizId: string;
+  userId: string;
+  participantId: string;
+  policyVersion: string;
+  policyContentHash: string;
+  accepted: boolean;
+  acceptedAt: number; // Server timestamp
+  declarationText: string;
 }
 
 // Collection: "quiz_sessions"
@@ -297,6 +337,10 @@ export interface QuizSessionRecord {
   participantName: string;
   college: string;
   batchYear: string;
+  attemptId?: string;
+  activeTabId?: string;
+  lastHeartbeatAt?: number;
+  conflictCount?: number;
   questionOrder: string[]; // Deterministic server-generated order of question IDs
   optionMaps: Record<string, number[]>; // questionId -> permutation of original option indices
   startedAt: number; // Server timestamp
@@ -307,6 +351,14 @@ export interface QuizSessionRecord {
   submittedAt: number | null;
   autoSubmitted: boolean;
   status: 'IN_PROGRESS' | 'SUBMITTED' | 'AUTO_SUBMITTED';
+  integrityScore?: number;
+  integrityRiskLevel?: IntegrityRiskLevel;
+  integrityRiskCategory?: IntegrityRiskCategory;
+  integrityReviewStatus?: IntegrityReviewStatus;
+  reviewedBy?: string;
+  reviewedByName?: string;
+  reviewedAt?: number | null;
+  reviewNotes?: string;
   deviceInfo: {
     viewportWidth: number;
     viewportHeight: number;
@@ -362,9 +414,18 @@ export interface IntegritySummary {
   violationCounts: Partial<Record<IntegrityEventType, number>>;
   totalInterruptionDurationMs: number;
   correlatedIncidents: number;
+  conflictCount?: number;
   riskScore: number;
   riskLevel: IntegrityRiskLevel;
+  riskCategory: IntegrityRiskCategory;
   flaggedForHumanReview: boolean;
+  reviewStatus?: IntegrityReviewStatus;
+  reviewedByName?: string;
+  reviewedAt?: number | null;
+  reviewNotes?: string;
+  startedAt?: number;
+  submittedAt?: number | null;
+  sessionStatus?: QuizSessionRecord['status'];
   lastEventType: IntegrityEventType | null;
   lastEventAt: number | null;
 }
@@ -442,8 +503,13 @@ export interface AuditLogRecord {
     | 'USER_UPDATED'
     | 'USER_BANNED'
     | 'USER_UNBANNED'
-    | 'USER_DELETED';
-  targetType: 'QUIZ' | 'USER' | 'REPORT' | 'SYSTEM';
+    | 'USER_DELETED'
+    | 'INTEGRITY_EVENT_FLAGGED'
+    | 'INTEGRITY_REVIEW_CLEARED'
+    | 'INTEGRITY_REVIEW_ESCALATED'
+    | 'INTEGRITY_REVIEW_NOTED'
+    | 'SESSION_CONFLICT_DETECTED';
+  targetType: 'QUIZ' | 'USER' | 'REPORT' | 'SESSION' | 'SYSTEM';
   targetId: string;
   summary: string;
   metadata?: Record<string, string | number | boolean | null>;
@@ -585,6 +651,7 @@ export interface LiveParticipantSnapshot {
     instructions: string;
     status: QuizStatus;
     resultApprovalStatus: ResultApprovalStatus;
+    securityMode?: ExaminationSecurityMode;
     integrityPolicy: IntegrityPolicyConfig;
     scoring: ScoringConfig;
   };
@@ -617,6 +684,8 @@ export interface LiveParticipantSnapshot {
   leaderboard: LiveLeaderboardEntry[] | null;
   myLeaderboardEntry: LiveLeaderboardEntry | null;
   integrityRiskLevel: IntegrityRiskLevel;
+  sessionConflictDetected?: boolean;
+  sessionConflictNotice?: string;
 }
 
 export interface ReadinessCheckItem {

@@ -106,13 +106,16 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
 
   // Retain Quiz Integrity Monitor throughout the live quiz session
   const isSessionEnded = liveState.status === 'ENDED' || liveState.stage === 'SESSION_ENDED';
+  const resolvedSecurityMode =
+    quiz.securityMode ?? quiz.integrityPolicy.securityMode ?? 'ENHANCED';
   const integrity = useIntegrityMonitor({
     enabled: !isSessionEnded,
     sessionId: activeData.sessionId,
     quizId: quiz.id,
     currentQuestionId: currentQuestion?.id,
     policy: quiz.integrityPolicy,
-    initialRiskLevel: activeData.integrityRiskLevel,
+    securityMode: resolvedSecurityMode,
+    initialConflictNotice: activeData.sessionConflictNotice ?? null,
   });
 
   const handleSubmitAnswer = async () => {
@@ -249,12 +252,12 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
   const timerUrgent = liveState.timerStatus === 'RUNNING' && remainingMs <= 10_000;
   const timerWarning = liveState.timerStatus === 'RUNNING' && remainingMs > 10_000 && remainingMs <= totalTimerMs * 0.4;
 
-  const riskColorClass =
-    integrity.riskLevel === 'CRITICAL'
-      ? 'text-rose-400 font-bold'
-      : integrity.riskLevel === 'SUSPICIOUS' || integrity.riskLevel === 'WARNING'
-        ? 'text-amber-300 font-semibold'
-        : 'text-[#B9D96B] font-semibold';
+  const securityModeLabel =
+    integrity.securityMode === 'STRICT'
+      ? 'Strict Proctored'
+      : integrity.securityMode === 'STANDARD'
+        ? 'Standard Safe'
+        : 'Enhanced Integrity';
 
   const showingLiveLeaderboard =
     liveState.displayLeaderboard &&
@@ -379,20 +382,30 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
               </span>
               <span aria-hidden="true">·</span>
               <span className="whitespace-nowrap">
-                Integrity: <span className={riskColorClass}>{integrity.riskLevel}</span>
+                Monitoring: <strong className="text-[#66D6CB]">{securityModeLabel}</strong>
               </span>
+              {integrity.recordedNotices > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="whitespace-nowrap tabular-nums">
+                    Notices: <strong className="text-amber-300">{integrity.recordedNotices}</strong>
+                  </span>
+                </>
+              )}
             </div>
 
-            {!integrity.fullscreenActive && integrity.fullscreenSupported && (
-              <button
-                type="button"
-                onClick={() => void integrity.requestFullscreen()}
-                className="inline-flex items-center gap-1 font-semibold text-[#66D6CB] underline hover:no-underline whitespace-nowrap"
-              >
-                <Maximize2 className="h-3 w-3" aria-hidden="true" />
-                Re-enter Fullscreen
-              </button>
-            )}
+            {!integrity.fullscreenActive &&
+              integrity.fullscreenSupported &&
+              integrity.securityMode !== 'STANDARD' && (
+                <button
+                  type="button"
+                  onClick={() => void integrity.requestFullscreen()}
+                  className="inline-flex items-center gap-1 font-semibold text-[#66D6CB] underline hover:no-underline whitespace-nowrap"
+                >
+                  <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                  Re-enter Fullscreen
+                </button>
+              )}
           </div>
         </div>
       </header>
@@ -433,6 +446,25 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
             className="rounded-sm border border-rose-400/50 bg-rose-950/50 px-4 py-2.5 text-xs font-medium text-rose-200"
           >
             {lastSyncError}
+          </div>
+        )}
+
+        {integrity.conflictWarning && (
+          <div
+            role="alert"
+            className="flex flex-col gap-2 rounded-sm border border-rose-400/60 bg-rose-950/60 px-4 py-3 text-xs text-rose-100 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" aria-hidden="true" />
+              <span>{integrity.conflictWarning}</span>
+            </div>
+            <button
+              type="button"
+              onClick={integrity.dismissConflictWarning}
+              className="min-h-[34px] shrink-0 px-2 text-xs font-semibold text-rose-200 underline"
+            >
+              Acknowledge
+            </button>
           </div>
         )}
 

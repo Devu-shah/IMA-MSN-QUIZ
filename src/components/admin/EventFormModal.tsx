@@ -1,7 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 import { parseAndValidateFlyerUrl } from '../../../shared/flyerUrl';
-import type { PublicUser, QuizEvent, QuizStatus } from '../../../shared/types';
+import { SECURITY_MODE_PRESETS } from '../../../shared/integrity';
+import type {
+  ExaminationSecurityMode,
+  PublicUser,
+  QuizEvent,
+  QuizStatus,
+} from '../../../shared/types';
 import { FlyerImage } from '../common/FlyerImage';
 
 interface EventFormModalProps {
@@ -70,6 +76,9 @@ export function EventFormModal({
   );
   const [flyerUrl, setFlyerUrl] = useState(initialQuiz?.flyer?.originalUrl ?? '');
   const [status, setStatus] = useState<QuizStatus>(initialQuiz?.status ?? 'DRAFT');
+  const [securityMode, setSecurityMode] = useState<ExaminationSecurityMode>(
+    initialQuiz?.config.securityMode ?? initialQuiz?.config.integrityPolicy.securityMode ?? 'ENHANCED'
+  );
   const [assignedQuizMasterIds, setAssignedQuizMasterIds] = useState<string[]>(
     initialQuiz?.assignedQuizMasterIds ?? []
   );
@@ -139,6 +148,7 @@ export function EventFormModal({
           flyerUrl: flyerUrl.trim(),
           removeFlyer: !flyerUrl.trim(),
           status: overrideStatus ?? status,
+          securityMode,
           assignedQuizMasterIds,
         },
         initialQuiz?.id
@@ -607,6 +617,42 @@ export function EventFormModal({
                 />
                 Accepting participant registrations
               </label>
+
+              <div>
+                <p className={labelClass}>Examination Security Mode</p>
+                <div className="mt-2 grid grid-cols-1 gap-2">
+                  {(['STANDARD', 'ENHANCED', 'STRICT'] as ExaminationSecurityMode[]).map((modeKey) => {
+                    const preset = SECURITY_MODE_PRESETS[modeKey];
+                    const selected = securityMode === modeKey;
+                    return (
+                      <button
+                        key={modeKey}
+                        type="button"
+                        onClick={() => setSecurityMode(modeKey)}
+                        className={`rounded-sm border px-3 py-2 text-left transition-colors ${
+                          selected
+                            ? 'border-[#B9D96B] bg-[#B9D96B]/10 text-[#E8E8DE]'
+                            : 'border-[#75838A]/35 bg-[#111B20] text-[#A6B1B6] hover:border-[#66D6CB]/60'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-bold uppercase text-[#E8E8DE]">
+                            {preset.label}
+                          </span>
+                          {selected && (
+                            <span className="font-mono text-[10px] font-bold uppercase text-[#B9D96B]">
+                              Selected
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] leading-snug text-[#A6B1B6]">
+                          {preset.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </section>
 

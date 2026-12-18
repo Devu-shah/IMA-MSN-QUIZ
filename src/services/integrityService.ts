@@ -1,12 +1,12 @@
 // ============================================================================
-// INTEGRITY MONITORING & REVIEW SERVICE (FIREBASE SPARK CLIENT SDK)
-// Replaces /api/integrity/events, /api/admin/integrity, and
-// /api/admin/integrity/session/:sessionId with direct Firestore operations.
+// INTEGRITY MONITORING & REVIEW SERVICE (CLOUDFLARE WORKER + FIRESTORE)
+// All browser integrity telemetry writes and Admin review decisions go
+// exclusively through authenticated Cloudflare Worker endpoints.
+// Admin & Quiz Master inspection queries Firestore read-only.
 //
-// Spark Architecture Tradeoff:
-// Browser visibility/fullscreen signals are logged append-only by the participant
-// client and evaluated using shared/integrity.ts. As documented in DocsPage,
-// signals serve strictly as structured evidence for human review.
+// Honest Limitation Notice: Browser telemetry detects supported browser signals
+// only (visibility, focus, fullscreen, clipboard attempts, connectivity, and
+// active-tab conflicts) and serves as structured evidence for human review.
 // ============================================================================
 
 import {
@@ -17,37 +17,32 @@ import {
   limit,
   orderBy,
   query,
-  setDoc,
   where,
 } from 'firebase/firestore';
-import {
-  classifyEventSeverity,
-  evaluateIntegritySummary,
-  shouldDebounceEvent,
-} from '../../shared/integrity';
+import { generateCsv } from '../../shared/csv';
+import { evaluateIntegritySummary } from '../../shared/integrity';
 import type {
   IntegrityEventRecord,
   IntegrityEventType,
-  IntegrityPolicyConfig,
-  IntegrityRiskLevel,
+  IntegrityReviewStatus,
   IntegritySummary,
   PublicUser,
   QuizEvent,
   QuizSessionRecord,
 } from '../../shared/types';
-import { ApiError } from '../lib/api';
+import { ApiError, triggerCsvDownload } from '../lib/api';
 import { handleFirestoreError, OperationType } from '../lib/firebase';
+import { workerPost } from '../lib/workerClient';
 import {
   assertQuizMasterOrAdminAccess,
-  genId,
   getDbOrThrow,
   getQuizByIdOrThrow,
-  stripUndefined,
   withIndexFallback,
 } from './firestoreCore';
 
 export const VALID_INTEGRITY_TYPES = new Set<IntegrityEventType>([
   'FULLSCREEN_EXIT',
+  'FULLSCREEN_ENTER',
   'FOCUS_LOST',
   'FOCUS_RESTORED',
   'TAB_HIDDEN',
@@ -56,7 +51,13 @@ export const VALID_INTEGRITY_TYPES = new Set<IntegrityEventType>([
   'PAGE_INTERRUPTION',
   'COPY_ATTEMPT',
   'PASTE_ATTEMPT',
+  'CUT_ATTEMPT',
   'CONTEXT_MENU_ATTEMPT',
+  'NETWORK_OFFLINE',
+  'NETWORK_RECONNECTED',
+  'PAGE_RELOAD',
+  'SESSION_RESTORED',
+  'CONFLICTING_SESSION',
 ]);
 
 export async function listIntegrityEventsByQuiz(
@@ -148,6 +149,7 @@ export function buildIntegritySummariesFromData(
       college: session.college,
       events: bySession.get(session.id) ?? [],
       policy: quiz.config.integrityPolicy,
+      session,
     })
   );
 }
@@ -176,7 +178,7 @@ export async function listAdminIntegritySummaries(
   options?: { quizLimit?: number }
 ): Promise<IntegritySummary[]> {
   const db = getDbOrThrow();
-  const quizLimit = Math.max(1, Math.min(50, options?.quizLimit ?? 10));
+  const quizLimit = Math.max(1, Math.min(50, options?.quizLimit ?? 15));
   try {
     let quizzes: QuizEvent[] = [];
     if (quizId) {
@@ -252,6 +254,7 @@ export async function getIntegritySessionDetail(
       college: session.college,
       events,
       policy: quiz.config.integrityPolicy,
+      session,
     });
     return { session, summary, events };
   } catch (err) {
@@ -260,100 +263,108 @@ export async function getIntegritySessionDetail(
   }
 }
 
+export interface LogIntegrityWorkerResponse {
+  accepted: boolean;
+  debounced: boolean;
+  rateLimited: boolean;
+  skippedByMode?: boolean;
+  conflictDetected?: boolean;
+}
+
 /**
- * Logs a debounced participant browser integrity signal directly to `integrity_events`
- * and computes the updated session risk summary locally (no backend roundtrip).
+ * Dispatches a browser integrity telemetry signal to the authoritative Cloudflare Worker.
+ * The Worker validates ownership, stamps server timestamps, enforces rate limits,
+ * and returns an opaque status without exposing internal risk weights or scores.
  */
 export async function logParticipantIntegrityEvent(params: {
   sessionId: string;
   quizId: string;
-  userId: string;
-  participantId: string;
-  participantName: string;
-  college: string;
   eventType: IntegrityEventType;
   questionId?: string;
   interruptionDurationMs: number;
-  clientTimestamp: number;
   metadata?: Record<string, string | number | boolean | null>;
-  policy: IntegrityPolicyConfig;
-  existingEventsCache: IntegrityEventRecord[];
-}): Promise<{
-  logged: boolean;
-  debounced: boolean;
-  riskLevel: IntegrityRiskLevel;
-  totalEvents: number;
-  createdEvent?: IntegrityEventRecord;
-}> {
+  tabInstanceId?: string;
+}): Promise<LogIntegrityWorkerResponse> {
   if (!VALID_INTEGRITY_TYPES.has(params.eventType)) {
     throw new ApiError('Unsupported integrity event type.', 400);
   }
 
-  const db = getDbOrThrow();
-  const now = Date.now();
-  const debounced = shouldDebounceEvent(
-    params.existingEventsCache,
-    params.eventType,
-    now,
-    params.policy.debounceWindowMs
-  );
-
-  let createdEvent: IntegrityEventRecord | undefined;
-  const updatedEvents = [...params.existingEventsCache];
-
-  if (!debounced) {
-    const sanitizedMeta: Record<string, string | number | boolean | null> = {};
-    if (params.metadata && typeof params.metadata === 'object') {
-      for (const [k, v] of Object.entries(params.metadata).slice(0, 12)) {
-        if (typeof v === 'string') {
-          sanitizedMeta[k] = v.slice(0, 120);
-        } else if (typeof v === 'number' || typeof v === 'boolean') {
-          sanitizedMeta[k] = v;
-        } else if (v === null) {
-          sanitizedMeta[k] = null;
-        }
-      }
-    }
-
-    const eventId = genId('int');
-    createdEvent = {
-      id: eventId,
-      participantId: params.participantId,
-      userId: params.userId,
-      quizId: params.quizId,
-      sessionId: params.sessionId,
-      eventType: params.eventType,
-      timestamp: now,
-      clientTimestamp: params.clientTimestamp || now,
-      ...(params.questionId ? { questionId: params.questionId } : {}),
-      interruptionDurationMs: Math.max(0, Math.min(params.interruptionDurationMs || 0, 3_600_000)),
-      severity: classifyEventSeverity(params.eventType),
-      metadata: sanitizedMeta,
-    };
-
-    try {
-      await setDoc(doc(db, 'integrity_events', eventId), stripUndefined(createdEvent));
-      updatedEvents.push(createdEvent);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `integrity_events/${eventId}`);
-    }
-  }
-
-  const summary = evaluateIntegritySummary({
+  return workerPost<LogIntegrityWorkerResponse>('/api/integrity/events', {
     sessionId: params.sessionId,
     quizId: params.quizId,
-    participantId: params.participantId,
-    participantName: params.participantName,
-    college: params.college,
-    events: updatedEvents,
-    policy: params.policy,
+    eventType: params.eventType,
+    ...(params.questionId ? { questionId: params.questionId } : {}),
+    interruptionDurationMs: Math.max(0, Math.min(params.interruptionDurationMs || 0, 3_600_000)),
+    ...(params.metadata ? { metadata: params.metadata } : {}),
+    ...(params.tabInstanceId ? { tabInstanceId: params.tabInstanceId } : {}),
+  });
+}
+
+export async function reviewIntegritySession(params: {
+  sessionId: string;
+  decision: Extract<IntegrityReviewStatus, 'CLEARED' | 'REVIEWED' | 'ESCALATED'>;
+  reviewNotes: string;
+}): Promise<{
+  session: QuizSessionRecord;
+  reviewStatus: IntegrityReviewStatus;
+  reviewedAt: number;
+  reviewedByName: string;
+  reviewNotes: string;
+}> {
+  return workerPost(`/api/admin/integrity/${encodeURIComponent(params.sessionId)}/review`, {
+    decision: params.decision,
+    reviewNotes: params.reviewNotes.trim().slice(0, 1000),
+  });
+}
+
+export function exportIntegrityReportCsv(summaries: IntegritySummary[], quizLabel?: string): void {
+  const headers = [
+    'Participant ID',
+    'Participant Name',
+    'Medical College',
+    'Quiz Title',
+    'Session Status',
+    'Started At (ISO)',
+    'Submitted At (ISO)',
+    'Conflict Count',
+    'Total Integrity Events',
+    'Interruption Seconds',
+    'Risk Category',
+    'Risk Score',
+    'Review Status',
+    'Reviewed By',
+    'Review Notes',
+    'Event Breakdown',
+  ];
+
+  const rows = summaries.map((s) => {
+    const breakdown = Object.entries(s.violationCounts)
+      .filter(([, count]) => (count ?? 0) > 0)
+      .map(([k, count]) => `${k}:${count ?? 0}`)
+      .join(' | ');
+
+    return [
+      s.participantId,
+      s.participantName,
+      s.college,
+      s.quizTitle ?? s.quizId,
+      s.sessionStatus ?? '',
+      s.startedAt ? new Date(s.startedAt).toISOString() : '',
+      s.submittedAt ? new Date(s.submittedAt).toISOString() : '',
+      s.conflictCount ?? 0,
+      s.totalEvents,
+      Math.round((s.totalInterruptionDurationMs / 1000) * 10) / 10,
+      s.riskCategory,
+      s.riskScore,
+      s.reviewStatus ?? 'PENDING_REVIEW',
+      s.reviewedByName ?? '',
+      s.reviewNotes ?? '',
+      breakdown,
+    ];
   });
 
-  return {
-    logged: !debounced,
-    debounced,
-    riskLevel: summary.riskLevel,
-    totalEvents: summary.totalEvents,
-    createdEvent,
-  };
+  const csv = generateCsv(headers, rows);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const slug = quizLabel ? `${quizLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-` : '';
+  triggerCsvDownload(csv, `ima-msn-security-report-${slug}${stamp}.csv`);
 }

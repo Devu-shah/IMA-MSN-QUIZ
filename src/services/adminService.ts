@@ -32,6 +32,7 @@ import {
 import { generateCsv } from '../../shared/csv';
 import { parseAndValidateFlyerUrl } from '../../shared/flyerUrl';
 import { DEFAULT_INTEGRITY_POLICY } from '../../shared/integrity';
+import { getIntegrityPolicyForSecurityMode } from '../../shared/integrity';
 import { evaluateExamReadiness } from '../../shared/readiness';
 import type {
   AdminOverviewStats,
@@ -39,6 +40,7 @@ import type {
   AdminUsersPageResponse,
   AuditLogRecord,
   ExaminationConfig,
+  ExaminationSecurityMode,
   FlyerMetadata,
   PaginatedResponse,
   ParticipantProfile,
@@ -80,15 +82,21 @@ export interface EnrichedAdminQuiz extends QuizEvent {
   readiness: ReadinessResult;
 }
 
-function createDefaultExamConfig(durationMinutes: number): ExaminationConfig {
+function createDefaultExamConfig(
+  durationMinutes: number,
+  securityMode: ExaminationSecurityMode = 'ENHANCED'
+): ExaminationConfig {
   const totalSec = Math.max(60, Math.round(durationMinutes * 60));
+  const integrityPolicy = getIntegrityPolicyForSecurityMode(securityMode);
   return {
     mode: 'SYNCHRONIZED',
+    securityMode,
     totalDurationSeconds: totalSec,
     defaultQuestionTimerSeconds: 45,
     randomizeQuestions: false,
     randomizeOptions: false,
-    allowRevisiting: true,
+    allowRevisiting: securityMode !== 'STRICT',
+    allowMultipleAttempts: false,
     autoSubmitOnDeadline: true,
     answerDisclosurePolicy: 'AFTER_RESULT_APPROVAL',
     showScoreAfterApproval: true,
@@ -105,7 +113,7 @@ function createDefaultExamConfig(durationMinutes: number): ExaminationConfig {
       minScoreLimit: 0,
       maxScoreLimit: null,
     },
-    integrityPolicy: { ...DEFAULT_INTEGRITY_POLICY },
+    integrityPolicy,
     synchronizedCurrentQuestionIndex: 0,
     synchronizedQuestionStartedAt: null,
   };
@@ -812,6 +820,13 @@ export async function createQuizEvent(
     ? body.assignedQuizMasterIds.filter((id): id is string => typeof id === 'string')
     : [];
 
+  const requestedSecurityMode: ExaminationSecurityMode =
+    body.securityMode === 'STANDARD' ||
+    body.securityMode === 'ENHANCED' ||
+    body.securityMode === 'STRICT'
+      ? body.securityMode
+      : 'ENHANCED';
+
   const quiz: QuizEvent = {
     id: genId('quiz'),
     title,
@@ -857,7 +872,7 @@ export async function createQuizEvent(
     status: initialStatus,
     resultApprovalStatus: 'NOT_PREPARED',
     assignedQuizMasterIds: assignedIds,
-    config: createDefaultExamConfig(durationMinutes),
+    config: createDefaultExamConfig(durationMinutes, requestedSecurityMode),
     startedAt: null,
     pausedAt: null,
     endedAt: null,
@@ -1026,13 +1041,31 @@ export async function updateQuizEvent(
         : quiz.termsAndConditions,
     flyer: nextFlyer,
     status: nextStatus,
-    config: {
-      ...quiz.config,
-      totalDurationSeconds:
-        body.durationMinutes !== undefined
-          ? Math.max(60, Math.round(nextDurationMinutes * 60))
-          : quiz.config.totalDurationSeconds,
-    },
+    config: (() => {
+      const requestedMode: ExaminationSecurityMode =
+        body.securityMode === 'STANDARD' ||
+        body.securityMode === 'ENHANCED' ||
+        body.securityMode === 'STRICT'
+          ? body.securityMode
+          : quiz.config.securityMode ?? quiz.config.integrityPolicy.securityMode ?? 'ENHANCED';
+      const hasModeUpdate =
+        body.securityMode === 'STANDARD' ||
+        body.securityMode === 'ENHANCED' ||
+        body.securityMode === 'STRICT';
+      return {
+        ...quiz.config,
+        securityMode: requestedMode,
+        allowRevisiting:
+          requestedMode === 'STRICT' ? false : quiz.config.allowRevisiting,
+        integrityPolicy: hasModeUpdate
+          ? getIntegrityPolicyForSecurityMode(requestedMode)
+          : quiz.config.integrityPolicy,
+        totalDurationSeconds:
+          body.durationMinutes !== undefined
+            ? Math.max(60, Math.round(nextDurationMinutes * 60))
+            : quiz.config.totalDurationSeconds,
+      };
+    })(),
     updatedAt: Date.now(),
   };
 

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  Compass,
   Maximize2,
   Radio,
   ShieldCheck,
@@ -17,6 +18,7 @@ import type {
   ParticipantQuizFeedResponse,
   ParticipantQuizSummary,
 } from '../../shared/quizFeeds';
+import { CURRENT_DASHBOARD_TOUR_VERSION } from '../../shared/tour';
 import type { LiveParticipantSnapshot } from '../../shared/types';
 import { useAuth } from '../context/AuthContext';
 import { getRouteForRole, type AppRoute } from '../hooks/useRouter';
@@ -27,12 +29,15 @@ import {
   getParticipantQuizFeed,
   getParticipantQuizResults,
   registerForQuiz,
+  type RegistrationConsentSubmission,
 } from '../services/quizCatalogService';
 import { SectionPulseLoader } from '../components/common/AppLoader';
 import { FlyerImage } from '../components/common/FlyerImage';
 import { TabletNoticeBanner, useIsTabletSuspected } from '../components/common/TabletNoticeBanner';
 import { ExamRoom, type ExamStartPayload } from '../components/participant/ExamRoom';
+import { IntegrityConsentModal } from '../components/participant/IntegrityConsentModal';
 import { LiveQuizRoom } from '../components/participant/LiveQuizRoom';
+import { ParticipantDashboardTour } from '../components/participant/ParticipantDashboardTour';
 
 interface PublishedResultPayload {
   quizTitle: string;
@@ -100,6 +105,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
     participantProfile,
     needsProfileCompletion,
     updateParticipantProfile,
+    completeDashboardTour,
     logout,
     refreshStatus,
   } = useAuth();
@@ -112,7 +118,8 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Google Sign-In profile completion form
+  // Google Sign-In profile completion / editing state
+  const [editingProfile, setEditingProfile] = useState(false);
   const [profName, setProfName] = useState('');
   const [profMobile, setProfMobile] = useState('');
   const [profCollege, setProfCollege] = useState('');
@@ -120,6 +127,14 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
   const [profState, setProfState] = useState('');
   const [profStudentId, setProfStudentId] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
+
+  // Guided Tour & Consent Modals
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourAutoEvaluated, setTourAutoEvaluated] = useState(false);
+  const [consentTargetQuiz, setConsentTargetQuiz] = useState<ParticipantQuizSummary | null>(null);
+  const [openLobbyAfterConsent, setOpenLobbyAfterConsent] = useState(false);
+  const [submittingConsent, setSubmittingConsent] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
 
   // Modals & Live Exam State
   const [selectedDetail, setSelectedDetail] = useState<ParticipantQuizSummary | null>(null);
@@ -167,6 +182,27 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
     onExamActiveChange(Boolean(activeExamData || activeLiveSnapshot));
     return () => onExamActiveChange(false);
   }, [activeExamData, activeLiveSnapshot, onExamActiveChange]);
+
+  useEffect(() => {
+    if (
+      !tourAutoEvaluated &&
+      !loading &&
+      user?.role === 'PARTICIPANT' &&
+      !user.dashboardTourCompletedAt &&
+      !activeExamData &&
+      !activeLiveSnapshot
+    ) {
+      setTourAutoEvaluated(true);
+      setTourOpen(true);
+    }
+  }, [
+    activeExamData,
+    activeLiveSnapshot,
+    loading,
+    tourAutoEvaluated,
+    user?.dashboardTourCompletedAt,
+    user?.role,
+  ]);
 
   // Primary experience: Host-Controlled Live Quiz Room
   if (activeLiveSnapshot) {
@@ -217,6 +253,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
         type: 'success',
         text: 'Participant profile saved successfully.',
       });
+      setEditingProfile(false);
     } catch (err) {
       setBanner({
         type: 'error',
@@ -227,29 +264,47 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
     }
   };
 
-  const handleRegisterForQuiz = async (
+  const openRegistrationConsent = (
     quiz: ParticipantQuizSummary,
     options?: { openLobbyAfter?: boolean }
   ) => {
     setBanner(null);
+    setConsentError(null);
+    setOpenLobbyAfterConsent(Boolean(options?.openLobbyAfter));
+    setConsentTargetQuiz(quiz);
+  };
+
+  const handleConfirmRegistrationConsent = async (consent: RegistrationConsentSubmission) => {
+    if (!consentTargetQuiz) return;
+    setSubmittingConsent(true);
+    setConsentError(null);
     try {
-      await registerForQuiz(quiz.id, user);
+      await registerForQuiz(consentTargetQuiz.id, user, consent);
+      const registeredQuiz = consentTargetQuiz;
+      const shouldOpenLobby = openLobbyAfterConsent;
+      setConsentTargetQuiz(null);
+      setSelectedDetail(null);
       setBanner({
         type: 'success',
-        text: `Confirmed! You are registered for "${quiz.title}" (${participantProfile?.participantId ?? user.participantId}).`,
+        text: `Confirmed! You are registered for "${registeredQuiz.title}" (${participantProfile?.participantId ?? user.participantId}). Integrity consent proof recorded.`,
       });
-      setSelectedDetail(null);
       await Promise.all([loadFeed(), refreshStatus()]);
-      if (options?.openLobbyAfter) {
+      if (shouldOpenLobby) {
         setAcceptedIntegrityRules(false);
-        setLobbyQuiz({ ...quiz, isRegistered: true });
+        setLobbyQuiz({ ...registeredQuiz, isRegistered: true });
       }
     } catch (err) {
-      setBanner({
-        type: 'error',
-        text: err instanceof ApiError || err instanceof Error ? err.message : 'Registration failed.',
-      });
+      setConsentError(
+        err instanceof ApiError || err instanceof Error ? err.message : 'Registration failed.'
+      );
+    } finally {
+      setSubmittingConsent(false);
     }
+  };
+
+  const handleTourClose = async () => {
+    setTourOpen(false);
+    await completeDashboardTour(CURRENT_DASHBOARD_TOUR_VERSION);
   };
 
   const handleEnterExam = async () => {
@@ -319,6 +374,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
   const liveQuizzes = feed?.liveQuizzes ?? [];
   const upcomingQuizzes = feed?.upcomingQuizzes ?? [];
   const previousQuizzes = feed?.previousQuizzes ?? [];
+  const registeredQuizzes = [...liveQuizzes, ...upcomingQuizzes].filter((q) => q.isRegistered);
 
   const canEnterQuizRoom = (quiz: ParticipantQuizSummary): boolean => {
     const isHostLiveQuiz = quiz.config.mode === 'SYNCHRONIZED';
@@ -377,17 +433,28 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
         <>
           {/* Participant Identity Banner */}
           <motion.section
+            data-tour="welcome-banner"
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
             className="relative overflow-hidden rounded-sm border border-[#75838A]/35 bg-[#0C1317] p-6 sm:p-8"
           >
             <div className="arena-grid-bg pointer-events-none absolute inset-0 opacity-35" aria-hidden="true" />
-            <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.14em] uppercase text-[#66D6CB]">
-                  <UserCheck className="h-4 w-4 shrink-0 text-[#B9D96B]" aria-hidden="true" />
-                  <span>IMA MSN National Council 2026 · Participant Arena</span>
+            <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.14em] uppercase text-[#66D6CB]">
+                    <UserCheck className="h-4 w-4 shrink-0 text-[#B9D96B]" aria-hidden="true" />
+                    <span>IMA MSN National Council 2026 · Participant Arena</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTourOpen(true)}
+                    className="inline-flex min-h-[32px] items-center gap-1.5 rounded-sm border border-[#66D6CB]/45 bg-[#111B20] px-3 text-[11px] font-semibold uppercase tracking-wider text-[#66D6CB] hover:border-[#B9D96B] hover:text-[#B9D96B] transition-colors"
+                  >
+                    <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Take Dashboard Tour Again</span>
+                  </button>
                 </div>
                 <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight uppercase text-[#E8E8DE]">
                   {participantProfile?.fullName ?? user.fullName}
@@ -407,13 +474,24 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-6 border-t border-[#75838A]/25 pt-4 sm:border-t-0 sm:border-l sm:pl-6 sm:pt-0">
+              <div
+                data-tour="dashboard-overview"
+                className="grid grid-cols-2 sm:grid-cols-4 gap-5 border-t border-[#75838A]/25 pt-4 lg:border-t-0 lg:border-l lg:pl-6 lg:pt-0"
+              >
                 <div>
                   <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
                     Participant ID
                   </p>
                   <p className="mt-1 font-mono text-sm sm:text-base font-bold text-[#66D6CB] tabular-nums">
                     {participantProfile?.participantId ?? user.participantId ?? 'Pending'}
+                  </p>
+                </div>
+                <div>
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#75838A]">
+                    Registered
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-bold text-[#66D6CB] tabular-nums leading-none">
+                    {registeredQuizzes.length}
                   </p>
                 </div>
                 <div>
@@ -436,18 +514,40 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
             </div>
           </motion.section>
 
-          {/* Profile Completion Prompt */}
-          {needsProfileCompletion && (
-            <section className="rounded-sm border border-[#66D6CB]/50 bg-[#172329] p-6 space-y-4">
+          {/* Participant Profile & Verification Section (always targetable by guided tour) */}
+          <section
+            data-tour="participant-profile"
+            className={`rounded-sm border p-5 sm:p-6 space-y-4 ${
+              needsProfileCompletion
+                ? 'border-[#66D6CB]/50 bg-[#172329]'
+                : 'border-[#75838A]/35 bg-[#172329]'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-2xl font-bold uppercase text-[#E8E8DE]">
-                  Complete Your Participant Profile
+                <h2 className="font-display text-xl sm:text-2xl font-bold uppercase text-[#E8E8DE]">
+                  {needsProfileCompletion
+                    ? 'Complete Your Participant Profile'
+                    : 'Participant Identity & Profile'}
                 </h2>
-                <p className="mt-1 text-xs text-[#E8E8DE]/75">
-                  Add your medical college, batch year, and contact number so Quiz Masters and
-                  Administrators can verify your eligibility for national and intercollege quizzes.
+                <p className="mt-0.5 text-xs text-[#E8E8DE]/75">
+                  {needsProfileCompletion
+                    ? 'Add your medical college, batch year, and contact number so Quiz Masters and Administrators can verify your eligibility.'
+                    : `${participantProfile?.fullName ?? user.fullName} · ${participantProfile?.college || 'College pending'} · ${participantProfile?.mobileNumber || 'Mobile pending'} · ${participantProfile?.state || 'State pending'}`}
                 </p>
               </div>
+              {!needsProfileCompletion && (
+                <button
+                  type="button"
+                  onClick={() => setEditingProfile((prev) => !prev)}
+                  className="min-h-[38px] rounded-sm border border-[#75838A]/45 bg-[#111B20] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB]"
+                >
+                  {editingProfile ? 'Cancel Edit' : 'Update Profile'}
+                </button>
+              )}
+            </div>
+
+            {(needsProfileCompletion || editingProfile) && (
               <form onSubmit={handleSaveProfile} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <input
                   type="text"
@@ -506,8 +606,8 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                   </button>
                 </div>
               </form>
-            </section>
-          )}
+            )}
+          </section>
 
           {banner && (
             <div
@@ -599,7 +699,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                           ) : !quiz.isRegistered && quiz.registrationOpen ? (
                             <button
                               type="button"
-                              onClick={() => void handleRegisterForQuiz(quiz, { openLobbyAfter: true })}
+                              onClick={() => openRegistrationConsent(quiz, { openLobbyAfter: true })}
                               className="inline-flex min-h-[44px] items-center justify-center rounded-sm bg-[#66D6CB] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all"
                             >
                               Register &amp; Join Live
@@ -622,8 +722,81 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
             </section>
           )}
 
+          {/* MY REGISTRATIONS & QUICK ENTRY */}
+          <section
+            data-tour="my-registrations"
+            className="rounded-sm border border-[#75838A]/35 bg-[#172329] p-5 sm:p-6 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#75838A]/25 pb-3">
+              <div>
+                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#66D6CB]">
+                  Enrollment &amp; Quick Entry
+                </p>
+                <h2 className="font-display text-2xl font-bold uppercase text-[#E8E8DE]">
+                  My Registered Quizzes
+                </h2>
+              </div>
+              <span className="font-mono text-xs text-[#E8E8DE]/75 tabular-nums">
+                {registeredQuizzes.length} enrolled
+              </span>
+            </div>
+
+            {registeredQuizzes.length === 0 ? (
+              <p className="text-xs text-[#E8E8DE]/75">
+                You have not enrolled in any upcoming or active quizzes yet. Review the mandatory
+                integrity disclosure when registering on any upcoming event card below.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {registeredQuizzes.map((quiz) => {
+                  const canEnter = canEnterQuizRoom(quiz);
+                  return (
+                    <div
+                      key={quiz.id}
+                      className="flex flex-col justify-between gap-3 rounded-sm border border-[#75838A]/35 bg-[#111B20] p-4"
+                    >
+                      <div className="space-y-1">
+                        <p className="font-mono text-[10px] uppercase tracking-wider text-[#B9D96B]">
+                          Registered · {quiz.status}
+                        </p>
+                        <h3 className="font-display text-lg font-bold uppercase text-[#E8E8DE]">
+                          {quiz.title}
+                        </h3>
+                        <p className="text-xs text-[#75838A] tabular-nums">
+                          {formatDateTime(quiz.quizStartsAt)}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {canEnter && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAcceptedIntegrityRules(false);
+                              setLobbyQuiz(quiz);
+                            }}
+                            className="min-h-[38px] flex-1 rounded-sm bg-[#B9D96B] px-3 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105"
+                          >
+                            Enter Exam Lobby
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDetail(quiz)}
+                          className="min-h-[38px] rounded-sm border border-[#75838A]/45 px-3 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB]"
+                        >
+                          Details
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
           {/* SECTION 1: UPCOMING QUIZZES (WARM IVORY EXHIBITION BAND) */}
           <section
+            data-tour="upcoming-exams"
             aria-labelledby="upcoming-quizzes-heading"
             className="rounded-sm border border-[#111B20]/20 bg-[#E8E8DE] text-[#111B20] p-5 sm:p-7 space-y-6"
           >
@@ -642,7 +815,13 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                   Published IMA MSN examinations scheduled for upcoming dates.
                 </p>
               </div>
-              <div className="flex items-center gap-3">
+              <div
+                data-tour="open-eligibility"
+                className="flex flex-wrap items-center gap-3 rounded-sm border border-[#111B20]/20 bg-[#F4F4EC] px-3 py-2"
+              >
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#111B20]">
+                  Eligibility &amp; Capacity Verified Live
+                </span>
                 {feed && feed.totalUpcoming > 0 && (
                   <span className="font-mono text-xs text-[#111B20]/70 tabular-nums">
                     Showing {upcomingQuizzes.length} of {feed.totalUpcoming}
@@ -652,7 +831,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                   <button
                     type="button"
                     onClick={() => setSeeAllUpcoming((prev) => !prev)}
-                    className="inline-flex min-h-[40px] items-center gap-1 rounded-sm border border-[#111B20]/30 bg-[#F4F4EC] px-3.5 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#111B20] hover:text-[#E8E8DE] transition-colors whitespace-nowrap"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-sm border border-[#111B20]/30 bg-[#E8E8DE] px-3 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#111B20] hover:text-[#E8E8DE] transition-colors whitespace-nowrap"
                   >
                     <span>{seeAllUpcoming ? 'Show Fewer' : 'See All'}</span>
                     <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -774,7 +953,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                           {!quiz.isRegistered && quiz.registrationOpen && (
                             <button
                               type="button"
-                              onClick={() => void handleRegisterForQuiz(quiz)}
+                              onClick={() => openRegistrationConsent(quiz)}
                               className="w-full min-h-[44px] rounded-sm bg-[#111B20] px-4 text-xs font-extrabold uppercase tracking-wider text-[#B9D96B] hover:bg-[#1E2E36] transition-colors"
                             >
                               Register Now
@@ -810,8 +989,26 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
             )}
           </section>
 
+          {/* EXAMINATION INSTRUCTIONS & INTEGRITY GUIDELINES */}
+          <section
+            data-tour="exam-instructions"
+            className="rounded-sm border border-[#75838A]/35 bg-[#0C1317] p-5 sm:p-6 space-y-3"
+          >
+            <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[#66D6CB]">
+              <ShieldCheck className="h-4 w-4 text-[#B9D96B]" aria-hidden="true" />
+              <span>Examination Instructions &amp; Integrity Notice</span>
+            </div>
+            <p className="text-xs leading-relaxed text-[#E8E8DE]/80">
+              All examinations enforce single-session locking, server-authoritative timers, and
+              mode-based browser integrity monitoring (fullscreen exits, tab/focus shifts,
+              clipboard actions, and network interruptions). Only browser events within the exam
+              tab are logged—no webcam, microphone, or background system monitoring is used.
+            </p>
+          </section>
+
           {/* SECTION 2: PREVIOUS QUIZZES CARD */}
           <section
+            data-tour="results-leaderboard"
             aria-labelledby="previous-quizzes-heading"
             className="rounded-sm border border-[#75838A]/35 bg-[#172329] p-5 sm:p-7 space-y-6"
           >
@@ -1082,7 +1279,7 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
                   ['PUBLISHED', 'READY', 'LIVE'].includes(selectedDetail.status) && (
                     <button
                       type="button"
-                      onClick={() => void handleRegisterForQuiz(selectedDetail)}
+                      onClick={() => openRegistrationConsent(selectedDetail)}
                       className="min-h-[44px] rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105"
                     >
                       Register Now
@@ -1385,6 +1582,29 @@ export function ParticipantPortal({ onExamActiveChange, onNavigate }: Participan
           </motion.div>
         </div>
       )}
+
+      {/* Mandatory Examination Integrity Consent Modal during Enrollment */}
+      {consentTargetQuiz && (
+        <IntegrityConsentModal
+          quiz={consentTargetQuiz}
+          submitting={submittingConsent}
+          errorMessage={consentError}
+          onCancel={() => {
+            if (!submittingConsent) {
+              setConsentTargetQuiz(null);
+              setConsentError(null);
+            }
+          }}
+          onConfirm={handleConfirmRegistrationConsent}
+        />
+      )}
+
+      {/* Guided Participant Dashboard Tour */}
+      <ParticipantDashboardTour
+        open={tourOpen}
+        onComplete={handleTourClose}
+        onSkip={handleTourClose}
+      />
     </main>
   );
 }

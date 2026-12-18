@@ -13,6 +13,7 @@ import type {
   QuizEvent,
 } from '../../shared/types';
 import { ApiError } from '../lib/api';
+import { getOrCreateTabInstanceId } from '../lib/sessionLock';
 import { workerPost } from '../lib/workerClient';
 
 export type SparkLiveResponse = LiveResponseRecord & { isGraded?: boolean };
@@ -51,7 +52,7 @@ export async function joinLiveQuizRoom(
 ): Promise<LiveParticipantSnapshot> {
   return workerPost<LiveParticipantSnapshot>(
     `/api/live/${encodeURIComponent(quizId)}/join`,
-    { deviceInfo }
+    { deviceInfo, tabInstanceId: getOrCreateTabInstanceId() }
   );
 }
 

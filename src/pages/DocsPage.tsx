@@ -69,15 +69,17 @@ const FIRESTORE_COLLECTIONS = [
   { name: 'answer_keys', access: 'Admin & Assigned QM only; Participants ONLY post-reveal / post-approval', purpose: 'Isolated correct option indices and explanations enforced via Cloud Firestore Security Rules.' },
   { name: 'question_bank', access: 'Owner, Council-shared QMs, Admin', purpose: 'Reusable subject/category medical MCQ bank.' },
   { name: 'registrations', access: 'Deterministic ID quizId_userId prevents duplicates', purpose: 'Event registration roster with atomic capacity tracking and client-side CSV export.' },
-  { name: 'quiz_sessions', access: 'Owner (immutable startedAt/deadlineAt/order), Assigned QM, Admin', purpose: 'Authoritative session start/deadline timestamps and randomized question/option maps.' },
-  { name: 'responses', access: 'Participant create/update within deadline (no score fields); Host/Admin grade', purpose: 'Idempotent question responses with security-rule blocking on self-grading.' },
-  { name: 'integrity_events', access: 'Admin & Assigned QM read; Participant append-only create', purpose: 'Debounced, structured browser integrity logs for human review.' },
+  { name: 'quiz_sessions', access: 'Owner read/resumption; Worker manages timestamps, order & active-tab lock; Admin/Assigned QM inspect', purpose: 'Authoritative session start/deadline timestamps, single-session lock fields, and randomized question order.' },
+  { name: 'quiz_session_secrets', access: 'Worker service-account only (0 client access)', purpose: 'Confidential per-session option permutation maps (optionMaps) isolated from participant browsers.' },
+  { name: 'enrollment_consents', access: 'Owner & Admin read; Worker writes atomically with registrations', purpose: 'Verifiable cryptographic SHA-256 acceptance records linking each registration to versioned examination-integrity terms.' },
+  { name: 'responses', access: 'Worker validates active session & deadline; Host/Admin grade', purpose: 'Idempotent question responses guarded against duplicate submissions and replay attacks.' },
+  { name: 'integrity_events', access: 'Admin & Assigned QM read; Worker POST /api/integrity/events write-only', purpose: 'Server-timestamped, rate-limited, debounced browser integrity logs for human review.' },
   { name: 'quiz_reports', access: 'Admin & Assigned QM; Participants read ONLY when APPROVED_PUBLISHED', purpose: 'Precomputed final rankings, score statistics, and Admin approval audit.' },
-  { name: 'live_sessions', access: 'Admin, Assigned QM read/write; Registered Participant onSnapshot read', purpose: 'Single-document real-time host control state (released question, deadline, pause, Display Leaderboard toggle).' },
-  { name: 'live_responses', access: 'Participant create strictly before deadline (isGraded: false); Host/Admin grade', purpose: 'Idempotent live question answers locked by shared questionDeadlineAt and Firestore Security Rules.' },
-  { name: 'live_leaderboards', access: 'Admin & QM read/write; Participants ONLY when host enables view', purpose: 'Host-synchronized dynamic live rankings updated via onSnapshot() as validated answers are graded.' },
+  { name: 'live_sessions', access: 'Admin, Assigned QM read/write via Worker; Registered Participant onSnapshot read', purpose: 'Single-document real-time host control state (released question, deadline, pause, Display Leaderboard toggle).' },
+  { name: 'live_responses', access: 'Worker grades strictly within active questionDeadlineAt', purpose: 'Idempotent live question answers locked by shared questionDeadlineAt and Worker verification.' },
+  { name: 'live_leaderboards', access: 'Worker write; Participants ONLY when host enables view', purpose: 'Host-synchronized dynamic live rankings updated via onSnapshot() as validated answers are graded.' },
   { name: 'quiz_results', access: 'Owner read ONLY after Admin approval; Host prepare, Admin approve', purpose: 'Finalized official per-participant scorecards generated when the host ends the live session.' },
-  { name: 'audit_logs', access: 'Admin read; Admin/QM append-only create', purpose: 'Immutable record of administrative, examination, and live-host lifecycle actions.' },
+  { name: 'audit_logs', access: 'Admin read; Worker / Admin / QM append-only create', purpose: 'Immutable record of administrative, security review, examination, and live-host lifecycle actions.' },
 ];
 
 interface DocsPageProps {
@@ -325,16 +327,28 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
         <div className="flex items-center gap-2 text-amber-300">
           <ShieldAlert className="h-5 w-5" aria-hidden="true" />
           <h2 className="font-display text-xl font-bold uppercase tracking-wide">
-            Known Technical Limitations — Browser-Based Examination Security
+            Security Modes, Retention &amp; Technical Limitations
           </h2>
         </div>
-        <div className="space-y-2 text-sm text-amber-100/90 leading-relaxed">
+        <div className="space-y-2.5 text-sm text-amber-100/90 leading-relaxed">
           <p>
-            A standard web browser cannot inspect other applications or enforce OS-level lockdowns.
-            Accordingly, this platform implements only technically valid browser signals (Fullscreen
-            API, <code className="font-mono text-xs text-amber-300">window.focus/blur</code>, Page Visibility API, page lifecycle events,
-            own-document Picture-in-Picture events, copy/paste/context-menu interception, and a
-            dynamic participant watermark).
+            Examinations support three configurable security presets managed per event:{' '}
+            <strong className="text-amber-200">Standard Safe Mode</strong> (connectivity and
+            session restoration only),{' '}
+            <strong className="text-amber-200">Enhanced Integrity Mode</strong> (fullscreen, focus,
+            visibility, clipboard/context-menu logging, dynamic watermark, and single-tab lock), and{' '}
+            <strong className="text-amber-200">Strict Proctored Mode</strong> (tightened risk
+            thresholds, forward-only navigation in individual exams, and mandatory Administrator
+            review on High-Risk sessions). All browser telemetry routes through the Cloudflare
+            Worker endpoint <code className="font-mono text-xs text-amber-300">POST /api/integrity/events</code>{' '}
+            with server-stamped timestamps and confidential scoring weights hidden from candidates.
+          </p>
+          <p>
+            <strong className="text-amber-200">Privacy &amp; Data Retention:</strong> Only
+            event-time browser monitoring signals, session identifiers, and timestamps are stored —
+            no continuous webcam video, audio, OS file inspection, or background desktop tracking is
+            performed. Retention duration is configurable per committee policy and must be finalized
+            by Administrators prior to public rollout.
           </p>
           <p>
             <strong className="text-amber-200">Explicit Non-Claims:</strong> This web application does not claim to detect or

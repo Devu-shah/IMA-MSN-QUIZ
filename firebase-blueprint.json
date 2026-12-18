@@ -27,7 +27,9 @@
         "isSuperAdmin": { "type": "boolean" },
         "createdAt": { "type": "number" },
         "updatedAt": { "type": "number" },
-        "lastLoginAt": { "type": "number" }
+        "lastLoginAt": { "type": "number" },
+        "dashboardTourCompletedAt": { "type": "number" },
+        "dashboardTourVersion": { "type": "string", "maxLength": 40 }
       },
       "required": ["id", "email", "fullName", "role", "isActive", "createdAt", "updatedAt"]
     },
@@ -154,9 +156,30 @@
         "state": { "type": "string", "maxLength": 80 },
         "studentId": { "type": "string", "maxLength": 64 },
         "status": { "type": "string", "enum": ["REGISTERED", "CANCELLED"] },
-        "registeredAt": { "type": "number" }
+        "registeredAt": { "type": "number" },
+        "consentId": { "type": "string", "maxLength": 300 },
+        "consentPolicyVersion": { "type": "string", "maxLength": 40 },
+        "consentPolicyHash": { "type": "string", "maxLength": 128 },
+        "consentAcceptedAt": { "type": "number" }
       },
       "required": ["id", "quizId", "userId", "status", "registeredAt"]
+    },
+    "EnrollmentConsent": {
+      "title": "EnrollmentConsent",
+      "description": "Immutable examination-integrity disclosure acceptance record written atomically by the Cloudflare Worker.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantId": { "type": "string", "maxLength": 64 },
+        "policyVersion": { "type": "string", "maxLength": 40 },
+        "policyContentHash": { "type": "string", "maxLength": 128 },
+        "accepted": { "type": "boolean" },
+        "acceptedAt": { "type": "number" },
+        "declarationText": { "type": "string", "maxLength": 4000 }
+      },
+      "required": ["id", "quizId", "userId", "participantId", "policyVersion", "policyContentHash", "accepted", "acceptedAt"]
     },
     "QuizSession": {
       "title": "QuizSession",
@@ -168,6 +191,18 @@
         "userId": { "type": "string", "maxLength": 300 },
         "participantId": { "type": "string", "maxLength": 64 },
         "participantName": { "type": "string", "maxLength": 140 },
+        "attemptId": { "type": "string", "maxLength": 120 },
+        "activeTabId": { "type": "string", "maxLength": 120 },
+        "lastHeartbeatAt": { "type": "number" },
+        "conflictCount": { "type": "number" },
+        "integrityScore": { "type": "number" },
+        "integrityRiskLevel": { "type": "string", "enum": ["NORMAL", "WARNING", "SUSPICIOUS", "CRITICAL"] },
+        "integrityRiskCategory": { "type": "string", "enum": ["LOW", "MODERATE", "HIGH"] },
+        "integrityReviewStatus": { "type": "string", "enum": ["PENDING_REVIEW", "CLEARED", "ESCALATED", "REVIEWED"] },
+        "reviewedBy": { "type": "string", "maxLength": 300 },
+        "reviewedByName": { "type": "string", "maxLength": 140 },
+        "reviewedAt": { "type": "number" },
+        "reviewNotes": { "type": "string", "maxLength": 1000 },
         "status": { "type": "string", "enum": ["IN_PROGRESS", "SUBMITTED", "AUTO_SUBMITTED"] },
         "startedAt": { "type": "number" },
         "deadlineAt": { "type": "number" }
@@ -217,9 +252,11 @@
         "eventType": {
           "type": "string",
           "enum": [
-            "FULLSCREEN_EXIT", "FOCUS_LOST", "FOCUS_RESTORED", "TAB_HIDDEN", "TAB_VISIBLE",
-            "PICTURE_IN_PICTURE_CHANGE", "PAGE_INTERRUPTION", "COPY_ATTEMPT",
-            "PASTE_ATTEMPT", "CONTEXT_MENU_ATTEMPT"
+            "FULLSCREEN_EXIT", "FULLSCREEN_ENTER", "FOCUS_LOST", "FOCUS_RESTORED",
+            "TAB_HIDDEN", "TAB_VISIBLE", "PICTURE_IN_PICTURE_CHANGE", "PAGE_INTERRUPTION",
+            "COPY_ATTEMPT", "PASTE_ATTEMPT", "CUT_ATTEMPT", "CONTEXT_MENU_ATTEMPT",
+            "NETWORK_OFFLINE", "NETWORK_RECONNECTED", "PAGE_RELOAD", "SESSION_RESTORED",
+            "CONFLICTING_SESSION"
           ]
         },
         "questionId": { "type": "string", "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -355,6 +392,10 @@
     "/registrations/{regId}": {
       "schema": { "$ref": "#/entities/Registration" },
       "description": "Quiz participant registrations written authoritatively by Cloudflare Worker."
+    },
+    "/enrollment_consents/{consentId}": {
+      "schema": { "$ref": "#/entities/EnrollmentConsent" },
+      "description": "Immutable integrity consent acceptance records written atomically by Cloudflare Worker."
     },
     "/quiz_sessions/{sessionId}": {
       "schema": { "$ref": "#/entities/QuizSession" },

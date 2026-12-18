@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Barlow Condensed", system-ui, -apple-system, sans-serif;
@@ -15,17 +16,40 @@
 }
 
 @layer base {
+  :root {
+    --bg-canvas: #F4F5EF;
+    --bg-surface: #FFFFFF;
+    --bg-recessed: #EAECE4;
+    --text-primary: #111B20;
+    --text-secondary: #3E4D54;
+    --text-muted: #5A6870;
+    --border-subtle: rgba(17, 27, 32, 0.16);
+    --accent-teal: #0F766E;
+    color-scheme: light;
+  }
+
+  .dark {
+    --bg-canvas: #111B20;
+    --bg-surface: #172329;
+    --bg-recessed: #0C1317;
+    --text-primary: #E8E8DE;
+    --text-secondary: rgba(232, 232, 222, 0.8);
+    --text-muted: #75838A;
+    --border-subtle: rgba(117, 131, 138, 0.35);
+    --accent-teal: #66D6CB;
+    color-scheme: dark;
+  }
+
   html {
     font-family: var(--font-sans);
-    color: #E8E8DE;
-    background-color: #111B20;
-    color-scheme: dark;
+    color: var(--text-primary);
+    background-color: var(--bg-canvas);
     scroll-behavior: smooth;
   }
 
   body {
-    background-color: #111B20;
-    color: #E8E8DE;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
     overflow-x: hidden;
   }
 
@@ -39,7 +63,7 @@
   }
 
   *:focus-visible {
-    outline: 2px solid #66D6CB;
+    outline: 2px solid var(--accent-teal);
     outline-offset: 2px;
   }
 }
@@ -53,9 +77,15 @@
 /* Fine technical coordinate grid backdrop */
 .arena-grid-bg {
   background-image:
+    linear-gradient(to right, rgba(17, 27, 32, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 27, 32, 0.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.dark .arena-grid-bg {
+  background-image:
     linear-gradient(to right, rgba(117, 131, 138, 0.1) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(117, 131, 138, 0.1) 1px, transparent 1px);
-  background-size: 48px 48px;
 }
 
 .arena-grid-ivory {
@@ -67,8 +97,12 @@
 
 /* Scientific engraving micro-dot texture */
 .arena-dot-bg {
-  background-image: radial-gradient(rgba(117, 131, 138, 0.24) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(17, 27, 32, 0.12) 1px, transparent 1px);
   background-size: 18px 18px;
+}
+
+.dark .arena-dot-bg {
+  background-image: radial-gradient(rgba(117, 131, 138, 0.24) 1px, transparent 1px);
 }
 
 /* Slow orbital keyframe for hero ring precision */
@@ -120,25 +154,44 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(102, 214, 203, 0.12) 50%,
+    rgba(15, 118, 110, 0.1) 50%,
     transparent 100%
   );
   animation: skeletonSweep 1.3s ease-in-out infinite;
 }
 
-/* Sleek scrollbar aligned to Deep Ink */
+.dark .skeleton-shimmer::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(102, 214, 203, 0.12) 50%,
+    transparent 100%
+  );
+}
+
+/* Theme-aware scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #0D1519;
+  background: #EAECE4;
 }
 ::-webkit-scrollbar-thumb {
-  background: #273740;
+  background: #B8C1C5;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
+  background: #0F766E;
+}
+
+.dark ::-webkit-scrollbar-track {
+  background: #0D1519;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: #273740;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
   background: #66D6CB;
 }
 

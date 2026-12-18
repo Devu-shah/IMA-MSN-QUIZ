@@ -84,7 +84,7 @@ export const DASHBOARD_TOUR_STEPS: DashboardTourStep[] = [
     title: 'Participant Profile & Verification',
     sectionLabel: '08 / Student Profile',
     description:
-      'Keep your medical college, batch year, state, and contact number accurate here so Quiz Masters and Administrators can verify your eligibility for national and state competitions.',
+      'Click your name in the top navigation bar anytime to update your medical college, batch year, state, contact number, and MSN ID for eligibility verification.',
     selector: '[data-tour="participant-profile"]',
   },
 ];

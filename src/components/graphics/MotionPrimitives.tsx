@@ -49,7 +49,9 @@ export function EditorialSectionHeader({
   return (
     <div
       className={`flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-end sm:justify-between ${
-        isIvory ? 'border-[#111B20]/20' : 'border-[#75838A]/25'
+        isIvory
+          ? 'border-[#111B20]/20'
+          : 'border-[#111B20]/15 dark:border-[#75838A]/25'
       }`}
     >
       <div className="space-y-2 max-w-2xl">
@@ -62,14 +64,16 @@ export function EditorialSectionHeader({
         >
           <span
             className={`font-mono text-xs font-bold tracking-[0.2em] uppercase ${
-              isIvory ? 'text-[#111B20]' : 'text-[#66D6CB]'
+              isIvory ? 'text-[#111B20]' : 'text-[#0F766E] dark:text-[#66D6CB]'
             }`}
           >
             {identifier}
           </span>
           <span
             aria-hidden="true"
-            className={`h-[1px] w-10 ${isIvory ? 'bg-[#111B20]/30' : 'bg-[#66D6CB]/50'}`}
+            className={`h-[1px] w-10 ${
+              isIvory ? 'bg-[#111B20]/30' : 'bg-[#0F766E]/45 dark:bg-[#66D6CB]/50'
+            }`}
           />
         </motion.div>
 
@@ -79,7 +83,7 @@ export function EditorialSectionHeader({
           viewport={{ once: true, amount: 0.3 }}
           transition={{ duration: 0.5, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
           className={`font-display text-4xl font-extrabold tracking-tight uppercase sm:text-5xl ${
-            isIvory ? 'text-[#111B20]' : 'text-[#E8E8DE]'
+            isIvory ? 'text-[#111B20]' : 'text-[#111B20] dark:text-[#E8E8DE]'
           }`}
         >
           {title}
@@ -88,7 +92,7 @@ export function EditorialSectionHeader({
         {subtitle && (
           <p
             className={`text-sm leading-relaxed ${
-              isIvory ? 'text-[#111B20]/75' : 'text-[#E8E8DE]/75'
+              isIvory ? 'text-[#111B20]/75' : 'text-[#3E4D54] dark:text-[#E8E8DE]/75'
             }`}
           >
             {subtitle}
@@ -122,7 +126,7 @@ export function ExpandingImageReveal({
       whileInView={{ opacity: 1, clipPath: 'inset(0% 0% 0% 0%)' }}
       viewport={{ once: true, amount: 0.25 }}
       transition={{ duration: 0.72, ease: [0.16, 1, 0.3, 1] }}
-      className={`group relative overflow-hidden border border-[#75838A]/30 bg-[#0D1519] ${className}`}
+      className={`group relative overflow-hidden border border-[#111B20]/15 bg-[#EAECE4] dark:border-[#75838A]/30 dark:bg-[#0D1519] ${className}`}
     >
       <div className={`relative overflow-hidden ${aspectClass}`}>
         <img
@@ -133,11 +137,11 @@ export function ExpandingImageReveal({
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#111B20]/75 via-transparent to-transparent"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#111B20]/65 via-transparent to-transparent"
         />
       </div>
       {caption && (
-        <figcaption className="border-t border-[#75838A]/25 bg-[#111B20] px-4 py-2.5 font-mono text-[11px] tracking-wider uppercase text-[#E8E8DE]/80">
+        <figcaption className="border-t border-[#111B20]/15 bg-white px-4 py-2.5 font-mono text-[11px] tracking-wider uppercase text-[#111B20]/80 dark:border-[#75838A]/25 dark:bg-[#111B20] dark:text-[#E8E8DE]/80">
           {caption}
         </figcaption>
       )}

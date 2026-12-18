@@ -39,24 +39,24 @@ export function FlyerImage({ flyer, title, category, className = 'aspect-[16/9]'
 
   return (
     <div
-      className={`relative overflow-hidden bg-[#0E161A] border-b border-[#75838A]/25 ${className}`}
+      className={`relative overflow-hidden bg-[#EAECE4] border-b border-[#111B20]/15 dark:bg-[#0E161A] dark:border-[#75838A]/25 ${className}`}
     >
       <div
-        className={`relative flex h-full w-full flex-col justify-between p-5 text-[#E8E8DE] arena-grid-bg ${
+        className={`relative flex h-full w-full flex-col justify-between p-5 text-[#111B20] dark:text-[#E8E8DE] arena-grid-bg ${
           activeUrl && !imageReady && stage !== 'placeholder' ? 'skeleton-shimmer' : ''
         }`}
       >
-        <div className="flex items-center justify-between gap-2 font-mono text-[11px] font-semibold tracking-[0.16em] text-[#66D6CB] uppercase">
+        <div className="flex items-center justify-between gap-2 font-mono text-[11px] font-semibold tracking-[0.16em] text-[#0F766E] dark:text-[#66D6CB] uppercase">
           <span>
             IMA MSN 2026{category ? ` · ${category}` : ''}
           </span>
-          <span className="text-[#75838A]">EXAM</span>
+          <span className="text-[#5A6870] dark:text-[#75838A]">EXAM</span>
         </div>
         <div>
-          <p className="font-display text-xl font-bold tracking-wide text-[#E8E8DE] uppercase line-clamp-2">
+          <p className="font-display text-xl font-bold tracking-wide text-[#111B20] dark:text-[#E8E8DE] uppercase line-clamp-2">
             {title || 'Examination Event'}
           </p>
-          <p className="mt-1 font-mono text-[11px] text-[#75838A]">
+          <p className="mt-1 font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
             {flyer?.originalUrl
               ? stage === 'placeholder'
                 ? 'External flyer link unavailable — verify sharing permissions.'

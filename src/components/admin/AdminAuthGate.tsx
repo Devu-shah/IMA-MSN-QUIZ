@@ -26,78 +26,38 @@ export function AdminAuthGate() {
     }
   };
 
-  const needsSetup = false;
-  const requiresPasscode = false;
-  const fullName = '';
-  const setFullName = (_v: string) => {};
-  const designation = '';
-  const setDesignation = (_v: string) => {};
-  const bootstrapPasscode = '';
-  const setBootstrapPasscode = (_v: string) => {};
-
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-12">
-      <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
-        <div className="flex items-center gap-2.5 text-teal-900">
+      <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-6 sm:p-8 shadow-sm">
+        <div className="flex items-center gap-2.5 text-[#0F766E] dark:text-[#66D6CB]">
           <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-          <span className="text-xs font-semibold">Administrator Console</span>
+          <span className="font-mono text-xs font-semibold uppercase tracking-wider">
+            Administrator Console
+          </span>
         </div>
 
-        <h1 className="mt-3 font-display text-2xl font-bold text-slate-900">
-          {needsSetup ? 'Initialize Institutional Administrator' : 'Administrator Sign In'}
+        <h1 className="mt-3 font-display text-2xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
+          Administrator Sign In
         </h1>
-        <p className="mt-1.5 text-sm text-slate-600">
-          {needsSetup
-            ? 'No administrator account exists in the database yet. Claim the initial institutional Administrator account below. This one-time setup locks automatically once completed.'
-            : 'Sign in with your authorized IMA MSN National Council 2026 Administrator credentials.'}
+        <p className="mt-1.5 text-sm text-[#3E4D54] dark:text-[#A6B1B6]">
+          Sign in with your authorized IMA MSN National Council 2026 Administrator credentials.
         </p>
 
         {error && (
           <div
             role="alert"
-            className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800"
+            className="mt-4 rounded-sm border border-rose-500/40 bg-rose-50 dark:border-rose-400/50 dark:bg-rose-950/35 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:text-rose-200"
           >
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          {needsSetup && (
-            <>
-              <div>
-                <label htmlFor="admin-name" className="block text-xs font-semibold text-slate-700">
-                  Full Name
-                </label>
-                <input
-                  id="admin-name"
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Dr. Full Name"
-                  className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-800/20"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="admin-designation"
-                  className="block text-xs font-semibold text-slate-700"
-                >
-                  Committee Designation
-                </label>
-                <input
-                  id="admin-designation"
-                  type="text"
-                  value={designation}
-                  onChange={(e) => setDesignation(e.target.value)}
-                  className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-800/20"
-                />
-              </div>
-            </>
-          )}
-
           <div>
-            <label htmlFor="admin-email" className="block text-xs font-semibold text-slate-700">
+            <label
+              htmlFor="admin-email"
+              className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+            >
               Institutional Email
             </label>
             <input
@@ -108,55 +68,35 @@ export function AdminAuthGate() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@imamsn.org"
-              className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-800/20"
+              className="mt-1.5 w-full min-h-[44px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="admin-password" className="block text-xs font-semibold text-slate-700">
-              Password {needsSetup ? '(minimum 8 characters)' : ''}
+            <label
+              htmlFor="admin-password"
+              className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+            >
+              Password
             </label>
             <input
               id="admin-password"
               type="password"
               required
               minLength={8}
-              autoComplete={needsSetup ? 'new-password' : 'current-password'}
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-800/20"
+              className="mt-1.5 w-full min-h-[44px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-sm text-[#111B20] dark:text-[#E8E8DE] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
             />
           </div>
-
-          {needsSetup && requiresPasscode && (
-            <div>
-              <label
-                htmlFor="admin-passcode"
-                className="block text-xs font-semibold text-slate-700"
-              >
-                Server Bootstrap Passcode
-              </label>
-              <input
-                id="admin-passcode"
-                type="password"
-                required
-                value={bootstrapPasscode}
-                onChange={(e) => setBootstrapPasscode(e.target.value)}
-                className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-800/20"
-              />
-            </div>
-          )}
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full min-h-[44px] rounded-lg bg-teal-900 px-4 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 transition-colors"
+            className="w-full min-h-[44px] rounded-sm bg-[#B9D96B] px-4 text-xs font-extrabold uppercase tracking-[0.12em] text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
           >
-            {submitting
-              ? 'Verifying...'
-              : needsSetup
-                ? 'Claim Administrator Account'
-                : 'Sign In to Administrator Console'}
+            {submitting ? 'Verifying...' : 'Sign In to Administrator Console'}
           </button>
         </form>
       </div>

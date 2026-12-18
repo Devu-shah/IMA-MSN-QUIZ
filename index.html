@@ -16,6 +16,19 @@
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#111B20" />
+    <script>
+      (function () {
+        try {
+          var stored = window.localStorage.getItem('imamsn-theme');
+          var theme = stored === 'light' || stored === 'dark' ? stored : 'dark';
+          var root = document.documentElement;
+          root.classList.toggle('dark', theme === 'dark');
+          root.dataset.theme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#111B20' : '#F4F5EF');
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -23,15 +36,21 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#111B20] text-[#E8E8DE] antialiased selection:bg-[#66D6CB]/25 selection:text-[#E8E8DE]">
+  <body class="bg-[#F4F5EF] text-[#111B20] dark:bg-[#111B20] dark:text-[#E8E8DE] antialiased selection:bg-[#0F766E]/20 dark:selection:bg-[#66D6CB]/25 selection:text-[#111B20] dark:selection:text-[#E8E8DE]">
     <div id="root">
-      <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#111B20;color:#E8E8DE;font-family:'Plus Jakarta Sans',system-ui,sans-serif;gap:16px;">
+      <div class="msn-preboot" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'Plus Jakarta Sans',system-ui,sans-serif;gap:16px;">
         <div style="position:relative;width:54px;height:54px;display:flex;align-items:center;justify-content:center;">
-          <div style="position:absolute;inset:0;border-radius:9999px;border:2px solid rgba(102,214,203,0.2);border-top-color:#66D6CB;border-right-color:#B9D96B;animation:msnSpin 0.8s linear infinite;"></div>
-          <div style="width:10px;height:10px;border-radius:9999px;background:linear-gradient(135deg,#66D6CB,#B9D96B);"></div>
+          <div style="position:absolute;inset:0;border-radius:9999px;border:2px solid rgba(15,118,110,0.22);border-top-color:#0F766E;border-right-color:#B9D96B;animation:msnSpin 0.8s linear infinite;"></div>
+          <div style="width:10px;height:10px;border-radius:9999px;background:linear-gradient(135deg,#0F766E,#B9D96B);"></div>
         </div>
-        <p style="font-size:11px;font-weight:600;letter-spacing:0.2em;text-transform:uppercase;color:#66D6CB;margin:0;">IMA MSN National Council 2026</p>
-        <style>@keyframes msnSpin{to{transform:rotate(360deg)}}</style>
+        <p class="msn-preboot-label" style="font-size:11px;font-weight:600;letter-spacing:0.2em;text-transform:uppercase;margin:0;">IMA MSN National Council 2026</p>
+        <style>
+          .msn-preboot{background:#F4F5EF;color:#111B20}
+          .msn-preboot-label{color:#0F766E}
+          html.dark .msn-preboot{background:#111B20;color:#E8E8DE}
+          html.dark .msn-preboot-label{color:#66D6CB}
+          @keyframes msnSpin{to{transform:rotate(360deg)}}
+        </style>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

@@ -90,7 +90,7 @@ export function HeroSlideshow() {
 
   return (
     <div
-      className="relative flex h-full min-h-[340px] sm:min-h-[420px] lg:min-h-[480px] w-full flex-col justify-end overflow-hidden rounded-sm border border-[#75838A]/35 bg-[#0C1317]"
+      className="relative flex h-full min-h-[340px] sm:min-h-[420px] lg:min-h-[480px] w-full flex-col justify-end overflow-hidden rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#0C1317]"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       aria-roledescription="carousel"

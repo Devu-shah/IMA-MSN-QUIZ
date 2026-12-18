@@ -32,10 +32,10 @@ export function SignatureHeroGraphic() {
       aria-hidden="true"
     >
       {/* Subtle architectural telemetry coordinates */}
-      <div className="pointer-events-none absolute -top-2 left-2 font-mono text-[10px] tracking-[0.18em] text-[#75838A] uppercase">
+      <div className="pointer-events-none absolute -top-2 left-2 font-mono text-[10px] tracking-[0.18em] text-[#5A6870] dark:text-[#75838A] uppercase">
         SYNAPSE // OPTIC UNIT 01
       </div>
-      <div className="pointer-events-none absolute -bottom-2 right-2 font-mono text-[10px] tracking-[0.18em] text-[#66D6CB]/80 uppercase">
+      <div className="pointer-events-none absolute -bottom-2 right-2 font-mono text-[10px] tracking-[0.18em] text-[#0F766E] dark:text-[#66D6CB]/80 uppercase">
         360° CALIBRATED STAGE
       </div>
 
@@ -51,7 +51,7 @@ export function SignatureHeroGraphic() {
           cy="250"
           r="236"
           fill="none"
-          stroke="rgba(117, 131, 138, 0.22)"
+          stroke="rgba(117, 131, 138, 0.25)"
           strokeWidth="1"
           strokeDasharray="3 9"
         />
@@ -60,15 +60,15 @@ export function SignatureHeroGraphic() {
           cy="250"
           r="212"
           fill="none"
-          stroke="rgba(102, 214, 203, 0.35)"
+          stroke="rgba(15, 118, 110, 0.35)"
           strokeWidth="1.2"
           strokeDasharray="90 36 16 36"
         />
         {/* Cardinal ticks */}
-        <line x1="250" y1="6" x2="250" y2="26" stroke="#B9D96B" strokeWidth="1.6" />
-        <line x1="250" y1="474" x2="250" y2="494" stroke="#66D6CB" strokeWidth="1.4" />
+        <line x1="250" y1="6" x2="250" y2="26" stroke="#84CC16" strokeWidth="1.6" />
+        <line x1="250" y1="474" x2="250" y2="494" stroke="#0F766E" strokeWidth="1.4" />
         <line x1="6" y1="250" x2="26" y2="250" stroke="#75838A" strokeWidth="1.2" />
-        <line x1="474" y1="250" x2="494" y2="250" stroke="#B9D96B" strokeWidth="1.6" />
+        <line x1="474" y1="250" x2="494" y2="250" stroke="#84CC16" strokeWidth="1.6" />
       </svg>
 
       {/* Inner counter-rotating precision plane */}
@@ -83,13 +83,13 @@ export function SignatureHeroGraphic() {
           cy="250"
           r="196"
           fill="none"
-          stroke="rgba(185, 217, 107, 0.28)"
+          stroke="rgba(132, 204, 22, 0.35)"
           strokeWidth="1"
           strokeDasharray="24 140"
         />
       </svg>
 
-      {/* Pre-rendered 3D Studio Neural/Optical Acrylic Instrument */}
+      {/* Pre-rendered 3D Studio Neural/Optical Acrylic Instrument inside a clean aperture */}
       <motion.div
         animate={
           prefersReducedMotion
@@ -103,11 +103,7 @@ export function SignatureHeroGraphic() {
           x: { type: 'spring', stiffness: 120, damping: 20 },
           y: { duration: 7, repeat: Infinity, ease: 'easeInOut' },
         }}
-        className="relative h-[82%] w-[82%] overflow-hidden rounded-full"
-        style={{
-          maskImage: 'radial-gradient(circle, rgba(0,0,0,1) 60%, rgba(0,0,0,0) 96%)',
-          WebkitMaskImage: 'radial-gradient(circle, rgba(0,0,0,1) 60%, rgba(0,0,0,0) 96%)',
-        }}
+        className="relative h-[80%] w-[80%] overflow-hidden rounded-full border border-[#111B20]/15 bg-[#111B20] shadow-xl dark:border-[#66D6CB]/25"
       >
         <img
           src={heroInstrumentImg}
@@ -117,8 +113,8 @@ export function SignatureHeroGraphic() {
       </motion.div>
 
       {/* Subtle vertical specimen crosshair */}
-      <div className="pointer-events-none absolute bottom-5 left-4 flex items-center gap-2 border border-[#75838A]/30 bg-[#111B20]/90 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase text-[#E8E8DE]">
-        <span className="h-1.5 w-1.5 bg-[#B9D96B]" />
+      <div className="pointer-events-none absolute bottom-5 left-4 flex items-center gap-2 border border-[#111B20]/20 bg-white/95 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase text-[#111B20] shadow-sm dark:border-[#75838A]/30 dark:bg-[#111B20]/90 dark:text-[#E8E8DE]">
+        <span className="h-1.5 w-1.5 bg-[#3F6212] dark:bg-[#B9D96B]" />
         <span>Live Sync Ready</span>
       </div>
     </div>

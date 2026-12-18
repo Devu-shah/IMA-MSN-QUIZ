@@ -179,11 +179,11 @@ export function ParticipantDashboardTour({
             left: targetRect.left,
             width: targetRect.width,
             height: targetRect.height,
-            boxShadow: '0 0 0 9999px rgba(9, 15, 18, 0.78)',
+            boxShadow: '0 0 0 9999px rgba(9, 15, 18, 0.72)',
           }}
         />
       ) : (
-        <div aria-hidden="true" className="fixed inset-0 bg-[#090F12]/80" />
+        <div aria-hidden="true" className="fixed inset-0 bg-[#090F12]/75" />
       )}
 
       {/* Click-outside safe backdrop blocker */}
@@ -211,11 +211,11 @@ export function ParticipantDashboardTour({
                 width: 360,
               }
         }
-        className="z-10 rounded-sm border border-[#66D6CB]/70 bg-[#111B20] p-5 text-[#E8E8DE] shadow-2xl"
+        className="z-10 rounded-sm border border-[#0F766E]/60 dark:border-[#66D6CB]/70 bg-white dark:bg-[#111B20] p-5 text-[#111B20] dark:text-[#E8E8DE] shadow-2xl"
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-[#66D6CB]">
-            <Compass className="h-4 w-4 text-[#B9D96B]" aria-hidden="true" />
+          <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB]">
+            <Compass className="h-4 w-4 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
             <span>
               Step {stepIndex + 1} of {DASHBOARD_TOUR_STEPS.length}
             </span>
@@ -224,7 +224,7 @@ export function ParticipantDashboardTour({
             type="button"
             onClick={() => void onSkip()}
             aria-label="Skip guided tour"
-            className="rounded-sm p-1 text-[#75838A] hover:bg-[#172329] hover:text-[#E8E8DE]"
+            className="rounded-sm p-1 text-[#5A6870] dark:text-[#75838A] hover:bg-[#F4F5EF] dark:hover:bg-[#172329] hover:text-[#111B20] dark:hover:text-[#E8E8DE]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -232,19 +232,19 @@ export function ParticipantDashboardTour({
 
         <h3
           id="participant-tour-title"
-          className="mt-2 font-display text-xl font-bold uppercase text-[#E8E8DE]"
+          className="mt-2 font-display text-xl font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]"
         >
           {activeStep.title}
         </h3>
-        <p className="mt-2 text-xs leading-relaxed text-[#E8E8DE]/85">
+        <p className="mt-2 text-xs leading-relaxed text-[#3E4D54] dark:text-[#E8E8DE]/85">
           {activeStep.description}
         </p>
 
-        <div className="mt-5 flex items-center justify-between gap-2 border-t border-[#75838A]/25 pt-3.5">
+        <div className="mt-5 flex items-center justify-between gap-2 border-t border-[#111B20]/12 dark:border-[#75838A]/25 pt-3.5">
           <button
             type="button"
             onClick={() => void onSkip()}
-            className="min-h-[38px] rounded-sm px-2.5 text-xs font-semibold uppercase tracking-wider text-[#75838A] hover:text-[#E8E8DE]"
+            className="min-h-[38px] rounded-sm px-2.5 text-xs font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#75838A] hover:text-[#111B20] dark:hover:text-[#E8E8DE]"
           >
             Skip Tour
           </button>
@@ -254,7 +254,7 @@ export function ParticipantDashboardTour({
               <button
                 type="button"
                 onClick={handlePrev}
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-sm border border-[#75838A]/45 bg-[#172329] px-3 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB]"
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/45 bg-[#F4F5EF] dark:bg-[#172329] px-3 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB]"
               >
                 <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Previous</span>

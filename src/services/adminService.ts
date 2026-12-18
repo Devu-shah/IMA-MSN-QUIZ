@@ -1410,7 +1410,7 @@ export async function exportAdminRegistrationsCsv(quizId?: string): Promise<void
         'College',
         'Batch Year',
         'State',
-        'Student ID',
+        'MSN ID',
         'Quiz Title',
         'Status',
         'Registered At (ISO)',

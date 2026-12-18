@@ -1682,7 +1682,7 @@ export async function exportQuizResultsCsv(quizId: string, actor: PublicUser): P
         'College',
         'Batch Year',
         'State',
-        'Student ID',
+        'MSN ID',
         'Participation Status',
         'Score',
         'Max Possible Score',

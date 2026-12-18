@@ -98,56 +98,56 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
   return (
     <Wrapper className={wrapperClass}>
       <div className="space-y-2">
-        <p className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-[#66D6CB]">
+        <p className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-[#0F766E] dark:text-[#66D6CB]">
           Firebase Spark Architecture &amp; Security Documentation
         </p>
-        <h1 className="font-display text-3xl font-bold uppercase tracking-wide text-[#E8E8DE] sm:text-4xl">
+        <h1 className="font-display text-3xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE] sm:text-4xl">
           Firebase Configuration, Database Schema &amp; Security Rules
         </h1>
-        <p className="text-sm text-[#A6B1B6] max-w-3xl leading-relaxed">
+        <p className="text-sm text-[#3E4D54] dark:text-[#A6B1B6] max-w-3xl leading-relaxed">
           Administrator reference specification for the 100% free Firebase Spark deployment: Firebase
-          Hosting (<code className="font-mono text-[#66D6CB]">dist/</code>), Firebase Authentication
+          Hosting (<code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">dist/</code>), Firebase Authentication
           (Google &amp; Email/Password), Cloud Firestore (
-          <code className="font-mono text-[#66D6CB]">{clientStatus.databaseId}</code>), real-time{' '}
-          <code className="font-mono text-[#66D6CB]">onSnapshot()</code> synchronization, and
+          <code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">{clientStatus.databaseId}</code>), real-time{' '}
+          <code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">onSnapshot()</code> synchronization, and
           Security Rules enforcement — with zero Cloud Functions, Cloud Run, or paid servers.
         </p>
       </div>
 
       {/* Live Connection Readiness Summary */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-sm border border-[#75838A]/30 bg-[#172329] p-5">
-          <div className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-wider text-[#75838A]">
+        <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 shadow-sm">
+          <div className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
             {clientStatus.isConfigured ? (
-              <CheckCircle2 className="h-4 w-4 text-[#B9D96B]" aria-hidden="true" />
+              <CheckCircle2 className="h-4 w-4 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
             ) : (
-              <Clock className="h-4 w-4 text-amber-400" aria-hidden="true" />
+              <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             )}
             <span>Firebase Web SDK</span>
           </div>
-          <p className="mt-2 font-display text-lg font-bold uppercase text-[#E8E8DE]">
+          <p className="mt-2 font-display text-lg font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]">
             {clientStatus.isConfigured ? 'Configured' : 'Pending Credentials'}
           </p>
-          <p className="mt-1 text-xs text-[#A6B1B6]">
+          <p className="mt-1 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
             {clientStatus.isConfigured
               ? `Project: ${clientStatus.projectId} (${clientStatus.databaseId})`
               : `Missing ${clientStatus.missingKeys.length} required fields.`}
           </p>
         </div>
 
-        <div className="rounded-sm border border-[#75838A]/30 bg-[#172329] p-5">
-          <div className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-wider text-[#75838A]">
+        <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 shadow-sm">
+          <div className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
             {platformStatus?.firebaseServerConfigured ? (
-              <CheckCircle2 className="h-4 w-4 text-[#B9D96B]" aria-hidden="true" />
+              <CheckCircle2 className="h-4 w-4 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
             ) : (
-              <Clock className="h-4 w-4 text-amber-400" aria-hidden="true" />
+              <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             )}
             <span>Cloud Firestore Persistence</span>
           </div>
-          <p className="mt-2 font-display text-lg font-bold uppercase text-[#E8E8DE]">
+          <p className="mt-2 font-display text-lg font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]">
             {platformStatus?.firebaseServerConfigured ? 'Spark Plan Active' : 'Connecting'}
           </p>
-          <p className="mt-1 text-xs text-[#A6B1B6]">
+          <p className="mt-1 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
             Active mode:{' '}
             {platformStatus?.persistenceMode === 'FIRESTORE'
               ? `Direct Spark SDK (${platformStatus.databaseId || '(default)'})`
@@ -155,82 +155,83 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
           </p>
         </div>
 
-        <div className="rounded-sm border border-[#75838A]/30 bg-[#172329] p-5">
-          <div className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-wider text-[#75838A]">
+        <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 shadow-sm">
+          <div className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
             {BRANDING_CONFIG.MSN_LOGO_URL ? (
-              <CheckCircle2 className="h-4 w-4 text-[#B9D96B]" aria-hidden="true" />
+              <CheckCircle2 className="h-4 w-4 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
             ) : (
-              <Clock className="h-4 w-4 text-[#66D6CB]" aria-hidden="true" />
+              <Clock className="h-4 w-4 text-[#0F766E] dark:text-[#66D6CB]" aria-hidden="true" />
             )}
             <span>MSN Navbar Logo URL</span>
           </div>
-          <p className="mt-2 font-display text-lg font-bold uppercase text-[#E8E8DE]">
+          <p className="mt-2 font-display text-lg font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]">
             {BRANDING_CONFIG.MSN_LOGO_URL ? 'Custom URL Set' : 'Bundled Institutional Logo'}
           </p>
-          <p className="mt-1 text-xs text-[#A6B1B6]">
-            Configurable in one file: <code className="font-mono text-[#66D6CB]">src/config/branding.ts</code> or{' '}
-            <code className="font-mono text-[#66D6CB]">VITE_MSN_LOGO_URL</code>.
+          <p className="mt-1 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
+            Configurable in one file:{' '}
+            <code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">src/config/branding.ts</code> or{' '}
+            <code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">VITE_MSN_LOGO_URL</code>.
           </p>
         </div>
       </section>
 
       {/* Remaining Firebase Console Setup Checklist */}
-      <section className="rounded-sm border border-[#66D6CB]/35 bg-[#172329] p-6 space-y-4">
+      <section className="rounded-sm border border-[#0F766E]/30 dark:border-[#66D6CB]/35 bg-white dark:bg-[#172329] p-6 space-y-4 shadow-sm">
         <div>
-          <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#E8E8DE]">
+          <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
             Firebase Spark Console Checklist (One-Time Project Setup)
           </h2>
-          <p className="mt-1 text-xs text-[#A6B1B6]">
+          <p className="mt-1 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
             Verify these settings in Firebase Console whenever deploying or testing Google Sign-In,
             Email/Password Auth, and Firestore Security Rules on the free Spark tier:
           </p>
         </div>
-        <ol className="list-decimal pl-5 space-y-2 text-sm text-[#A6B1B6]">
+        <ol className="list-decimal pl-5 space-y-2 text-sm text-[#3E4D54] dark:text-[#A6B1B6]">
           <li>
-            <strong className="text-[#E8E8DE]">Provisioned Cloud Firestore Database:</strong> Provisioned via{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">firebase-applet-config.json</code> targeting{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">{clientStatus.databaseId}</code> in project{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">{clientStatus.projectId ?? 'ima-msn-national'}</code>.
+            <strong className="text-[#111B20] dark:text-[#E8E8DE]">Provisioned Cloud Firestore Database:</strong> Provisioned via{' '}
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">firebase-applet-config.json</code> targeting{' '}
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">{clientStatus.databaseId}</code> in project{' '}
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">{clientStatus.projectId ?? 'ima-msn-national'}</code>.
           </li>
           <li>
-            <strong className="text-[#E8E8DE]">Authentication Sign-In Providers:</strong> Verify{' '}
-            <strong className="text-[#E8E8DE]">Google</strong> and{' '}
-            <strong className="text-[#E8E8DE]">Email/Password</strong> are enabled in Firebase Console → Authentication → Sign-in method.
+            <strong className="text-[#111B20] dark:text-[#E8E8DE]">Authentication Sign-In Providers:</strong> Verify{' '}
+            <strong className="text-[#111B20] dark:text-[#E8E8DE]">Google</strong> and{' '}
+            <strong className="text-[#111B20] dark:text-[#E8E8DE]">Email/Password</strong> are enabled in Firebase Console → Authentication → Sign-in method.
           </li>
           <li>
-            <strong className="text-[#E8E8DE]">Authorized Domains for Google Sign-In &amp; Password Reset:</strong> In
+            <strong className="text-[#111B20] dark:text-[#E8E8DE]">Authorized Domains for Google Sign-In &amp; Password Reset:</strong> In
             Authentication → Settings → Authorized domains, verify all active hostnames and Firebase Hosting domains are listed.
           </li>
           <li>
-            <strong className="text-[#E8E8DE]">Firestore Security Rules &amp; Indexes:</strong> Deploy{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">firebase/firestore.rules</code> and{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">firebase/firestore.indexes.json</code> via{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">firebase deploy --only hosting,firestore</code>.
+            <strong className="text-[#111B20] dark:text-[#E8E8DE]">Firestore Security Rules &amp; Indexes:</strong> Deploy{' '}
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">firebase/firestore.rules</code> and{' '}
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">firebase/firestore.indexes.json</code> via{' '}
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">firebase deploy --only hosting,firestore</code>.
           </li>
           <li>
-            <strong className="text-[#E8E8DE]">Account Linking &amp; Role Safety:</strong> New self-signups via Google or
-            Email/Password are strictly assigned <code className="font-mono text-xs text-[#66D6CB]">PARTICIPANT</code> by
+            <strong className="text-[#111B20] dark:text-[#E8E8DE]">Account Linking &amp; Role Safety:</strong> New self-signups via Google or
+            Email/Password are strictly assigned <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">PARTICIPANT</code> by
             Firestore Security Rules. Only verified Super Admins and Admins can create or promote{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">ADMIN</code> or{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">QUIZ_MASTER</code> accounts.
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">ADMIN</code> or{' '}
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">QUIZ_MASTER</code> accounts.
           </li>
         </ol>
       </section>
 
       {/* Client Environment Fields Table */}
-      <section className="rounded-sm border border-[#75838A]/30 bg-[#172329] overflow-hidden">
-        <div className="border-b border-[#75838A]/25 px-6 py-4">
-          <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#E8E8DE]">
+      <section className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] overflow-hidden shadow-sm">
+        <div className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 px-6 py-4">
+          <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
             Client Environment Variables (.env.example)
           </h2>
-          <p className="mt-1 text-xs text-[#A6B1B6]">
+          <p className="mt-1 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
             Zero private server secrets required. Public Firebase Web SDK configuration loads from{' '}
-            <code className="font-mono text-[#66D6CB]">firebase-applet-config.json</code> or Vite build variables.
+            <code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">firebase-applet-config.json</code> or Vite build variables.
           </p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#75838A]/25 bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#75838A]">
+            <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Variable Name</th>
                 <th className="px-4 py-3 font-semibold">Scope</th>
@@ -238,15 +239,19 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
                 <th className="px-4 py-3 font-semibold">Purpose</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#75838A]/20">
+            <tbody className="divide-y divide-[#111B20]/10 dark:divide-[#75838A]/20">
               {ENV_FIELDS.map((field) => (
-                <tr key={field.name} className="hover:bg-[#111B20]/60">
-                  <td className="px-4 py-3 font-mono font-medium text-[#66D6CB] whitespace-nowrap">
+                <tr key={field.name} className="hover:bg-[#F4F5EF] dark:hover:bg-[#111B20]/60">
+                  <td className="px-4 py-3 font-mono font-medium text-[#0F766E] dark:text-[#66D6CB] whitespace-nowrap">
                     {field.name}
                   </td>
-                  <td className="px-4 py-3 text-[#A6B1B6] whitespace-nowrap">{field.scope}</td>
-                  <td className="px-4 py-3 text-[#E8E8DE] whitespace-nowrap">{field.required}</td>
-                  <td className="px-4 py-3 text-[#A6B1B6]">{field.purpose}</td>
+                  <td className="px-4 py-3 text-[#3E4D54] dark:text-[#A6B1B6] whitespace-nowrap">
+                    {field.scope}
+                  </td>
+                  <td className="px-4 py-3 text-[#111B20] dark:text-[#E8E8DE] whitespace-nowrap">
+                    {field.required}
+                  </td>
+                  <td className="px-4 py-3 text-[#3E4D54] dark:text-[#A6B1B6]">{field.purpose}</td>
                 </tr>
               ))}
             </tbody>
@@ -255,35 +260,35 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
       </section>
 
       {/* Firestore Collections Schema */}
-      <section className="rounded-sm border border-[#75838A]/30 bg-[#172329] overflow-hidden">
-        <div className="flex items-center gap-2.5 border-b border-[#75838A]/25 px-6 py-4">
-          <Database className="h-4 w-4 text-[#66D6CB]" aria-hidden="true" />
+      <section className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] overflow-hidden shadow-sm">
+        <div className="flex items-center gap-2.5 border-b border-[#111B20]/12 dark:border-[#75838A]/25 px-6 py-4">
+          <Database className="h-4 w-4 text-[#0F766E] dark:text-[#66D6CB]" aria-hidden="true" />
           <div>
-            <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#E8E8DE]">
+            <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
               Cloud Firestore Schema &amp; Security Rules (firestore.rules)
             </h2>
-            <p className="text-xs text-[#A6B1B6]">
+            <p className="text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
               16 isolated collections with strict RBAC, rule-enforced question deadlines, and separated answer_keys.
             </p>
           </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#75838A]/25 bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#75838A]">
+            <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Collection</th>
                 <th className="px-4 py-3 font-semibold">Access Control Rule</th>
                 <th className="px-4 py-3 font-semibold">Purpose</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#75838A]/20">
+            <tbody className="divide-y divide-[#111B20]/10 dark:divide-[#75838A]/20">
               {FIRESTORE_COLLECTIONS.map((col) => (
-                <tr key={col.name} className="hover:bg-[#111B20]/60">
-                  <td className="px-4 py-3 font-mono font-semibold text-[#B9D96B] whitespace-nowrap">
+                <tr key={col.name} className="hover:bg-[#F4F5EF] dark:hover:bg-[#111B20]/60">
+                  <td className="px-4 py-3 font-mono font-semibold text-[#3F6212] dark:text-[#B9D96B] whitespace-nowrap">
                     {col.name}
                   </td>
-                  <td className="px-4 py-3 text-[#E8E8DE]">{col.access}</td>
-                  <td className="px-4 py-3 text-[#A6B1B6]">{col.purpose}</td>
+                  <td className="px-4 py-3 text-[#111B20] dark:text-[#E8E8DE]">{col.access}</td>
+                  <td className="px-4 py-3 text-[#3E4D54] dark:text-[#A6B1B6]">{col.purpose}</td>
                 </tr>
               ))}
             </tbody>
@@ -292,66 +297,66 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
       </section>
 
       {/* Cost Optimization & Free Spark Plan Architecture */}
-      <section className="rounded-sm border border-[#75838A]/30 bg-[#172329] p-6 space-y-3">
-        <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#E8E8DE]">
+      <section className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-6 space-y-3 shadow-sm">
+        <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
           100% Free Firebase Spark Plan Architecture
         </h2>
-        <ul className="list-disc pl-5 space-y-2 text-sm text-[#A6B1B6]">
+        <ul className="list-disc pl-5 space-y-2 text-sm text-[#3E4D54] dark:text-[#A6B1B6]">
           <li>
-            <strong className="text-[#E8E8DE]">Zero Per-Second Database Writes:</strong> Synchronized live countdown timers are
-            driven by a single shared <code className="font-mono text-xs text-[#66D6CB]">questionDeadlineAt</code> timestamp in{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">live_sessions</code> — clients render smooth countdowns locally via{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">onSnapshot()</code> and Security Rules reject late submissions using{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">request.time</code>.
+            <strong className="text-[#111B20] dark:text-[#E8E8DE]">Zero Per-Second Database Writes:</strong> Synchronized live countdown timers are
+            driven by a single shared <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">questionDeadlineAt</code> timestamp in{' '}
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">live_sessions</code> — clients render smooth countdowns locally via{' '}
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">onSnapshot()</code> and Security Rules reject late submissions using{' '}
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">request.time</code>.
           </li>
           <li>
-            <strong className="text-[#E8E8DE]">Filtered, Paginated Queries &amp; Single-Document Live Sync:</strong> Participant
+            <strong className="text-[#111B20] dark:text-[#E8E8DE]">Filtered, Paginated Queries &amp; Single-Document Live Sync:</strong> Participant
             quiz feeds query only published/completed quizzes with explicit page limits, while{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">live_sessions</code> and{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">live_leaderboards</code> avoid WebSocket servers or collection scans.
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">live_sessions</code> and{' '}
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">live_leaderboards</code> avoid WebSocket servers or collection scans.
           </li>
           <li>
-            <strong className="text-[#E8E8DE]">External Event Flyers &amp; Client-Side CSV Exports:</strong> Event flyers stay
+            <strong className="text-[#111B20] dark:text-[#E8E8DE]">External Event Flyers &amp; Client-Side CSV Exports:</strong> Event flyers stay
             externally hosted and CSV rosters/scorecards are generated directly in-browser without Storage or Cloud Functions charges.
           </li>
           <li>
-            <strong className="text-[#E8E8DE]">Static Hosting Only (No Blaze Required):</strong> Frontend assets deploy from{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">dist/</code> to Firebase Hosting with SPA rewrites to{' '}
-            <code className="font-mono text-xs text-[#66D6CB]">/index.html</code> — zero Cloud Functions, Cloud Run, or Cloud Tasks.
+            <strong className="text-[#111B20] dark:text-[#E8E8DE]">Static Hosting Only (No Blaze Required):</strong> Frontend assets deploy from{' '}
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">dist/</code> to Firebase Hosting with SPA rewrites to{' '}
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">/index.html</code> — zero Cloud Functions, Cloud Run, or Cloud Tasks.
           </li>
         </ul>
       </section>
 
       {/* Known Browser Security Limitations */}
-      <section className="rounded-sm border border-amber-400/35 bg-amber-950/20 p-6 space-y-3">
-        <div className="flex items-center gap-2 text-amber-300">
+      <section className="rounded-sm border border-amber-500/40 bg-amber-50 dark:border-amber-400/35 dark:bg-amber-950/20 p-6 space-y-3">
+        <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
           <ShieldAlert className="h-5 w-5" aria-hidden="true" />
           <h2 className="font-display text-xl font-bold uppercase tracking-wide">
             Security Modes, Retention &amp; Technical Limitations
           </h2>
         </div>
-        <div className="space-y-2.5 text-sm text-amber-100/90 leading-relaxed">
+        <div className="space-y-2.5 text-sm text-amber-950/90 dark:text-amber-100/90 leading-relaxed">
           <p>
             Examinations support three configurable security presets managed per event:{' '}
-            <strong className="text-amber-200">Standard Safe Mode</strong> (connectivity and
+            <strong className="text-amber-950 dark:text-amber-200">Standard Safe Mode</strong> (connectivity and
             session restoration only),{' '}
-            <strong className="text-amber-200">Enhanced Integrity Mode</strong> (fullscreen, focus,
+            <strong className="text-amber-950 dark:text-amber-200">Enhanced Integrity Mode</strong> (fullscreen, focus,
             visibility, clipboard/context-menu logging, dynamic watermark, and single-tab lock), and{' '}
-            <strong className="text-amber-200">Strict Proctored Mode</strong> (tightened risk
+            <strong className="text-amber-950 dark:text-amber-200">Strict Proctored Mode</strong> (tightened risk
             thresholds, forward-only navigation in individual exams, and mandatory Administrator
             review on High-Risk sessions). All browser telemetry routes through the Cloudflare
-            Worker endpoint <code className="font-mono text-xs text-amber-300">POST /api/integrity/events</code>{' '}
+            Worker endpoint <code className="font-mono text-xs text-amber-800 dark:text-amber-300">POST /api/integrity/events</code>{' '}
             with server-stamped timestamps and confidential scoring weights hidden from candidates.
           </p>
           <p>
-            <strong className="text-amber-200">Privacy &amp; Data Retention:</strong> Only
+            <strong className="text-amber-950 dark:text-amber-200">Privacy &amp; Data Retention:</strong> Only
             event-time browser monitoring signals, session identifiers, and timestamps are stored —
             no continuous webcam video, audio, OS file inspection, or background desktop tracking is
             performed. Retention duration is configurable per committee policy and must be finalized
             by Administrators prior to public rollout.
           </p>
           <p>
-            <strong className="text-amber-200">Explicit Non-Claims:</strong> This web application does not claim to detect or
+            <strong className="text-amber-950 dark:text-amber-200">Explicit Non-Claims:</strong> This web application does not claim to detect or
             block OS screenshots, hardware screen recordings, Android floating chat heads,
             third-party app overlays, or OS shortcuts. All logged events are presented to
             Administrators and Quiz Masters as structured evidence for human review — never

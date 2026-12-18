@@ -124,31 +124,31 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - progressRatio);
   const timerStroke =
-    secondsLeft <= 5 ? '#f43f5e' : secondsLeft <= 10 ? '#f59e0b' : '#66D6CB';
+    secondsLeft <= 5 ? '#f43f5e' : secondsLeft <= 10 ? '#f59e0b' : '#0D9488';
 
   return (
-    <div className="relative overflow-hidden rounded-sm border border-[#75838A]/35 bg-[#172329] p-6 sm:p-8 text-[#E8E8DE]">
+    <div className="relative overflow-hidden rounded-sm border border-[#111B20]/15 bg-white p-6 sm:p-8 text-[#111B20] dark:border-[#75838A]/35 dark:bg-[#172329] dark:text-[#E8E8DE]">
       <div className="arena-grid-bg pointer-events-none absolute inset-0 opacity-30" aria-hidden="true" />
 
       <div className="relative z-10 space-y-6">
         {/* Top bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#75838A]/25 pb-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#111B20]/12 pb-5 dark:border-[#75838A]/25">
           <div className="space-y-1">
-            <p className="font-mono text-[11px] font-semibold tracking-[0.16em] uppercase text-[#66D6CB]">
+            <p className="font-mono text-[11px] font-semibold tracking-[0.16em] uppercase text-[#0F766E] dark:text-[#66D6CB]">
               Clinical Buzzer Warm-Up · Interactive Format Preview
             </p>
-            <h3 className="font-display text-2xl font-bold tracking-tight uppercase text-[#E8E8DE] sm:text-3xl">
+            <h3 className="font-display text-2xl font-bold tracking-tight uppercase text-[#111B20] dark:text-[#E8E8DE] sm:text-3xl">
               Test Your Split-Second Recall
             </h3>
           </div>
 
           <div className="flex items-center gap-4">
-            <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-[#B9D96B] tabular-nums">
-              <Flame className="h-4 w-4 text-[#B9D96B]" aria-hidden="true" />
+            <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-[#3F6212] dark:text-[#B9D96B] tabular-nums">
+              <Flame className="h-4 w-4 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
               <span>Streak {streak}</span>
             </div>
-            <div className="h-4 w-px bg-[#75838A]/35" aria-hidden="true" />
-            <div className="font-mono text-xs font-semibold text-[#E8E8DE] tabular-nums">
+            <div className="h-4 w-px bg-[#111B20]/15 dark:bg-[#75838A]/35" aria-hidden="true" />
+            <div className="font-mono text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE] tabular-nums">
               Score {score}/{WARMUP_QUESTIONS.length}
             </div>
 
@@ -181,7 +181,7 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                     transition={{ duration: 0.35, ease: 'easeOut' }}
                   />
                 </svg>
-                <span className="absolute font-mono text-xs font-bold tabular-nums text-[#E8E8DE]">
+                <span className="absolute font-mono text-xs font-bold tabular-nums text-[#111B20] dark:text-[#E8E8DE]">
                   {secondsLeft}s
                 </span>
               </div>
@@ -199,18 +199,18 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
               transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
               className="py-6 text-center space-y-5"
             >
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-sm border border-[#B9D96B]/60 bg-[#B9D96B]/15 text-[#B9D96B]">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-sm border border-[#3F6212]/40 bg-[#B9D96B]/25 text-[#3F6212] dark:border-[#B9D96B]/60 dark:bg-[#B9D96B]/15 dark:text-[#B9D96B]">
                 <Trophy className="h-7 w-7" aria-hidden="true" />
               </div>
 
               <div className="space-y-2">
-                <p className="font-mono text-xs font-semibold text-[#66D6CB] uppercase tracking-[0.18em]">
+                <p className="font-mono text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB] uppercase tracking-[0.18em]">
                   Warm-Up Complete
                 </p>
-                <h4 className="font-display text-3xl font-extrabold uppercase text-[#E8E8DE] sm:text-4xl">
+                <h4 className="font-display text-3xl font-extrabold uppercase text-[#111B20] dark:text-[#E8E8DE] sm:text-4xl">
                   You Scored {score} Out Of {WARMUP_QUESTIONS.length}
                 </h4>
-                <p className="mx-auto max-w-lg text-sm leading-relaxed text-[#E8E8DE]/75">
+                <p className="mx-auto max-w-lg text-sm leading-relaxed text-[#3E4D54] dark:text-[#E8E8DE]/75">
                   {score === WARMUP_QUESTIONS.length
                     ? 'Clean sweep. Enter the official IMA MSN National Council 2026 arena to register for live rounds.'
                     : 'Official championship rounds pair server-synced clocks with clinical vignettes and college-wide rankings.'}
@@ -229,7 +229,7 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-sm border border-[#75838A]/45 bg-[#111B20] px-5 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB] transition-colors"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-5 text-xs font-semibold uppercase tracking-wider text-[#111B20] hover:border-[#0F766E] transition-colors dark:border-[#75838A]/45 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
                 >
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
                   Replay Warm-Up
@@ -245,14 +245,16 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
               transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
               className="space-y-5"
             >
-              <div className="flex items-center justify-between text-xs border-b border-[#75838A]/15 pb-3">
-                <span className="font-mono text-[#66D6CB] tracking-wide">{current.specialty}</span>
-                <span className="font-mono text-[#75838A] tabular-nums">
+              <div className="flex items-center justify-between text-xs border-b border-[#111B20]/10 pb-3 dark:border-[#75838A]/15">
+                <span className="font-mono text-[#0F766E] dark:text-[#66D6CB] tracking-wide">
+                  {current.specialty}
+                </span>
+                <span className="font-mono text-[#5A6870] dark:text-[#75838A] tabular-nums">
                   Case 0{qIndex + 1} / 0{WARMUP_QUESTIONS.length}
                 </span>
               </div>
 
-              <p className="text-base font-medium leading-relaxed text-[#E8E8DE] sm:text-lg max-w-4xl">
+              <p className="text-base font-medium leading-relaxed text-[#111B20] dark:text-[#E8E8DE] sm:text-lg max-w-4xl">
                 {current.stem}
               </p>
 
@@ -270,12 +272,12 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                       onClick={() => handleSelectOption(idx)}
                       className={`flex min-h-[54px] items-center gap-3 rounded-sm border px-4 py-3 text-left text-xs sm:text-sm font-medium transition-colors ${
                         answered && isRight
-                          ? 'border-[#B9D96B] bg-[#B9D96B]/15 text-[#E8E8DE] font-semibold'
+                          ? 'border-[#3F6212] bg-[#B9D96B]/25 text-[#111B20] font-semibold dark:border-[#B9D96B] dark:bg-[#B9D96B]/15 dark:text-[#E8E8DE]'
                           : isPickedWrong
-                            ? 'border-rose-400 bg-rose-500/15 text-rose-100 font-semibold'
+                            ? 'border-rose-500 bg-rose-50 text-rose-900 font-semibold dark:border-rose-400 dark:bg-rose-500/15 dark:text-rose-100'
                             : answered
-                              ? 'border-[#75838A]/20 bg-[#111B20]/50 text-[#75838A]'
-                              : 'border-[#75838A]/35 bg-[#111B20] text-[#E8E8DE] hover:border-[#66D6CB] hover:bg-[#111B20]/80'
+                              ? 'border-[#111B20]/10 bg-[#EAECE4] text-[#5A6870] dark:border-[#75838A]/20 dark:bg-[#111B20]/50 dark:text-[#75838A]'
+                              : 'border-[#111B20]/18 bg-[#F4F5EF] text-[#111B20] hover:border-[#0F766E] hover:bg-[#EAECE4] dark:border-[#75838A]/35 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:bg-[#111B20]/80'
                       }`}
                     >
                       <span
@@ -283,8 +285,8 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                           answered && isRight
                             ? 'bg-[#B9D96B] text-[#111B20]'
                             : isPickedWrong
-                              ? 'bg-rose-400 text-[#111B20]'
-                              : 'border border-[#75838A]/40 bg-[#172329] text-[#66D6CB]'
+                              ? 'bg-rose-500 text-white dark:bg-rose-400 dark:text-[#111B20]'
+                              : 'border border-[#111B20]/20 bg-white text-[#0F766E] dark:border-[#75838A]/40 dark:bg-[#172329] dark:text-[#66D6CB]'
                         }`}
                       >
                         {String.fromCharCode(65 + idx)}
@@ -301,26 +303,26 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                   animate={{ opacity: 1, y: 0 }}
                   className={`rounded-sm border p-4 space-y-3 ${
                     isCorrect
-                      ? 'border-[#B9D96B]/50 bg-[#111B20]'
-                      : 'border-amber-400/45 bg-[#111B20]'
+                      ? 'border-[#3F6212]/40 bg-[#F4F5EF] dark:border-[#B9D96B]/50 dark:bg-[#111B20]'
+                      : 'border-amber-500/45 bg-amber-50 dark:border-amber-400/45 dark:bg-[#111B20]'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-xs font-bold text-[#E8E8DE]">
+                    <span className="inline-flex items-center gap-2 text-xs font-bold text-[#111B20] dark:text-[#E8E8DE]">
                       {isCorrect ? (
                         <>
-                          <CheckCircle2 className="h-4 w-4 text-[#B9D96B]" aria-hidden="true" />
+                          <CheckCircle2 className="h-4 w-4 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
                           Verified Correct Response
                         </>
                       ) : secondsLeft === 0 && selectedIdx === null ? (
                         <>
-                          <Timer className="h-4 w-4 text-amber-300" aria-hidden="true" />
+                          <Timer className="h-4 w-4 text-amber-600 dark:text-amber-300" aria-hidden="true" />
                           Time Expired — Correct Option is{' '}
                           {String.fromCharCode(65 + current.correctIndex)}
                         </>
                       ) : (
                         <>
-                          <XCircle className="h-4 w-4 text-rose-400" aria-hidden="true" />
+                          <XCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" aria-hidden="true" />
                           Incorrect — Correct Option is{' '}
                           {String.fromCharCode(65 + current.correctIndex)}
                         </>
@@ -338,7 +340,9 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
-                  <p className="text-xs leading-relaxed text-[#E8E8DE]/80">{current.pearl}</p>
+                  <p className="text-xs leading-relaxed text-[#3E4D54] dark:text-[#E8E8DE]/80">
+                    {current.pearl}
+                  </p>
                 </motion.div>
               )}
             </motion.div>

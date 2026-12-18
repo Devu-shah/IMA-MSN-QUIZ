@@ -208,11 +208,11 @@ export function QuestionBankSection({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-sm border border-[#75838A]/30 bg-[#172329] p-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-4 shadow-sm">
         <div className="flex flex-1 flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[200px] max-w-sm">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#75838A]"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6870] dark:text-[#75838A]"
               aria-hidden="true"
             />
             <input
@@ -221,14 +221,14 @@ export function QuestionBankSection({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search stem, subject, category..."
-              className="w-full min-h-[40px] rounded-sm border border-[#75838A]/35 bg-[#111B20] pl-9 pr-3 text-sm text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none"
+              className="w-full min-h-[40px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] pl-9 pr-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
             />
           </div>
           <select
             aria-label="Filter bank by subject"
             value={subjectFilter}
             onChange={(e) => setSubjectFilter(e.target.value)}
-            className="min-h-[40px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-sm text-[#E8E8DE] focus:border-[#66D6CB] focus:outline-none"
+            className="min-h-[40px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-sm text-[#111B20] dark:text-[#E8E8DE] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
           >
             <option value="">All Subjects</option>
             {subjects.map((s) => (
@@ -251,7 +251,7 @@ export function QuestionBankSection({
           <button
             type="button"
             onClick={() => setShowImportJson((v) => !v)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-xs font-semibold text-[#E8E8DE] hover:border-[#66D6CB] transition-colors"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] transition-colors"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             Import JSON
@@ -260,7 +260,7 @@ export function QuestionBankSection({
             type="button"
             disabled={items.length === 0}
             onClick={handleExportJson}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-xs font-semibold text-[#E8E8DE] hover:border-[#66D6CB] disabled:opacity-40 transition-colors"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-40 transition-colors"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             Export JSON
@@ -271,9 +271,9 @@ export function QuestionBankSection({
       {showAdd && (
         <form
           onSubmit={handleCreateItem}
-          className="rounded-sm border border-[#75838A]/30 bg-[#172329] p-5 space-y-3"
+          className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 space-y-3 shadow-sm"
         >
-          <h4 className="font-display text-base font-bold uppercase tracking-wide text-[#E8E8DE]">
+          <h4 className="font-display text-base font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
             New Reusable Question Bank Entry
           </h4>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -283,7 +283,7 @@ export function QuestionBankSection({
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder="Subject (e.g., Pharmacology)"
-              className="min-h-[40px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-sm text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none"
+              className="min-h-[40px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
             />
             <input
               type="text"
@@ -291,7 +291,7 @@ export function QuestionBankSection({
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               placeholder="Category (e.g., Clinical)"
-              className="min-h-[40px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-sm text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none"
+              className="min-h-[40px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
             />
           </div>
           <textarea
@@ -300,7 +300,7 @@ export function QuestionBankSection({
             value={stem}
             onChange={(e) => setStem(e.target.value)}
             placeholder="Question stem..."
-            className="w-full rounded-sm border border-[#75838A]/35 bg-[#111B20] p-3 text-sm text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none"
+            className="w-full rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] p-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
           />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {options.map((opt, idx) => (
@@ -322,7 +322,7 @@ export function QuestionBankSection({
                     setOptions(next);
                   }}
                   placeholder={`Option ${String.fromCharCode(65 + idx)}`}
-                  className="flex-1 min-h-[38px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-2.5 text-sm text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none"
+                  className="flex-1 min-h-[38px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-2.5 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
                 />
               </div>
             ))}
@@ -332,15 +332,15 @@ export function QuestionBankSection({
             value={explanation}
             onChange={(e) => setExplanation(e.target.value)}
             placeholder="Optional explanation"
-            className="w-full min-h-[40px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-sm text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none"
+            className="w-full min-h-[40px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
           />
           <div className="flex items-center justify-between pt-1">
-            <label className="flex items-center gap-2 text-xs text-[#E8E8DE] cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-[#111B20] dark:text-[#E8E8DE] cursor-pointer">
               <input
                 type="checkbox"
                 checked={shared}
                 onChange={(e) => setShared(e.target.checked)}
-                className="accent-[#66D6CB]"
+                className="accent-[#0F766E] dark:accent-[#66D6CB]"
               />
               Share with other Council Quiz Masters
             </label>
@@ -355,13 +355,13 @@ export function QuestionBankSection({
       )}
 
       {showImportJson && (
-        <div className="rounded-sm border border-[#75838A]/30 bg-[#172329] p-5 space-y-3">
-          <h4 className="font-display text-base font-bold uppercase tracking-wide text-[#E8E8DE]">
+        <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 space-y-3 shadow-sm">
+          <h4 className="font-display text-base font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
             Bulk JSON Import
           </h4>
-          <p className="text-xs text-[#A6B1B6]">
+          <p className="text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
             Paste a JSON array of objects with{' '}
-            <code className="font-mono text-[#66D6CB]">
+            <code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">
               stem, options, correctOptionIndex, subject, category, explanation
             </code>
             .
@@ -371,7 +371,7 @@ export function QuestionBankSection({
             value={jsonInput}
             onChange={(e) => setJsonInput(e.target.value)}
             placeholder='[{"subject":"Anatomy","category":"Prelims","stem":"...","options":["A","B","C","D"],"correctOptionIndex":0}]'
-            className="w-full rounded-sm border border-[#75838A]/35 bg-[#111B20] p-3 font-mono text-xs text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none"
+            className="w-full rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] p-3 font-mono text-xs text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
           />
           <button
             type="button"
@@ -384,7 +384,7 @@ export function QuestionBankSection({
       )}
 
       {activeQuizId && selectedIds.length > 0 && (
-        <div className="flex items-center justify-between rounded-sm border border-[#66D6CB]/50 bg-[#172329] px-4 py-3 text-xs text-[#E8E8DE]">
+        <div className="flex items-center justify-between rounded-sm border border-[#0F766E]/45 dark:border-[#66D6CB]/50 bg-white dark:bg-[#172329] px-4 py-3 text-xs text-[#111B20] dark:text-[#E8E8DE] shadow-sm">
           <span className="font-semibold">
             {selectedIds.length} bank question(s) selected for import into "{activeQuizTitle}"
           </span>
@@ -400,9 +400,9 @@ export function QuestionBankSection({
       )}
 
       {loading ? (
-        <p className="text-sm text-[#75838A]">Loading question bank...</p>
+        <p className="text-sm text-[#5A6870] dark:text-[#75838A]">Loading question bank...</p>
       ) : items.length === 0 ? (
-        <div className="rounded-sm border border-dashed border-[#75838A]/35 bg-[#172329] p-10 text-center text-sm text-[#75838A]">
+        <div className="rounded-sm border border-dashed border-[#111B20]/20 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-10 text-center text-sm text-[#5A6870] dark:text-[#75838A]">
           No questions in the reusable Question Bank yet. Save questions from any quiz or add new
           items above.
         </div>
@@ -413,7 +413,7 @@ export function QuestionBankSection({
             return (
               <div
                 key={item.id}
-                className="flex items-start gap-3 rounded-sm border border-[#75838A]/30 bg-[#172329] p-4"
+                className="flex items-start gap-3 rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-4 shadow-sm"
               >
                 {activeQuizId && (
                   <input
@@ -431,8 +431,8 @@ export function QuestionBankSection({
                   />
                 )}
                 <div className="flex-1 space-y-1">
-                  <div className="font-mono text-[11px] text-[#75838A]">
-                    <span className="font-semibold text-[#66D6CB]">{item.subject}</span>
+                  <div className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                    <span className="font-semibold text-[#0F766E] dark:text-[#66D6CB]">{item.subject}</span>
                     <span aria-hidden="true"> · </span>
                     <span>{item.category}</span>
                     <span aria-hidden="true"> · </span>
@@ -440,8 +440,8 @@ export function QuestionBankSection({
                     <span aria-hidden="true"> · </span>
                     <span>{item.isSharedWithCouncil ? 'Shared' : 'Private'}</span>
                   </div>
-                  <p className="text-sm font-medium text-[#E8E8DE]">{item.stem}</p>
-                  <p className="text-xs font-mono text-[#B9D96B]">
+                  <p className="text-sm font-medium text-[#111B20] dark:text-[#E8E8DE]">{item.stem}</p>
+                  <p className="text-xs font-mono font-semibold text-[#3F6212] dark:text-[#B9D96B]">
                     Key: {String.fromCharCode(65 + item.correctOptionIndex)}.{' '}
                     {item.options[item.correctOptionIndex]}
                   </p>
@@ -450,7 +450,7 @@ export function QuestionBankSection({
                   type="button"
                   onClick={() => void handleDeleteBankItem(item.id)}
                   aria-label="Delete bank item"
-                  className="p-2 text-[#75838A] hover:text-rose-400 transition-colors"
+                  className="p-2 text-[#5A6870] dark:text-[#75838A] hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -463,7 +463,7 @@ export function QuestionBankSection({
                 type="button"
                 disabled={loadingMore}
                 onClick={() => void handleLoadMore()}
-                className="min-h-[38px] rounded-sm border border-[#75838A]/35 bg-[#172329] px-5 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB] disabled:opacity-60 transition-colors"
+                className="min-h-[38px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] px-5 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-60 transition-colors"
               >
                 {loadingMore ? 'Loading more...' : 'Load More Questions'}
               </button>

@@ -41,7 +41,9 @@ function GoogleIcon() {
 }
 
 const INPUT_CLASS =
-  'mt-1.5 w-full min-h-[44px] rounded-sm border border-[#75838A]/45 bg-[#111B20] px-3.5 text-sm text-[#E8E8DE] placeholder-[#75838A] focus:border-[#66D6CB] focus:outline-none transition-colors';
+  'mt-1.5 w-full min-h-[44px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3.5 text-sm text-[#111B20] placeholder-[#5A6870] focus:border-[#0F766E] focus:outline-none transition-colors dark:border-[#75838A]/45 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:placeholder-[#75838A] dark:focus:border-[#66D6CB]';
+
+const LABEL_CLASS = 'block text-xs font-semibold text-[#111B20]/85 dark:text-[#E8E8DE]/85';
 
 export function LoginPage({ onNavigate }: LoginPageProps) {
   const { user, login, syncFirebaseUser, registerParticipant } = useAuth();
@@ -202,13 +204,13 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
   };
 
   return (
-    <main className="relative flex-1 overflow-hidden bg-[#111B20] py-8 sm:py-14 text-[#E8E8DE]">
+    <main className="relative flex-1 overflow-hidden bg-[#F4F5EF] py-8 sm:py-14 text-[#111B20] dark:bg-[#111B20] dark:text-[#E8E8DE]">
       <div className="arena-grid-bg pointer-events-none absolute inset-0 opacity-40" aria-hidden="true" />
 
       <div className="relative mx-auto flex w-full max-w-5xl flex-col justify-center px-4 sm:px-6">
-        <div className="grid grid-cols-1 items-stretch overflow-hidden rounded-sm border border-[#75838A]/35 bg-[#172329] lg:grid-cols-12">
-          {/* Left Exhibition Stage Panel */}
-          <div className="relative hidden lg:flex lg:col-span-5 flex-col justify-between overflow-hidden bg-[#0C1317] p-8 border-r border-[#75838A]/25">
+        <div className="grid grid-cols-1 items-stretch overflow-hidden rounded-sm border border-[#111B20]/15 bg-white shadow-sm lg:grid-cols-12 dark:border-[#75838A]/35 dark:bg-[#172329]">
+          {/* Left Exhibition Stage Panel (photographic dark backdrop preserves high legibility) */}
+          <div className="relative hidden lg:flex lg:col-span-5 flex-col justify-between overflow-hidden bg-[#0C1317] p-8 border-r border-[#111B20]/15 dark:border-[#75838A]/25">
             <img
               src={trophyImg}
               alt="IMA MSN National Championship trophy on auditorium stage"
@@ -246,21 +248,21 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
 
           {/* Right Auth Workspace */}
           <div className="p-6 sm:p-8 lg:col-span-7">
-            <div className="flex items-center gap-2 text-[#66D6CB] lg:hidden">
+            <div className="flex items-center gap-2 text-[#0F766E] dark:text-[#66D6CB] lg:hidden">
               <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase">
                 IMA MSN National Council 2026 · Unified Access
               </span>
             </div>
 
-            <h1 className="mt-2 lg:mt-0 font-display text-3xl sm:text-4xl font-extrabold tracking-tight uppercase text-[#E8E8DE]">
+            <h1 className="mt-2 lg:mt-0 font-display text-3xl sm:text-4xl font-extrabold tracking-tight uppercase text-[#111B20] dark:text-[#E8E8DE]">
               {mode === 'login'
                 ? 'Sign In to Portal'
                 : mode === 'register'
                   ? 'New Participant Registration'
                   : 'Reset Your Password'}
             </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-[#E8E8DE]/75">
+            <p className="mt-1.5 text-sm leading-relaxed text-[#3E4D54] dark:text-[#E8E8DE]/75">
               {mode === 'login'
                 ? 'Use Google or your email & password. Access directs automatically to your verified workspace.'
                 : mode === 'register'
@@ -269,7 +271,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
             </p>
 
             {/* Architectural Mode Switcher */}
-            <div className="mt-6 flex items-center gap-1 rounded-sm border border-[#75838A]/30 bg-[#111B20] p-1">
+            <div className="mt-6 flex items-center gap-1 rounded-sm border border-[#111B20]/15 bg-[#EAECE4] p-1 dark:border-[#75838A]/30 dark:bg-[#111B20]">
               <button
                 type="button"
                 onClick={() => {
@@ -280,7 +282,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                 className={`relative flex flex-1 min-h-[42px] items-center justify-center gap-1.5 rounded-sm text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
                   mode === 'login' || mode === 'reset'
                     ? 'text-[#111B20]'
-                    : 'text-[#E8E8DE]/70 hover:text-[#E8E8DE]'
+                    : 'text-[#3E4D54] hover:text-[#111B20] dark:text-[#E8E8DE]/70 dark:hover:text-[#E8E8DE]'
                 }`}
               >
                 {(mode === 'login' || mode === 'reset') && (
@@ -303,7 +305,9 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   setNotice(null);
                 }}
                 className={`relative flex flex-1 min-h-[42px] items-center justify-center gap-1.5 rounded-sm text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
-                  mode === 'register' ? 'text-[#111B20]' : 'text-[#E8E8DE]/70 hover:text-[#E8E8DE]'
+                  mode === 'register'
+                    ? 'text-[#111B20]'
+                    : 'text-[#3E4D54] hover:text-[#111B20] dark:text-[#E8E8DE]/70 dark:hover:text-[#E8E8DE]'
                 }`}
               >
                 {mode === 'register' && (
@@ -327,18 +331,18 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   type="button"
                   disabled={googleBusy || submitting}
                   onClick={() => void handleGoogleContinue()}
-                  className="inline-flex w-full min-h-[46px] items-center justify-center gap-2.5 rounded-sm border border-[#E8E8DE]/30 bg-[#E8E8DE] px-4 text-sm font-bold text-[#111B20] hover:bg-white active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-[#66D6CB] disabled:opacity-60 transition-all"
+                  className="inline-flex w-full min-h-[46px] items-center justify-center gap-2.5 rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-4 text-sm font-bold text-[#111B20] hover:bg-[#EAECE4] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-[#0F766E] disabled:opacity-60 transition-all dark:border-[#E8E8DE]/30 dark:bg-[#E8E8DE] dark:hover:bg-white dark:focus-visible:outline-[#66D6CB]"
                 >
                   <GoogleIcon />
                   <span>{googleBusy ? 'Connecting to Google...' : 'Continue with Google'}</span>
                 </button>
 
                 <div className="relative flex items-center py-0.5">
-                  <div className="grow border-t border-[#75838A]/30" />
-                  <span className="mx-3 shrink-0 font-mono text-[11px] uppercase tracking-wider text-[#75838A]">
+                  <div className="grow border-t border-[#111B20]/15 dark:border-[#75838A]/30" />
+                  <span className="mx-3 shrink-0 font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
                     or continue with email
                   </span>
-                  <div className="grow border-t border-[#75838A]/30" />
+                  <div className="grow border-t border-[#111B20]/15 dark:border-[#75838A]/30" />
                 </div>
               </div>
             )}
@@ -348,7 +352,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                 initial={{ opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
                 role="alert"
-                className="mt-4 rounded-sm border border-rose-400/50 bg-rose-950/50 px-4 py-3 text-xs font-medium text-rose-200 leading-relaxed"
+                className="mt-4 rounded-sm border border-rose-500/40 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800 leading-relaxed dark:border-rose-400/50 dark:bg-rose-950/50 dark:text-rose-200"
               >
                 {error}
               </motion.div>
@@ -359,7 +363,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                 initial={{ opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
                 role="status"
-                className="mt-4 rounded-sm border border-[#66D6CB]/50 bg-[#111B20] px-4 py-3 text-xs font-medium text-[#66D6CB] leading-relaxed"
+                className="mt-4 rounded-sm border border-[#0F766E]/40 bg-[#F4F5EF] px-4 py-3 text-xs font-medium text-[#0F766E] leading-relaxed dark:border-[#66D6CB]/50 dark:bg-[#111B20] dark:text-[#66D6CB]"
               >
                 {notice}
               </motion.div>
@@ -377,7 +381,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   className="mt-4 space-y-4"
                 >
                   <div>
-                    <label htmlFor="unified-login-email" className="block text-xs font-semibold text-[#E8E8DE]/85">
+                    <label htmlFor="unified-login-email" className={LABEL_CLASS}>
                       Email Address
                     </label>
                     <input
@@ -394,7 +398,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
 
                   <div>
                     <div className="flex items-center justify-between">
-                      <label htmlFor="unified-login-password" className="block text-xs font-semibold text-[#E8E8DE]/85">
+                      <label htmlFor="unified-login-password" className={LABEL_CLASS}>
                         Password
                       </label>
                       <button
@@ -404,7 +408,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                           setError(null);
                           setNotice(null);
                         }}
-                        className="text-xs font-semibold text-[#66D6CB] hover:underline"
+                        className="text-xs font-semibold text-[#0F766E] hover:underline dark:text-[#66D6CB]"
                       >
                         Forgot Password?
                       </button>
@@ -449,7 +453,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   className="mt-4 space-y-3.5"
                 >
                   <div>
-                    <label htmlFor="reg-fullname" className="block text-xs font-semibold text-[#E8E8DE]/85">
+                    <label htmlFor="reg-fullname" className={LABEL_CLASS}>
                       Full Name *
                     </label>
                     <input
@@ -464,7 +468,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   </div>
 
                   <div>
-                    <label htmlFor="reg-email" className="block text-xs font-semibold text-[#E8E8DE]/85">
+                    <label htmlFor="reg-email" className={LABEL_CLASS}>
                       Email Address *
                     </label>
                     <input
@@ -481,7 +485,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="reg-password" className="block text-xs font-semibold text-[#E8E8DE]/85">
+                      <label htmlFor="reg-password" className={LABEL_CLASS}>
                         Password (min 8 chars) *
                       </label>
                       <input
@@ -496,7 +500,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                       />
                     </div>
                     <div>
-                      <label htmlFor="reg-confirm-password" className="block text-xs font-semibold text-[#E8E8DE]/85">
+                      <label htmlFor="reg-confirm-password" className={LABEL_CLASS}>
                         Confirm Password *
                       </label>
                       <input
@@ -514,7 +518,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="reg-mobile" className="block text-xs font-semibold text-[#E8E8DE]/85">
+                      <label htmlFor="reg-mobile" className={LABEL_CLASS}>
                         Mobile Number *
                       </label>
                       <input
@@ -528,7 +532,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                       />
                     </div>
                     <div>
-                      <label htmlFor="reg-state" className="block text-xs font-semibold text-[#E8E8DE]/85">
+                      <label htmlFor="reg-state" className={LABEL_CLASS}>
                         State / UT *
                       </label>
                       <input
@@ -544,7 +548,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   </div>
 
                   <div>
-                    <label htmlFor="reg-college" className="block text-xs font-semibold text-[#E8E8DE]/85">
+                    <label htmlFor="reg-college" className={LABEL_CLASS}>
                       Medical College *
                     </label>
                     <input
@@ -560,7 +564,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label htmlFor="reg-batch" className="block text-xs font-semibold text-[#E8E8DE]/85">
+                      <label htmlFor="reg-batch" className={LABEL_CLASS}>
                         Batch Year *
                       </label>
                       <input
@@ -574,8 +578,8 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                       />
                     </div>
                     <div>
-                      <label htmlFor="reg-student-id" className="block text-xs font-semibold text-[#E8E8DE]/85">
-                        Student ID (Optional)
+                      <label htmlFor="reg-student-id" className={LABEL_CLASS}>
+                        MSN ID (Optional)
                       </label>
                       <input
                         id="reg-student-id"
@@ -609,7 +613,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   className="mt-5 space-y-4"
                 >
                   <div>
-                    <label htmlFor="reset-email" className="block text-xs font-semibold text-[#E8E8DE]/85">
+                    <label htmlFor="reset-email" className={LABEL_CLASS}>
                       Registered Email Address
                     </label>
                     <input
@@ -640,7 +644,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                       setError(null);
                       setNotice(null);
                     }}
-                    className="w-full min-h-[40px] rounded-sm border border-[#75838A]/45 bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB] transition-colors"
+                    className="w-full min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] hover:border-[#0F766E] transition-colors dark:border-[#75838A]/45 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
                   >
                     Back to Sign In
                   </button>

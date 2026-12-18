@@ -162,24 +162,24 @@ export function EventFormModal({
   };
 
   const labelClass =
-    'block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A6B1B6]';
+    'block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]';
   const inputClass =
-    'mt-1 w-full min-h-[42px] rounded-sm border border-[#75838A]/35 bg-[#111B20] px-3 text-sm text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none';
+    'mt-1 w-full min-h-[42px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none';
   const textareaClass =
-    'mt-1 w-full rounded-sm border border-[#75838A]/35 bg-[#111B20] p-3 text-sm text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none';
+    'mt-1 w-full rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] p-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none';
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C1317]/80 p-4 overflow-y-auto backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#111B20]/70 dark:bg-[#0C1317]/80 p-4 overflow-y-auto backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="event-modal-title"
     >
-      <div className="my-8 flex max-h-[90vh] w-full max-w-4xl flex-col rounded-sm border border-[#75838A]/40 bg-[#172329] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#75838A]/30 bg-[#0C1317] px-6 py-4">
+      <div className="my-8 flex max-h-[90vh] w-full max-w-4xl flex-col rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-white dark:bg-[#172329] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#EAECE4] dark:bg-[#0C1317] px-6 py-4">
           <h2
             id="event-modal-title"
-            className="font-display text-xl font-bold uppercase tracking-wide text-[#E8E8DE]"
+            className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]"
           >
             {initialQuiz ? 'Edit Quiz Event' : 'Create Quiz Event'}
           </h2>
@@ -187,7 +187,7 @@ export function EventFormModal({
             type="button"
             onClick={onClose}
             aria-label="Close event form"
-            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-sm text-[#75838A] hover:bg-[#172329] hover:text-[#E8E8DE]"
+            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-sm text-[#5A6870] dark:text-[#75838A] hover:bg-white dark:hover:bg-[#172329] hover:text-[#111B20] dark:hover:text-[#E8E8DE]"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -197,7 +197,7 @@ export function EventFormModal({
           {error && (
             <div
               role="alert"
-              className="rounded-sm border border-rose-500/40 bg-rose-950/35 px-4 py-3 text-xs font-medium text-rose-200"
+              className="rounded-sm border border-rose-500/40 bg-rose-50 dark:bg-rose-950/35 px-4 py-3 text-xs font-medium text-rose-800 dark:text-rose-200"
             >
               {error}
             </div>
@@ -294,13 +294,13 @@ export function EventFormModal({
           </section>
 
           {/* Dynamic Flyer Management */}
-          <section className="rounded-sm border border-[#75838A]/30 bg-[#111B20] p-4 space-y-4">
+          <section className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#F4F5EF] dark:bg-[#111B20] p-4 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="font-display text-base font-bold uppercase tracking-wide text-[#E8E8DE]">
+                <h3 className="font-display text-base font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
                   Dynamic Event Flyer (External HTTPS or Google Drive Link)
                 </h3>
-                <p className="mt-0.5 text-xs text-[#75838A]">
+                <p className="mt-0.5 text-xs text-[#5A6870] dark:text-[#75838A]">
                   Flyers remain externally hosted — never uploaded to Firebase Storage. Paste either
                   a publicly shared Google Drive URL or a direct HTTPS image URL.
                 </p>
@@ -309,7 +309,7 @@ export function EventFormModal({
                 <button
                   type="button"
                   onClick={() => setFlyerUrl('')}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-sm border border-rose-500/35 bg-[#172329] px-3 text-xs font-medium text-rose-400 hover:bg-rose-950/35"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-sm border border-rose-500/35 bg-white dark:bg-[#172329] px-3 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/35"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   Remove Flyer
@@ -327,17 +327,17 @@ export function EventFormModal({
                 value={flyerUrl}
                 onChange={(e) => setFlyerUrl(e.target.value)}
                 placeholder="https://drive.google.com/file/d/<FILE_ID>/view?usp=sharing or https://.../flyer.jpg"
-                className="mt-1 w-full min-h-[42px] rounded-sm border border-[#75838A]/35 bg-[#172329] px-3 font-mono text-xs text-[#E8E8DE] placeholder:text-[#75838A] focus:border-[#66D6CB] focus:outline-none"
+                className="mt-1 w-full min-h-[42px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] px-3 font-mono text-xs text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
               />
             </div>
 
             {flyerUrl.trim() && !parsedFlyer.isValid && (
-              <p className="text-xs font-medium text-rose-400">{parsedFlyer.error}</p>
+              <p className="text-xs font-medium text-rose-700 dark:text-rose-400">{parsedFlyer.error}</p>
             )}
 
             {parsedFlyer.isValid && parsedFlyer.sourceType !== 'NONE' && (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
-                <div className="overflow-hidden rounded-sm border border-[#75838A]/30 bg-[#0C1317]">
+                <div className="overflow-hidden rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#EAECE4] dark:bg-[#0C1317]">
                   <FlyerImage
                     flyer={previewFlyerMetadata}
                     title={title || 'Flyer Preview'}
@@ -345,29 +345,33 @@ export function EventFormModal({
                     className="aspect-[16/9]"
                   />
                 </div>
-                <div className="space-y-2 text-xs text-[#A6B1B6]">
+                <div className="space-y-2 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
                   <p>
-                    <span className="font-semibold text-[#E8E8DE]">Source Type:</span>{' '}
+                    <span className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">Source Type:</span>{' '}
                     {parsedFlyer.sourceType === 'GOOGLE_DRIVE'
                       ? 'Google Drive Link'
                       : 'External HTTPS Image'}
                   </p>
                   {parsedFlyer.driveFileId && (
                     <p>
-                      <span className="font-semibold text-[#E8E8DE]">Extracted File ID:</span>{' '}
-                      <code className="font-mono text-[#66D6CB]">{parsedFlyer.driveFileId}</code>
+                      <span className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">Extracted File ID:</span>{' '}
+                      <code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">
+                        {parsedFlyer.driveFileId}
+                      </code>
                     </p>
                   )}
                   <p className="break-all">
-                    <span className="font-semibold text-[#E8E8DE]">Converted Display URL:</span>{' '}
-                    <code className="font-mono text-[11px] text-[#A6B1B6]">
+                    <span className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+                      Converted Display URL:
+                    </span>{' '}
+                    <code className="font-mono text-[11px] text-[#3E4D54] dark:text-[#A6B1B6]">
                       {parsedFlyer.displayUrl}
                     </code>
                   </p>
                   {parsedFlyer.warnings.map((w, idx) => (
                     <div
                       key={idx}
-                      className="flex items-start gap-2 rounded-sm border border-amber-400/35 bg-amber-950/30 p-2.5 text-amber-200"
+                      className="flex items-start gap-2 rounded-sm border border-amber-500/40 bg-amber-50 dark:border-amber-400/35 dark:bg-amber-950/30 p-2.5 text-amber-900 dark:text-amber-200"
                     >
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>{w}</span>
@@ -561,20 +565,20 @@ export function EventFormModal({
           </section>
 
           {/* Quiz Master Assignment & Registration Toggle */}
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 border-t border-[#75838A]/25 pt-4">
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 border-t border-[#111B20]/12 dark:border-[#75838A]/25 pt-4">
             <div>
               <p className={labelClass}>Assign Quiz Masters</p>
               {quizMasters.length === 0 ? (
-                <p className="mt-1.5 text-xs text-[#75838A]">
+                <p className="mt-1.5 text-xs text-[#5A6870] dark:text-[#75838A]">
                   No Quiz Master accounts created yet. You can create and assign Quiz Masters after
                   saving this event.
                 </p>
               ) : (
-                <div className="mt-2 space-y-1.5 max-h-36 overflow-y-auto rounded-sm border border-[#75838A]/30 bg-[#111B20] p-2.5">
+                <div className="mt-2 space-y-1.5 max-h-36 overflow-y-auto rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#F4F5EF] dark:bg-[#111B20] p-2.5">
                   {quizMasters.map((qm) => (
                     <label
                       key={qm.id}
-                      className="flex items-center gap-2.5 text-xs text-[#E8E8DE] cursor-pointer py-1"
+                      className="flex items-center gap-2.5 text-xs text-[#111B20] dark:text-[#E8E8DE] cursor-pointer py-1"
                     >
                       <input
                         type="checkbox"
@@ -583,7 +587,7 @@ export function EventFormModal({
                         className="h-4 w-4 accent-[#B9D96B]"
                       />
                       <span className="font-medium">{qm.fullName}</span>
-                      <span className="text-[#75838A]">({qm.email})</span>
+                      <span className="text-[#5A6870] dark:text-[#75838A]">({qm.email})</span>
                     </label>
                   ))}
                 </div>
@@ -608,12 +612,12 @@ export function EventFormModal({
                   <option value="ARCHIVED">Archived</option>
                 </select>
               </div>
-              <label className="flex items-center gap-2.5 text-xs font-medium text-[#E8E8DE] cursor-pointer">
+              <label className="flex items-center gap-2.5 text-xs font-medium text-[#111B20] dark:text-[#E8E8DE] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={registrationOpen}
                   onChange={(e) => setRegistrationOpen(e.target.checked)}
-                  className="h-4 w-4 accent-[#66D6CB]"
+                  className="h-4 w-4 accent-[#0F766E] dark:accent-[#66D6CB]"
                 />
                 Accepting participant registrations
               </label>
@@ -631,21 +635,21 @@ export function EventFormModal({
                         onClick={() => setSecurityMode(modeKey)}
                         className={`rounded-sm border px-3 py-2 text-left transition-colors ${
                           selected
-                            ? 'border-[#B9D96B] bg-[#B9D96B]/10 text-[#E8E8DE]'
-                            : 'border-[#75838A]/35 bg-[#111B20] text-[#A6B1B6] hover:border-[#66D6CB]/60'
+                            ? 'border-[#3F6212] dark:border-[#B9D96B] bg-[#B9D96B]/20 dark:bg-[#B9D96B]/10 text-[#111B20] dark:text-[#E8E8DE]'
+                            : 'border-[#111B20]/15 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] text-[#3E4D54] dark:text-[#A6B1B6] hover:border-[#0F766E] dark:hover:border-[#66D6CB]/60'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-bold uppercase text-[#E8E8DE]">
+                          <span className="font-mono text-xs font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]">
                             {preset.label}
                           </span>
                           {selected && (
-                            <span className="font-mono text-[10px] font-bold uppercase text-[#B9D96B]">
+                            <span className="font-mono text-[10px] font-bold uppercase text-[#3F6212] dark:text-[#B9D96B]">
                               Selected
                             </span>
                           )}
                         </div>
-                        <p className="mt-0.5 text-[11px] leading-snug text-[#A6B1B6]">
+                        <p className="mt-0.5 text-[11px] leading-snug text-[#3E4D54] dark:text-[#A6B1B6]">
                           {preset.description}
                         </p>
                       </button>
@@ -656,11 +660,11 @@ export function EventFormModal({
             </div>
           </section>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#75838A]/25 pt-4">
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#111B20]/12 dark:border-[#75838A]/25 pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[42px] rounded-sm border border-[#75838A]/40 bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB]"
+              className="min-h-[42px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB]"
             >
               Cancel
             </button>
@@ -668,7 +672,7 @@ export function EventFormModal({
               type="button"
               disabled={saving}
               onClick={(e) => handleSubmit(e, 'DRAFT')}
-              className="min-h-[42px] rounded-sm border border-[#75838A]/40 bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#A6B1B6] hover:border-[#E8E8DE] hover:text-[#E8E8DE] disabled:opacity-60"
+              className="min-h-[42px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#3E4D54] dark:text-[#A6B1B6] hover:border-[#111B20] dark:hover:border-[#E8E8DE] hover:text-[#111B20] dark:hover:text-[#E8E8DE] disabled:opacity-60"
             >
               Save as Draft
             </button>

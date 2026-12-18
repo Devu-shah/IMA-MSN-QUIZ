@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { useRouter } from './hooks/useRouter';
 import { Navbar } from './components/common/Navbar';
 import { Footer } from './components/common/Footer';
@@ -67,7 +68,7 @@ function AppShell() {
         {showBootSplash && <AppBootSplash key="app-boot-splash" visible />}
       </AnimatePresence>
 
-      <div className="flex min-h-screen flex-col bg-[#111B20] text-[#E8E8DE]">
+      <div className="flex min-h-screen flex-col bg-[#F4F5EF] text-[#111B20] dark:bg-[#111B20] dark:text-[#E8E8DE] transition-colors duration-200">
         {/* Hide ordinary navigation during an active distraction-free examination */}
         {isExamActive ? null : <Navbar currentRoute={route} onNavigate={navigate} />}
 
@@ -93,9 +94,11 @@ function AppShell() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <AppShell />
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <AppShell />
+        </AuthProvider>
+      </ThemeProvider>
     </ErrorBoundary>
   );
 }

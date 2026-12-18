@@ -19,7 +19,7 @@ import type {
 } from '../../shared/types';
 import { bytesToBase64Url } from '../src/auth/firebaseAuth';
 import { createWorkerFetchHandler } from '../src/router';
-import type { WorkerEnv } from '../src/types';
+import type { FirestoreStore, QueryFilter, WorkerEnv } from '../src/types';
 import { MockFirestoreStore } from './mockStore';
 
 function createDefaultExamConfig(
@@ -1164,3 +1164,163 @@ test('6. Registration Capacity, Admin Approval Gate & Disclosure Policy Enforcem
   assert.deepEqual(body2.leaderboard, []);
   assert.equal(body2.answerReview, null);
 });
+
+test('7. Readiness Health Endpoint (/api/health/ready)', async () => {
+  const now = 1_750_000_000_000;
+  const store = new MockFirestoreStore();
+  seedCoreActors(store, now);
+
+  const recordedQueries: Array<{
+    collectionId: string;
+    filters: QueryFilter[];
+    options?: { orderByField?: string; direction?: 'ASCENDING' | 'DESCENDING'; limit?: number };
+  }> = [];
+
+  const spyStore: FirestoreStore = {
+    getDoc: (path) => store.getDoc(path),
+    setDoc: (path, data, precondition) => store.setDoc(path, data, precondition),
+    patchDoc: (path, data, precondition) => store.patchDoc(path, data, precondition),
+    deleteDoc: (path, precondition) => store.deleteDoc(path, precondition),
+    batchWrite: (ops) => store.batchWrite(ops),
+    runTransaction: (fn) => store.runTransaction(fn),
+    queryCollection: async (collectionId, filters, options) => {
+      recordedQueries.push({ collectionId, filters, options });
+      return store.queryCollection(collectionId, filters, options);
+    },
+  };
+
+  const healthSecret = 'readiness-secret-token-value-2026';
+
+  // Missing WORKER_HEALTH_CHECK_SECRET on env -> 401
+  const handlerNoEnvSecret = createWorkerFetchHandler({
+    storeFactory: () => spyStore,
+  });
+  const missingEnvRes = await handlerNoEnvSecret(
+    new Request('https://worker.example/api/health/ready', {
+      method: 'GET',
+      headers: { 'X-Health-Check-Secret': healthSecret },
+    }),
+    BASE_ENV
+  );
+  assert.equal(missingEnvRes.status, 401);
+  assert.equal(recordedQueries.length, 0);
+
+  const handlerWithSecret = createWorkerFetchHandler({
+    envOverride: { WORKER_HEALTH_CHECK_SECRET: healthSecret },
+    storeFactory: () => spyStore,
+  });
+
+  // Missing X-Health-Check-Secret header -> 401
+  const missingHeaderRes = await handlerWithSecret(
+    new Request('https://worker.example/api/health/ready', { method: 'GET' }),
+    BASE_ENV
+  );
+  assert.equal(missingHeaderRes.status, 401);
+  assert.equal(recordedQueries.length, 0);
+
+  // Incorrect X-Health-Check-Secret header (both different length and equal length) -> 401
+  const wrongShortRes = await handlerWithSecret(
+    new Request('https://worker.example/api/health/ready', {
+      method: 'GET',
+      headers: { 'X-Health-Check-Secret': 'wrong' },
+    }),
+    BASE_ENV
+  );
+  assert.equal(wrongShortRes.status, 401);
+
+  const wrongSameLenRes = await handlerWithSecret(
+    new Request('https://worker.example/api/health/ready', {
+      method: 'GET',
+      headers: { 'X-Health-Check-Secret': 'x'.repeat(healthSecret.length) },
+    }),
+    BASE_ENV
+  );
+  assert.equal(wrongSameLenRes.status, 401);
+  assert.equal(recordedQueries.length, 0);
+
+  // Valid secret without Origin or Firebase Authorization -> 200 {"status":"ready"} + users limit 1
+  const readyRes = await handlerWithSecret(
+    new Request('https://worker.example/api/health/ready', {
+      method: 'GET',
+      headers: { 'X-Health-Check-Secret': healthSecret },
+    }),
+    BASE_ENV
+  );
+  assert.equal(readyRes.status, 200);
+  const readyText = await readyRes.text();
+  assert.deepEqual(JSON.parse(readyText), { status: 'ready' });
+  assert.equal(readyText.includes('admin@imamsn.org'), false);
+  assert.equal(readyText.includes('student1@med.edu'), false);
+  assert.equal(readyText.includes('National Admin'), false);
+  assert.equal(recordedQueries.length, 1);
+  assert.equal(recordedQueries[0].collectionId, 'users');
+  assert.deepEqual(recordedQueries[0].filters, []);
+  assert.equal(recordedQueries[0].options?.limit, 1);
+
+  // Method check: POST /api/health/ready -> 404 (not matched)
+  const postRes = await handlerWithSecret(
+    new Request('https://worker.example/api/health/ready', {
+      method: 'POST',
+      headers: { 'X-Health-Check-Secret': healthSecret },
+    }),
+    BASE_ENV
+  );
+  assert.equal(postRes.status, 404);
+
+  // Firestore query failure -> generic 503 with zero credential/token/key/error leakage
+  const sensitiveError =
+    'OAuth token ya29.super-secret-token failed for firebase-adminsdk@ima-msn.iam.gserviceaccount.com -----BEGIN PRIVATE KEY----- MIIEvQIBADAN';
+  const failingStore: FirestoreStore = {
+    ...spyStore,
+    queryCollection: async () => {
+      throw new Error(sensitiveError);
+    },
+  };
+  const handlerFailingQuery = createWorkerFetchHandler({
+    envOverride: { WORKER_HEALTH_CHECK_SECRET: healthSecret },
+    storeFactory: () => failingStore,
+  });
+  const failQueryRes = await handlerFailingQuery(
+    new Request('https://worker.example/api/health/ready', {
+      method: 'GET',
+      headers: { 'X-Health-Check-Secret': healthSecret },
+    }),
+    BASE_ENV
+  );
+  assert.equal(failQueryRes.status, 503);
+  const failQueryText = await failQueryRes.text();
+  assert.deepEqual(JSON.parse(failQueryText), { error: 'Service unavailable.' });
+  assert.equal(failQueryText.includes('ya29.'), false);
+  assert.equal(failQueryText.includes('PRIVATE KEY'), false);
+  assert.equal(failQueryText.includes('gserviceaccount.com'), false);
+
+  // Default createFirestoreRestStore() path when credentials are missing -> generic 503 without config leak
+  const handlerRealStoreNoCreds = createWorkerFetchHandler({
+    envOverride: { WORKER_HEALTH_CHECK_SECRET: healthSecret },
+  });
+  const noCredsRes = await handlerRealStoreNoCreds(
+    new Request('https://worker.example/api/health/ready', {
+      method: 'GET',
+      headers: { 'X-Health-Check-Secret': healthSecret },
+    }),
+    BASE_ENV
+  );
+  assert.equal(noCredsRes.status, 503);
+  const noCredsText = await noCredsRes.text();
+  assert.deepEqual(JSON.parse(noCredsText), { error: 'Service unavailable.' });
+  assert.equal(noCredsText.includes('FIREBASE_PRIVATE_KEY'), false);
+  assert.equal(noCredsText.includes('FIREBASE_SERVICE_ACCOUNT_EMAIL'), false);
+
+  // Existing /health endpoint remains unaffected without secret
+  const healthRes = await handlerWithSecret(
+    new Request('https://worker.example/health', { method: 'GET' }),
+    BASE_ENV
+  );
+  assert.equal(healthRes.status, 200);
+  assert.deepEqual(await healthRes.json(), {
+    status: 'ok',
+    service: 'ima-msn-quiz-api',
+    zeroCostWorker: true,
+  });
+});
+

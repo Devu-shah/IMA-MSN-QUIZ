@@ -9,7 +9,9 @@ import {
   collection,
   doc,
   getDoc,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   where,
 } from 'firebase/firestore';
@@ -29,6 +31,7 @@ import type {
 } from '../../shared/types';
 import { useAuth } from '../context/AuthContext';
 import { getPendingFirebaseHandles } from '../lib/firebase';
+import { isIndexMissingError } from '../services/firestoreCore';
 import { buildIntegritySummariesFromData } from '../services/integrityService';
 import {
   getOrInitLiveStateForHost,
@@ -94,6 +97,9 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
       let leaderboardEntries: LiveLeaderboardEntry[] = [];
       let initAttempted = false;
       let autoLockTimer: number | null = null;
+      let subscribedQuestionId: string | null = null;
+      let unsubActiveResponses: (() => void) | null = null;
+      let unsubIntegrity: (() => void) | null = null;
 
       const rebuildHostSnapshot = () => {
         if (cancelled || !quiz || !liveState) return;
@@ -181,6 +187,64 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
         setLastSyncError(err instanceof Error ? err.message : 'Firestore live listener error.');
       };
 
+      const syncActiveResponsesSubscription = (questionId: string | null) => {
+        if (subscribedQuestionId === questionId) return;
+        if (unsubActiveResponses) {
+          unsubActiveResponses();
+          unsubActiveResponses = null;
+        }
+        subscribedQuestionId = questionId;
+        responses = [];
+        if (!questionId) return;
+
+        unsubActiveResponses = onSnapshot(
+          query(
+            collection(db, 'live_responses'),
+            where('quizId', '==', quizId),
+            where('questionId', '==', questionId),
+            limit(1000)
+          ),
+          (snap) => {
+            if (cancelled || subscribedQuestionId !== questionId) return;
+            responses = snap.docs.map((d) => d.data() as SparkLiveResponse);
+            rebuildHostSnapshot();
+          },
+          onError
+        );
+      };
+
+      const subscribeIntegrityEvents = (ordered: boolean) => {
+        if (unsubIntegrity) {
+          unsubIntegrity();
+          unsubIntegrity = null;
+        }
+        const intQuery = ordered
+          ? query(
+              collection(db, 'integrity_events'),
+              where('quizId', '==', quizId),
+              orderBy('timestamp', 'desc'),
+              limit(500)
+            )
+          : query(collection(db, 'integrity_events'), where('quizId', '==', quizId), limit(500));
+
+        unsubIntegrity = onSnapshot(
+          intQuery,
+          (snap) => {
+            integrityEvents = snap.docs.map((d) => d.data() as IntegrityEventRecord);
+            rebuildHostSnapshot();
+          },
+          (err) => {
+            if (ordered && isIndexMissingError(err)) {
+              subscribeIntegrityEvents(false);
+              return;
+            }
+            onError(err);
+          }
+        );
+      };
+
+      subscribeIntegrityEvents(true);
+
       const unsubs = [
         onSnapshot(
           doc(db, 'quizzes', quizId),
@@ -193,6 +257,7 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
                 .then((st) => {
                   if (!cancelled && !liveState) {
                     liveState = st;
+                    syncActiveResponsesSubscription(st.currentQuestionId);
                     rebuildHostSnapshot();
                   }
                 })
@@ -207,6 +272,7 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
           (snap) => {
             if (snap.exists()) {
               liveState = snap.data() as LiveQuizSessionState;
+              syncActiveResponsesSubscription(liveState.currentQuestionId);
               rebuildHostSnapshot();
             } else if (quiz && !initAttempted) {
               initAttempted = true;
@@ -214,6 +280,7 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
                 .then((st) => {
                   if (!cancelled) {
                     liveState = st;
+                    syncActiveResponsesSubscription(st.currentQuestionId);
                     rebuildHostSnapshot();
                   }
                 })
@@ -223,7 +290,7 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
           onError
         ),
         onSnapshot(
-          query(collection(db, 'questions'), where('quizId', '==', quizId)),
+          query(collection(db, 'questions'), where('quizId', '==', quizId), limit(500)),
           (snap) => {
             questions = snap.docs.map((d) => d.data() as QuestionPublic);
             rebuildHostSnapshot();
@@ -231,7 +298,7 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
           onError
         ),
         onSnapshot(
-          query(collection(db, 'answer_keys'), where('quizId', '==', quizId)),
+          query(collection(db, 'answer_keys'), where('quizId', '==', quizId), limit(500)),
           (snap) => {
             answerKeys = snap.docs.map((d) => d.data() as AnswerKeyRecord);
             rebuildHostSnapshot();
@@ -239,25 +306,9 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
           onError
         ),
         onSnapshot(
-          query(collection(db, 'live_responses'), where('quizId', '==', quizId)),
-          (snap) => {
-            responses = snap.docs.map((d) => d.data() as SparkLiveResponse);
-            rebuildHostSnapshot();
-          },
-          onError
-        ),
-        onSnapshot(
-          query(collection(db, 'quiz_sessions'), where('quizId', '==', quizId)),
+          query(collection(db, 'quiz_sessions'), where('quizId', '==', quizId), limit(1000)),
           (snap) => {
             sessions = snap.docs.map((d) => d.data() as QuizSessionRecord);
-            rebuildHostSnapshot();
-          },
-          onError
-        ),
-        onSnapshot(
-          query(collection(db, 'integrity_events'), where('quizId', '==', quizId)),
-          (snap) => {
-            integrityEvents = snap.docs.map((d) => d.data() as IntegrityEventRecord);
             rebuildHostSnapshot();
           },
           onError
@@ -280,6 +331,8 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
       return () => {
         cancelled = true;
         if (autoLockTimer) window.clearTimeout(autoLockTimer);
+        if (unsubActiveResponses) unsubActiveResponses();
+        if (unsubIntegrity) unsubIntegrity();
         for (const unsub of unsubs) {
           unsub();
         }
@@ -512,7 +565,8 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
         query(
           collection(db, 'live_responses'),
           where('quizId', '==', quizId),
-          where('userId', '==', user.uid ?? user.id)
+          where('userId', '==', user.uid ?? user.id),
+          limit(500)
         ),
         (snap) => {
           myResponses = snap.docs.map((d) => d.data() as SparkLiveResponse);

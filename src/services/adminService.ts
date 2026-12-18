@@ -57,7 +57,7 @@ import { handleFirestoreError, OperationType } from '../lib/firebase';
 import { provisionAuthUserViaSecondaryApp } from '../lib/firebaseAuth';
 import { workerPost } from '../lib/workerClient';
 import {
-  appendAuditLog,
+  buildAuditLogEntry,
   deleteDocsInBatches,
   genId,
   genParticipantCode,
@@ -70,7 +70,7 @@ import {
   toPublicUser,
   withIndexFallback,
 } from './firestoreCore';
-import { combineQuestionsWithKeys } from './quizCatalogService';
+import { buildSummaryReadiness } from './quizCatalogService';
 
 export interface EnrichedAdminQuiz extends QuizEvent {
   questionCount: number;
@@ -240,8 +240,17 @@ export async function listAdminUsersPage(options?: {
 
     const entries: AdminUserDirectoryEntry[] = await Promise.all(
       page.items.map(async (u) => {
+        if (u.role !== 'PARTICIPANT') {
+          return {
+            ...toPublicUser(u),
+            isSuperAdmin: Boolean(u.isSuperAdmin || isSuperAdminEmail(u.email)),
+            participantProfile: null,
+            registrationCount: 0,
+            sessionCount: 0,
+          };
+        }
         const [pSnap, regCount, sessCount] = await Promise.all([
-          u.role === 'PARTICIPANT' ? getDoc(doc(db, 'participants', u.id)) : Promise.resolve(null),
+          getDoc(doc(db, 'participants', u.id)),
           safeCountQuery(
             query(
               collection(db, 'registrations'),
@@ -254,7 +263,7 @@ export async function listAdminUsersPage(options?: {
         return {
           ...toPublicUser(u),
           isSuperAdmin: Boolean(u.isSuperAdmin || isSuperAdminEmail(u.email)),
-          participantProfile: pSnap && pSnap.exists() ? (pSnap.data() as ParticipantProfile) : null,
+          participantProfile: pSnap.exists() ? (pSnap.data() as ParticipantProfile) : null,
           registrationCount: regCount,
           sessionCount: sessCount,
         };
@@ -354,6 +363,19 @@ export async function createAdminUser(
     };
 
     let profile: ParticipantProfile | null = null;
+    const auditEntry = buildAuditLogEntry(db, {
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: typedRole === 'QUIZ_MASTER' ? 'QUIZ_MASTER_CREATED' : 'USER_CREATED',
+      targetType: 'USER',
+      targetId: userId,
+      summary: `Created ${typedRole} account for ${userDoc.fullName} (${normEmail})`,
+      timestamp: now,
+    });
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'users', userId), stripUndefined(userDoc));
     if (typedRole === 'PARTICIPANT' && participantCode) {
       profile = {
         id: userId,
@@ -370,23 +392,10 @@ export async function createAdminUser(
         createdAt: now,
         updatedAt: now,
       };
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'users', userId), stripUndefined(userDoc));
       batch.set(doc(db, 'participants', userId), stripUndefined(profile));
-      await batch.commit();
-    } else {
-      await setDoc(doc(db, 'users', userId), stripUndefined(userDoc));
     }
-
-    await appendAuditLog({
-      actorId: actor.id,
-      actorName: actor.fullName,
-      actorRole: actor.role,
-      action: typedRole === 'QUIZ_MASTER' ? 'QUIZ_MASTER_CREATED' : 'USER_CREATED',
-      targetType: 'USER',
-      targetId: userId,
-      summary: `Created ${typedRole} account for ${userDoc.fullName} (${normEmail})`,
-    });
+    batch.set(auditEntry.ref, auditEntry.data);
+    await batch.commit();
 
     return {
       ...toPublicUser({ ...userDoc, passwordHash: '', passwordSalt: '' }),
@@ -489,6 +498,19 @@ export async function updateAdminUser(
     const pSnap = await getDoc(doc(db, 'participants', target.id));
     let profile = pSnap.exists() ? (pSnap.data() as ParticipantProfile) : null;
 
+    const auditEntry = buildAuditLogEntry(db, {
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'USER_UPDATED',
+      targetType: 'USER',
+      targetId: updatedUser.id,
+      summary: `Updated user ${updatedUser.fullName} (${updatedUser.email}, role: ${updatedUser.role})`,
+      timestamp: now,
+    });
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'users', target.id), stripUndefined(updatedUser));
     if (nextRole === 'PARTICIPANT') {
       profile = {
         id: target.id,
@@ -512,36 +534,26 @@ export async function updateAdminUser(
         createdAt: profile?.createdAt ?? target.createdAt,
         updatedAt: now,
       };
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'users', target.id), stripUndefined(updatedUser));
       batch.set(doc(db, 'participants', target.id), stripUndefined(profile));
-      await batch.commit();
-    } else {
-      await setDoc(doc(db, 'users', target.id), stripUndefined(updatedUser));
     }
+    batch.set(auditEntry.ref, auditEntry.data);
+    await batch.commit();
 
-    await appendAuditLog({
-      actorId: actor.id,
-      actorName: actor.fullName,
-      actorRole: actor.role,
-      action: 'USER_UPDATED',
-      targetType: 'USER',
-      targetId: updatedUser.id,
-      summary: `Updated user ${updatedUser.fullName} (${updatedUser.email}, role: ${updatedUser.role})`,
-    });
-
-    const [regCount, sessCount] = await Promise.all([
-      safeCountQuery(
-        query(
-          collection(db, 'registrations'),
-          where('userId', '==', updatedUser.id),
-          where('status', '==', 'REGISTERED')
-        )
-      ),
-      safeCountQuery(
-        query(collection(db, 'quiz_sessions'), where('userId', '==', updatedUser.id))
-      ),
-    ]);
+    const [regCount, sessCount] =
+      updatedUser.role === 'PARTICIPANT'
+        ? await Promise.all([
+            safeCountQuery(
+              query(
+                collection(db, 'registrations'),
+                where('userId', '==', updatedUser.id),
+                where('status', '==', 'REGISTERED')
+              )
+            ),
+            safeCountQuery(
+              query(collection(db, 'quiz_sessions'), where('userId', '==', updatedUser.id))
+            ),
+          ])
+        : [0, 0];
 
     return {
       ...toPublicUser(updatedUser),
@@ -587,9 +599,7 @@ export async function banOrUnbanAdminUser(
     };
     if (!trimmedReason) delete updated.banReason;
 
-    await setDoc(doc(db, 'users', userId), stripUndefined(updated));
-
-    await appendAuditLog({
+    const auditEntry = buildAuditLogEntry(db, {
       actorId: actor.id,
       actorName: actor.fullName,
       actorRole: actor.role,
@@ -599,7 +609,13 @@ export async function banOrUnbanAdminUser(
       summary: banned
         ? `Banned user ${updated.fullName} (${updated.email})${trimmedReason ? ` — Reason: ${trimmedReason}` : ''}`
         : `Restored portal access (unbanned) for ${updated.fullName} (${updated.email})`,
+      timestamp: now,
     });
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'users', userId), stripUndefined(updated));
+    batch.set(auditEntry.ref, auditEntry.data);
+    await batch.commit();
 
     return toPublicUser(updated);
   } catch (err) {
@@ -623,7 +639,11 @@ export async function deleteAdminUser(userId: string, actor: PublicUser): Promis
     }
 
     const assignedQuizzesSnap = await getDocs(
-      query(collection(db, 'quizzes'), where('assignedQuizMasterIds', 'array-contains', target.id))
+      query(
+        collection(db, 'quizzes'),
+        where('assignedQuizMasterIds', 'array-contains', target.id),
+        limit(500)
+      )
     );
     if (!assignedQuizzesSnap.empty) {
       const now = Date.now();
@@ -652,15 +672,14 @@ export async function deleteAdminUser(userId: string, actor: PublicUser): Promis
     ];
     const snaps = await Promise.all(
       relatedCollections.map((col) =>
-        getDocs(query(collection(db, col), where('userId', '==', userId)))
+        getDocs(query(collection(db, col), where('userId', '==', userId), limit(2000)))
       )
     );
     for (const s of snaps) {
       for (const d of s.docs) refs.push(d.ref);
     }
-    await deleteDocsInBatches(db, refs);
 
-    await appendAuditLog({
+    const auditEntry = buildAuditLogEntry(db, {
       actorId: actor.id,
       actorName: actor.fullName,
       actorRole: actor.role,
@@ -669,6 +688,16 @@ export async function deleteAdminUser(userId: string, actor: PublicUser): Promis
       targetId: target.id,
       summary: `Permanently deleted ${target.role} account ${target.fullName} (${target.email})`,
     });
+
+    if (refs.length < 399) {
+      const batch = writeBatch(db);
+      for (const ref of refs) batch.delete(ref);
+      batch.set(auditEntry.ref, auditEntry.data);
+      await batch.commit();
+    } else {
+      await deleteDocsInBatches(db, refs);
+      await setDoc(auditEntry.ref, auditEntry.data);
+    }
   } catch (err) {
     if (err instanceof ApiError) throw err;
     handleFirestoreError(err, OperationType.DELETE, `users/${userId}`);
@@ -681,12 +710,12 @@ export async function listAdminQuizzes(): Promise<EnrichedAdminQuiz[]> {
     const quizzes = await withIndexFallback(
       async () => {
         const snap = await getDocs(
-          query(collection(db, 'quizzes'), orderBy('updatedAt', 'desc'), limit(100))
+          query(collection(db, 'quizzes'), orderBy('updatedAt', 'desc'), limit(50))
         );
         return snap.docs.map((d) => d.data() as QuizEvent);
       },
       async () => {
-        const snap = await getDocs(query(collection(db, 'quizzes'), limit(100)));
+        const snap = await getDocs(query(collection(db, 'quizzes'), limit(50)));
         return snap.docs
           .map((d) => d.data() as QuizEvent)
           .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -695,9 +724,11 @@ export async function listAdminQuizzes(): Promise<EnrichedAdminQuiz[]> {
 
     return await Promise.all(
       quizzes.map(async (quiz) => {
-        const [questions, registrationCount, activeSessionCount, submittedCount, autoSubmittedCount] =
+        const [questionCount, registrationCount, activeSessionCount, submittedSessionCount] =
           await Promise.all([
-            combineQuestionsWithKeys(quiz.id),
+            typeof quiz.questionCount === 'number'
+              ? Promise.resolve(quiz.questionCount)
+              : safeCountQuery(query(collection(db, 'questions'), where('quizId', '==', quiz.id))),
             typeof quiz.registeredCount === 'number'
               ? Promise.resolve(quiz.registeredCount)
               : safeCountQuery(
@@ -718,24 +749,17 @@ export async function listAdminQuizzes(): Promise<EnrichedAdminQuiz[]> {
               query(
                 collection(db, 'quiz_sessions'),
                 where('quizId', '==', quiz.id),
-                where('status', '==', 'SUBMITTED')
-              )
-            ),
-            safeCountQuery(
-              query(
-                collection(db, 'quiz_sessions'),
-                where('quizId', '==', quiz.id),
-                where('status', '==', 'AUTO_SUBMITTED')
+                where('status', 'in', ['SUBMITTED', 'AUTO_SUBMITTED'])
               )
             ),
           ]);
         return {
           ...quiz,
-          questionCount: questions.length,
+          questionCount,
           registrationCount,
           activeSessionCount,
-          submittedSessionCount: submittedCount + autoSubmittedCount,
-          readiness: evaluateExamReadiness(quiz, questions),
+          submittedSessionCount,
+          readiness: buildSummaryReadiness(quiz, questionCount),
         };
       })
     );
@@ -843,8 +867,9 @@ export async function createQuizEvent(
   };
 
   try {
-    await setDoc(doc(db, 'quizzes', quiz.id), stripUndefined(quiz));
-    await appendAuditLog({
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'quizzes', quiz.id), stripUndefined(quiz));
+    const createdAudit = buildAuditLogEntry(db, {
       actorId: actor.id,
       actorName: actor.fullName,
       actorRole: actor.role,
@@ -852,9 +877,11 @@ export async function createQuizEvent(
       targetType: 'QUIZ',
       targetId: quiz.id,
       summary: `Created quiz event "${quiz.title}" (${quiz.status})`,
+      timestamp: now,
     });
+    batch.set(createdAudit.ref, createdAudit.data);
     if (flyer) {
-      await appendAuditLog({
+      const flyerAudit = buildAuditLogEntry(db, {
         actorId: actor.id,
         actorName: actor.fullName,
         actorRole: actor.role,
@@ -862,8 +889,11 @@ export async function createQuizEvent(
         targetType: 'QUIZ',
         targetId: quiz.id,
         summary: `Attached ${flyer.sourceType} flyer to "${quiz.title}"`,
+        timestamp: now,
       });
+      batch.set(flyerAudit.ref, flyerAudit.data);
     }
+    await batch.commit();
     return quiz;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `quizzes/${quiz.id}`);
@@ -1007,32 +1037,27 @@ export async function updateQuizEvent(
   };
 
   try {
-    await setDoc(doc(db, 'quizzes', quiz.id), stripUndefined(updated));
+    const writeTimestamp = Date.now();
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'quizzes', quiz.id), stripUndefined(updated));
 
-    if (prevStatus !== updated.status) {
-      await appendAuditLog({
-        actorId: actor.id,
-        actorName: actor.fullName,
-        actorRole: actor.role,
-        action: 'QUIZ_STATUS_CHANGED',
-        targetType: 'QUIZ',
-        targetId: updated.id,
-        summary: `Changed status of "${updated.title}" from ${prevStatus} to ${updated.status}`,
-      });
-    } else {
-      await appendAuditLog({
-        actorId: actor.id,
-        actorName: actor.fullName,
-        actorRole: actor.role,
-        action: 'QUIZ_UPDATED',
-        targetType: 'QUIZ',
-        targetId: updated.id,
-        summary: `Updated event details for "${updated.title}"`,
-      });
-    }
+    const statusAudit = buildAuditLogEntry(db, {
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: prevStatus !== updated.status ? 'QUIZ_STATUS_CHANGED' : 'QUIZ_UPDATED',
+      targetType: 'QUIZ',
+      targetId: updated.id,
+      summary:
+        prevStatus !== updated.status
+          ? `Changed status of "${updated.title}" from ${prevStatus} to ${updated.status}`
+          : `Updated event details for "${updated.title}"`,
+      timestamp: writeTimestamp,
+    });
+    batch.set(statusAudit.ref, statusAudit.data);
 
     if (flyerAction === 'UPDATED') {
-      await appendAuditLog({
+      const flyerAudit = buildAuditLogEntry(db, {
         actorId: actor.id,
         actorName: actor.fullName,
         actorRole: actor.role,
@@ -1040,9 +1065,11 @@ export async function updateQuizEvent(
         targetType: 'QUIZ',
         targetId: updated.id,
         summary: `Replaced flyer on "${updated.title}" (${nextFlyer?.sourceType})`,
+        timestamp: writeTimestamp,
       });
+      batch.set(flyerAudit.ref, flyerAudit.data);
     } else if (flyerAction === 'REMOVED') {
-      await appendAuditLog({
+      const flyerAudit = buildAuditLogEntry(db, {
         actorId: actor.id,
         actorName: actor.fullName,
         actorRole: actor.role,
@@ -1050,9 +1077,12 @@ export async function updateQuizEvent(
         targetType: 'QUIZ',
         targetId: updated.id,
         summary: `Removed flyer from "${updated.title}"`,
+        timestamp: writeTimestamp,
       });
+      batch.set(flyerAudit.ref, flyerAudit.data);
     }
 
+    await batch.commit();
     return updated;
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `quizzes/${quiz.id}`);
@@ -1068,9 +1098,9 @@ export async function assignQuizMasters(
   const quiz = await getQuizByIdOrThrow(quizId);
 
   const uniqueIds = Array.from(new Set(assignedQuizMasterIds.filter((v) => typeof v === 'string')));
+  const userSnaps = await Promise.all(uniqueIds.map((id) => getDoc(doc(db, 'users', id))));
   const validIds: string[] = [];
-  for (const id of uniqueIds) {
-    const snap = await getDoc(doc(db, 'users', id));
+  for (const snap of userSnaps) {
     if (snap.exists()) {
       const u = snap.data() as UserRecord;
       if (u.role === 'QUIZ_MASTER' && u.isActive) validIds.push(u.id);
@@ -1079,11 +1109,12 @@ export async function assignQuizMasters(
 
   const now = Date.now();
   try {
-    await updateDoc(doc(db, 'quizzes', quiz.id), {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'quizzes', quiz.id), {
       assignedQuizMasterIds: validIds,
       updatedAt: now,
     });
-    await appendAuditLog({
+    const auditEntry = buildAuditLogEntry(db, {
       actorId: actor.id,
       actorName: actor.fullName,
       actorRole: actor.role,
@@ -1091,7 +1122,10 @@ export async function assignQuizMasters(
       targetType: 'QUIZ',
       targetId: quiz.id,
       summary: `Updated Quiz Master assignments for "${quiz.title}" (${validIds.length} assigned)`,
+      timestamp: now,
     });
+    batch.set(auditEntry.ref, auditEntry.data);
+    await batch.commit();
     return { ...quiz, assignedQuizMasterIds: validIds, updatedAt: now };
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `quizzes/${quiz.id}`);
@@ -1121,15 +1155,14 @@ export async function deleteQuizEvent(quizId: string, actor: PublicUser): Promis
     ];
     const snaps = await Promise.all(
       relatedCollections.map((col) =>
-        getDocs(query(collection(db, col), where('quizId', '==', quizId)))
+        getDocs(query(collection(db, col), where('quizId', '==', quizId), limit(2000)))
       )
     );
     for (const s of snaps) {
       for (const d of s.docs) refs.push(d.ref);
     }
-    await deleteDocsInBatches(db, refs);
 
-    await appendAuditLog({
+    const auditEntry = buildAuditLogEntry(db, {
       actorId: actor.id,
       actorName: actor.fullName,
       actorRole: actor.role,
@@ -1138,9 +1171,41 @@ export async function deleteQuizEvent(quizId: string, actor: PublicUser): Promis
       targetId: quiz.id,
       summary: `Deleted quiz event "${quiz.title}"`,
     });
+
+    if (refs.length < 399) {
+      const batch = writeBatch(db);
+      for (const ref of refs) batch.delete(ref);
+      batch.set(auditEntry.ref, auditEntry.data);
+      await batch.commit();
+    } else {
+      await deleteDocsInBatches(db, refs);
+      await setDoc(auditEntry.ref, auditEntry.data);
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `quizzes/${quizId}`);
   }
+}
+
+async function resolveQuizTitlesForIds(
+  db: ReturnType<typeof getDbOrThrow>,
+  quizIds: string[],
+  knownQuiz?: QuizEvent | null
+): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  if (knownQuiz) {
+    map.set(knownQuiz.id, knownQuiz.title);
+  }
+  const missing = Array.from(new Set(quizIds)).filter((id) => Boolean(id) && !map.has(id));
+  if (missing.length === 0) return map;
+
+  const snaps = await Promise.all(missing.map((id) => getDoc(doc(db, 'quizzes', id))));
+  for (const snap of snaps) {
+    if (snap.exists()) {
+      const q = snap.data() as QuizEvent;
+      map.set(q.id, q.title);
+    }
+  }
+  return map;
 }
 
 export async function listAdminRegistrationsPage(options?: {
@@ -1157,14 +1222,9 @@ export async function listAdminRegistrationsPage(options?: {
 
   try {
     const singleQuizPromise = quizId ? getQuizByIdOrThrow(quizId) : Promise.resolve(null);
-    const quizzesPromise = quizId
-      ? Promise.resolve([] as QuizEvent[])
-      : getDocs(query(collection(db, 'quizzes'), limit(100))).then((s) =>
-          s.docs.map((d) => d.data() as QuizEvent)
-        );
 
     if (!search) {
-      const [page, singleQuiz, quizzes] = await Promise.all([
+      const [page, singleQuiz] = await Promise.all([
         withIndexFallback<PaginatedResponse<RegistrationRecord>>(
           async () => {
             let q: Query<DocumentData> = collection(db, 'registrations');
@@ -1198,11 +1258,12 @@ export async function listAdminRegistrationsPage(options?: {
           }
         ),
         singleQuizPromise,
-        quizzesPromise,
       ]);
 
-      const quizTitleById = new Map<string, string>(
-        singleQuiz ? [[singleQuiz.id, singleQuiz.title]] : quizzes.map((q) => [q.id, q.title])
+      const quizTitleById = await resolveQuizTitlesForIds(
+        db,
+        page.items.map((r) => r.quizId),
+        singleQuiz
       );
 
       return {
@@ -1215,25 +1276,35 @@ export async function listAdminRegistrationsPage(options?: {
       };
     }
 
-    const [regsSnap, singleQuiz, quizzes] = await Promise.all([
-      getDocs(
-        quizId
-          ? query(collection(db, 'registrations'), where('quizId', '==', quizId), limit(500))
-          : query(collection(db, 'registrations'), limit(500))
+    const [regs, singleQuiz] = await Promise.all([
+      withIndexFallback<RegistrationRecord[]>(
+        async () => {
+          const base = quizId
+            ? query(
+                collection(db, 'registrations'),
+                where('quizId', '==', quizId),
+                orderBy('registeredAt', 'desc'),
+                limit(500)
+              )
+            : query(collection(db, 'registrations'), orderBy('registeredAt', 'desc'), limit(500));
+          const snap = await getDocs(base);
+          return snap.docs.map((d) => d.data() as RegistrationRecord);
+        },
+        async () => {
+          const snap = await getDocs(
+            quizId
+              ? query(collection(db, 'registrations'), where('quizId', '==', quizId), limit(500))
+              : query(collection(db, 'registrations'), limit(500))
+          );
+          return snap.docs
+            .map((d) => d.data() as RegistrationRecord)
+            .sort((a, b) => b.registeredAt - a.registeredAt);
+        }
       ),
       singleQuizPromise,
-      quizzesPromise,
     ]);
 
-    const quizTitleById = new Map<string, string>(
-      singleQuiz ? [[singleQuiz.id, singleQuiz.title]] : quizzes.map((q) => [q.id, q.title])
-    );
-
-    const regs = regsSnap.docs
-      .map((d) => d.data() as RegistrationRecord)
-      .sort((a, b) => b.registeredAt - a.registeredAt);
-
-    const filtered = regs
+    const matched = regs
       .filter(
         (r) =>
           r.fullName.toLowerCase().includes(search) ||
@@ -1242,14 +1313,19 @@ export async function listAdminRegistrationsPage(options?: {
           r.college.toLowerCase().includes(search) ||
           r.state.toLowerCase().includes(search)
       )
-      .slice(0, pageLimit)
-      .map((r) => ({
-        ...r,
-        quizTitle: quizTitleById.get(r.quizId) ?? 'Unknown Quiz',
-      }));
+      .slice(0, pageLimit);
+
+    const quizTitleById = await resolveQuizTitlesForIds(
+      db,
+      matched.map((r) => r.quizId),
+      singleQuiz
+    );
 
     return {
-      items: filtered,
+      items: matched.map((r) => ({
+        ...r,
+        quizTitle: quizTitleById.get(r.quizId) ?? 'Unknown Quiz',
+      })),
       nextCursor: null,
       hasMore: false,
     };
@@ -1262,23 +1338,34 @@ export async function listAdminRegistrationsPage(options?: {
 export async function exportAdminRegistrationsCsv(quizId?: string): Promise<void> {
   const db = getDbOrThrow();
   try {
-    const [regsSnap, quizzesSnap] = await Promise.all([
-      getDocs(
-        quizId
-          ? query(collection(db, 'registrations'), where('quizId', '==', quizId), limit(2000))
-          : query(collection(db, 'registrations'), limit(2000))
-      ),
-      getDocs(query(collection(db, 'quizzes'), limit(200))),
-    ]);
+    const regs = await withIndexFallback<RegistrationRecord[]>(
+      async () => {
+        const base = quizId
+          ? query(
+              collection(db, 'registrations'),
+              where('quizId', '==', quizId),
+              orderBy('registeredAt', 'desc'),
+              limit(2000)
+            )
+          : query(collection(db, 'registrations'), orderBy('registeredAt', 'desc'), limit(2000));
+        const snap = await getDocs(base);
+        return snap.docs.map((d) => d.data() as RegistrationRecord);
+      },
+      async () => {
+        const snap = await getDocs(
+          quizId
+            ? query(collection(db, 'registrations'), where('quizId', '==', quizId), limit(2000))
+            : query(collection(db, 'registrations'), limit(2000))
+        );
+        return snap.docs
+          .map((d) => d.data() as RegistrationRecord)
+          .sort((a, b) => b.registeredAt - a.registeredAt);
+      }
+    );
 
-    const regs = regsSnap.docs
-      .map((d) => d.data() as RegistrationRecord)
-      .sort((a, b) => b.registeredAt - a.registeredAt);
-    const quizTitleById = new Map(
-      quizzesSnap.docs.map((d) => {
-        const q = d.data() as QuizEvent;
-        return [q.id, q.title] as const;
-      })
+    const quizTitleById = await resolveQuizTitlesForIds(
+      db,
+      regs.map((r) => r.quizId)
     );
 
     const csv = generateCsv(
@@ -1316,16 +1403,51 @@ export async function exportAdminRegistrationsCsv(quizId?: string): Promise<void
   }
 }
 
-export async function listAdminQuizReports(): Promise<QuizReportRecord[]> {
+export async function listAdminQuizReportsPage(options?: {
+  limit?: number;
+  cursor?: string | null;
+}): Promise<PaginatedResponse<QuizReportRecord>> {
   const db = getDbOrThrow();
+  const pageLimit = Math.max(1, Math.min(100, options?.limit ?? 20));
+  const cursor = options?.cursor ?? null;
+
   try {
-    const snap = await getDocs(query(collection(db, 'quiz_reports'), limit(100)));
-    return snap.docs
-      .map((d) => d.data() as QuizReportRecord)
-      .sort((a, b) => b.preparedAt - a.preparedAt);
+    return await withIndexFallback<PaginatedResponse<QuizReportRecord>>(
+      async () => {
+        let q: Query<DocumentData> = query(
+          collection(db, 'quiz_reports'),
+          orderBy('preparedAt', 'desc'),
+          orderBy(documentId(), 'desc')
+        );
+        if (cursor) {
+          const cursorDoc = await getDoc(doc(db, 'quiz_reports', cursor));
+          if (cursorDoc.exists()) q = query(q, startAfter(cursorDoc));
+        }
+        const snap = await getDocs(query(q, limit(pageLimit + 1)));
+        const hasMore = snap.docs.length > pageLimit;
+        const items = snap.docs.slice(0, pageLimit).map((d) => d.data() as QuizReportRecord);
+        return {
+          items,
+          nextCursor: hasMore && items.length > 0 ? items[items.length - 1].id : null,
+          hasMore,
+        };
+      },
+      async () => {
+        const snap = await getDocs(query(collection(db, 'quiz_reports'), limit(200)));
+        const sorted = snap.docs
+          .map((d) => d.data() as QuizReportRecord)
+          .sort((a, b) => b.preparedAt - a.preparedAt || b.id.localeCompare(a.id));
+        return paginateArray(sorted, pageLimit, cursor);
+      }
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'quiz_reports');
   }
+}
+
+export async function listAdminQuizReports(): Promise<QuizReportRecord[]> {
+  const page = await listAdminQuizReportsPage({ limit: 25 });
+  return page.items;
 }
 
 export async function decideAdminQuizReport(
@@ -1349,21 +1471,49 @@ export async function listAdminAuditLogsPage(options?: {
   const cursor = options?.cursor ?? null;
 
   try {
-    let q = query(collection(db, 'audit_logs'), orderBy('timestamp', 'desc'));
-    if (cursor) {
-      const cursorDoc = await getDoc(doc(db, 'audit_logs', cursor));
-      if (cursorDoc.exists()) {
-        q = query(q, startAfter(cursorDoc));
+    return await withIndexFallback<PaginatedResponse<AuditLogRecord>>(
+      async () => {
+        let q: Query<DocumentData> = query(
+          collection(db, 'audit_logs'),
+          orderBy('timestamp', 'desc'),
+          orderBy(documentId(), 'desc')
+        );
+        if (cursor) {
+          const cursorDoc = await getDoc(doc(db, 'audit_logs', cursor));
+          if (cursorDoc.exists()) {
+            q = query(q, startAfter(cursorDoc));
+          }
+        }
+        const snap = await getDocs(query(q, limit(pageLimit + 1)));
+        const hasMore = snap.docs.length > pageLimit;
+        const items = snap.docs.slice(0, pageLimit).map((d) => d.data() as AuditLogRecord);
+        return {
+          items,
+          nextCursor: hasMore && items.length > 0 ? items[items.length - 1].id : null,
+          hasMore,
+        };
+      },
+      async () => {
+        let q: Query<DocumentData> = query(
+          collection(db, 'audit_logs'),
+          orderBy('timestamp', 'desc')
+        );
+        if (cursor) {
+          const cursorDoc = await getDoc(doc(db, 'audit_logs', cursor));
+          if (cursorDoc.exists()) {
+            q = query(q, startAfter(cursorDoc));
+          }
+        }
+        const snap = await getDocs(query(q, limit(pageLimit + 1)));
+        const hasMore = snap.docs.length > pageLimit;
+        const items = snap.docs.slice(0, pageLimit).map((d) => d.data() as AuditLogRecord);
+        return {
+          items,
+          nextCursor: hasMore && items.length > 0 ? items[items.length - 1].id : null,
+          hasMore,
+        };
       }
-    }
-    const snap = await getDocs(query(q, limit(pageLimit + 1)));
-    const hasMore = snap.docs.length > pageLimit;
-    const items = snap.docs.slice(0, pageLimit).map((d) => d.data() as AuditLogRecord);
-    return {
-      items,
-      nextCursor: hasMore && items.length > 0 ? items[items.length - 1].id : null,
-      hasMore,
-    };
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'audit_logs');
   }

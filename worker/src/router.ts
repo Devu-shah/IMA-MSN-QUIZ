@@ -68,11 +68,24 @@ async function readJsonBody(request: Request): Promise<Record<string, unknown>> 
   return parsed as Record<string, unknown>;
 }
 
+function timingSafeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const aBytes = enc.encode(a);
+  const bBytes = enc.encode(b);
+  const maxLen = Math.max(aBytes.length, bBytes.length);
+  let diff = aBytes.length ^ bBytes.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
+  }
+  return diff === 0;
+}
+
 function matchPath(
   pathname: string,
   method: string
 ):
   | { handler: 'HEALTH' }
+  | { handler: 'HEALTH_READY' }
   | { handler: 'EXAM_START'; quizId: string }
   | { handler: 'EXAM_OPEN_QUESTION'; quizId: string }
   | { handler: 'EXAM_ANSWER'; quizId: string }
@@ -90,6 +103,10 @@ function matchPath(
 
   if (normalized === '/health' && method === 'GET') {
     return { handler: 'HEALTH' };
+  }
+
+  if (normalized === '/api/health/ready' && method === 'GET') {
+    return { handler: 'HEALTH_READY' };
   }
 
   const examStart = /^\/api\/exam\/([^/]+)\/start$/.exec(normalized);
@@ -197,6 +214,27 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
           200,
           corsHeaders
         );
+      }
+
+      if (route.handler === 'HEALTH_READY') {
+        const expectedSecret =
+          typeof env.WORKER_HEALTH_CHECK_SECRET === 'string'
+            ? env.WORKER_HEALTH_CHECK_SECRET
+            : '';
+        const providedSecret = request.headers.get('X-Health-Check-Secret') ?? '';
+        if (!expectedSecret || !providedSecret || !timingSafeEqual(providedSecret, expectedSecret)) {
+          return jsonResponse({ error: 'Unauthorized.' }, 401, corsHeaders);
+        }
+
+        try {
+          const store = deps?.storeFactory
+            ? deps.storeFactory(env)
+            : createFirestoreRestStore(env);
+          await store.queryCollection('users', [], { limit: 1 });
+          return jsonResponse({ status: 'ready' }, 200, corsHeaders);
+        } catch {
+          return jsonResponse({ error: 'Service unavailable.' }, 503, corsHeaders);
+        }
       }
 
       const now = deps?.nowFn ? deps.nowFn() : Date.now();

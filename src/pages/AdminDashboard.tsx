@@ -38,7 +38,7 @@ import {
   exportAdminRegistrationsCsv,
   getAdminOverviewStats,
   listAdminAuditLogsPage,
-  listAdminQuizReports,
+  listAdminQuizReportsPage,
   listAdminQuizzes,
   listAdminRegistrationsPage,
   listAdminUsersPage,
@@ -111,6 +111,9 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   const [integrityLoaded, setIntegrityLoaded] = useState(false);
 
   const [reports, setReports] = useState<QuizReportRecord[]>([]);
+  const [reportsNextCursor, setReportsNextCursor] = useState<string | null>(null);
+  const [reportsHasMore, setReportsHasMore] = useState(false);
+  const [reportsLoadingMore, setReportsLoadingMore] = useState(false);
   const [reportsLoaded, setReportsLoaded] = useState(false);
 
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
@@ -247,39 +250,62 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     [user, regQuizFilter, regSearch, regsNextCursor]
   );
 
-  const loadIntegrity = useCallback(async () => {
-    if (!user || user.role !== 'ADMIN') return;
-    setLoading(true);
-    try {
-      const integ = await listAdminIntegritySummaries();
-      setIntegritySummaries(integ);
-      setIntegrityLoaded(true);
-    } catch (err) {
-      setBanner({
-        type: 'error',
-        text: err instanceof ApiError ? err.message : 'Failed to load integrity reports.',
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
+  const loadIntegrity = useCallback(
+    async (quizIdOverride?: string) => {
+      if (!user || user.role !== 'ADMIN') return;
+      const targetQuizId = quizIdOverride !== undefined ? quizIdOverride : integrityQuizFilter;
+      setLoading(true);
+      try {
+        const integ = await listAdminIntegritySummaries(targetQuizId || undefined);
+        setIntegritySummaries(integ);
+        setIntegrityLoaded(true);
+      } catch (err) {
+        setBanner({
+          type: 'error',
+          text: err instanceof ApiError ? err.message : 'Failed to load integrity reports.',
+        });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [user, integrityQuizFilter]
+  );
 
-  const loadReports = useCallback(async () => {
-    if (!user || user.role !== 'ADMIN') return;
-    setLoading(true);
-    try {
-      const reps = await listAdminQuizReports();
-      setReports(reps);
-      setReportsLoaded(true);
-    } catch (err) {
-      setBanner({
-        type: 'error',
-        text: err instanceof ApiError ? err.message : 'Failed to load quiz reports.',
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
+  const loadReportsPage = useCallback(
+    async (opts?: { reset?: boolean; cursorOverride?: string | null }) => {
+      if (!user || user.role !== 'ADMIN') return;
+      const reset = opts?.reset ?? true;
+      const cursor = reset ? null : (opts?.cursorOverride ?? reportsNextCursor);
+      if (!reset && !cursor) return;
+
+      if (reset) setLoading(true);
+      else setReportsLoadingMore(true);
+
+      try {
+        const data = await listAdminQuizReportsPage({
+          limit: 20,
+          cursor,
+        });
+        setReportsNextCursor(data.nextCursor);
+        setReportsHasMore(data.hasMore);
+        setReportsLoaded(true);
+        setReports((prev) => {
+          if (reset) return data.items;
+          const seen = new Set(prev.map((r) => r.id));
+          return [...prev, ...data.items.filter((r) => !seen.has(r.id))];
+        });
+      } catch (err) {
+        setBanner({
+          type: 'error',
+          text: err instanceof ApiError ? err.message : 'Failed to load quiz reports.',
+        });
+      } finally {
+        setLoading(false);
+        setReportsLoadingMore(false);
+      }
+    },
+    [user, reportsNextCursor]
+  );
 
   const loadAuditLogsPage = useCallback(
     async (opts?: { reset?: boolean; cursorOverride?: string | null }) => {
@@ -326,7 +352,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     } else if (activeTab === 'oversight') {
       await loadIntegrity();
     } else if (activeTab === 'approvals') {
-      await loadReports();
+      await loadReportsPage({ reset: true });
     } else if (activeTab === 'audit') {
       await loadAuditLogsPage({ reset: true });
     }
@@ -341,7 +367,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     loadUsersPage,
     loadRegistrationsPage,
     loadIntegrity,
-    loadReports,
+    loadReportsPage,
     loadAuditLogsPage,
   ]);
 
@@ -358,7 +384,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     } else if (activeTab === 'oversight' && !integrityLoaded) {
       void loadIntegrity();
     } else if (activeTab === 'approvals' && !reportsLoaded) {
-      void loadReports();
+      void loadReportsPage({ reset: true });
     } else if (activeTab === 'audit' && !auditLoaded) {
       void loadAuditLogsPage({ reset: true });
     }
@@ -373,7 +399,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     loadUsersPage,
     loadRegistrationsPage,
     loadIntegrity,
-    loadReports,
+    loadReportsPage,
     loadAuditLogsPage,
   ]);
 
@@ -385,6 +411,12 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [regQuizFilter, regSearch]);
+
+  useEffect(() => {
+    if (activeTab !== 'oversight' || !integrityLoaded) return;
+    void loadIntegrity(integrityQuizFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [integrityQuizFilter]);
 
   if (!user) {
     return null;
@@ -1513,6 +1545,21 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                   )}
                 </article>
               ))}
+              {reportsHasMore && (
+                <div className="flex items-center justify-between rounded-sm border border-[#75838A]/30 bg-[#0C1317] px-4 py-3">
+                  <span className="text-xs text-[#75838A]">
+                    Showing {reports.length} report{reports.length === 1 ? '' : 's'}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={reportsLoadingMore}
+                    onClick={() => void loadReportsPage({ reset: false })}
+                    className="min-h-[36px] rounded-sm border border-[#75838A]/40 bg-[#172329] px-4 text-xs font-semibold uppercase tracking-wider text-[#E8E8DE] hover:border-[#66D6CB] disabled:opacity-60"
+                  >
+                    {reportsLoadingMore ? 'Loading more...' : 'Load More Reports'}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </section>

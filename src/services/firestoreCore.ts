@@ -189,17 +189,20 @@ export function paginateArray<T extends { id: string }>(
   };
 }
 
-export async function appendAuditLog(params: {
-  actorId: string;
-  actorName: string;
-  actorRole: UserRole;
-  action: AuditLogRecord['action'];
-  targetType: AuditLogRecord['targetType'];
-  targetId: string;
-  summary: string;
-  metadata?: Record<string, string | number | boolean | null>;
-}): Promise<void> {
-  const db = getDbOrThrow();
+export function buildAuditLogEntry(
+  db: Firestore,
+  params: {
+    actorId: string;
+    actorName: string;
+    actorRole: UserRole;
+    action: AuditLogRecord['action'];
+    targetType: AuditLogRecord['targetType'];
+    targetId: string;
+    summary: string;
+    metadata?: Record<string, string | number | boolean | null>;
+    timestamp?: number;
+  }
+): { ref: DocumentReference<DocumentData>; data: DocumentData } {
   const id = genId('audit');
   const record: AuditLogRecord = {
     id,
@@ -211,12 +214,30 @@ export async function appendAuditLog(params: {
     targetId: params.targetId,
     summary: params.summary,
     ...(params.metadata ? { metadata: params.metadata } : {}),
-    timestamp: Date.now(),
+    timestamp: params.timestamp ?? Date.now(),
   };
+  return {
+    ref: doc(db, 'audit_logs', id),
+    data: stripUndefined(record) as unknown as DocumentData,
+  };
+}
+
+export async function appendAuditLog(params: {
+  actorId: string;
+  actorName: string;
+  actorRole: UserRole;
+  action: AuditLogRecord['action'];
+  targetType: AuditLogRecord['targetType'];
+  targetId: string;
+  summary: string;
+  metadata?: Record<string, string | number | boolean | null>;
+}): Promise<void> {
+  const db = getDbOrThrow();
+  const entry = buildAuditLogEntry(db, params);
   try {
-    await setDoc(doc(db, 'audit_logs', id), stripUndefined(record));
+    await setDoc(entry.ref, entry.data);
   } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, `audit_logs/${id}`);
+    handleFirestoreError(err, OperationType.CREATE, entry.ref.path);
   }
 }
 

@@ -15,6 +15,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  orderBy,
   query,
   setDoc,
   where,
@@ -42,6 +43,7 @@ import {
   getDbOrThrow,
   getQuizByIdOrThrow,
   stripUndefined,
+  withIndexFallback,
 } from './firestoreCore';
 
 export const VALID_INTEGRITY_TYPES = new Set<IntegrityEventType>([
@@ -57,31 +59,69 @@ export const VALID_INTEGRITY_TYPES = new Set<IntegrityEventType>([
   'CONTEXT_MENU_ATTEMPT',
 ]);
 
-export async function listIntegrityEventsByQuiz(quizId: string): Promise<IntegrityEventRecord[]> {
+export async function listIntegrityEventsByQuiz(
+  quizId: string,
+  maxLimit = 1000
+): Promise<IntegrityEventRecord[]> {
   const db = getDbOrThrow();
   try {
-    const snap = await getDocs(
-      query(collection(db, 'integrity_events'), where('quizId', '==', quizId), limit(2000))
+    return await withIndexFallback(
+      async () => {
+        const snap = await getDocs(
+          query(
+            collection(db, 'integrity_events'),
+            where('quizId', '==', quizId),
+            orderBy('timestamp', 'asc'),
+            limit(maxLimit)
+          )
+        );
+        return snap.docs.map((d) => d.data() as IntegrityEventRecord);
+      },
+      async () => {
+        const snap = await getDocs(
+          query(collection(db, 'integrity_events'), where('quizId', '==', quizId), limit(maxLimit))
+        );
+        return snap.docs
+          .map((d) => d.data() as IntegrityEventRecord)
+          .sort((a, b) => a.timestamp - b.timestamp);
+      }
     );
-    return snap.docs
-      .map((d) => d.data() as IntegrityEventRecord)
-      .sort((a, b) => a.timestamp - b.timestamp);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, `integrity_events?quizId=${quizId}`);
   }
 }
 
 export async function listIntegrityEventsBySession(
-  sessionId: string
+  sessionId: string,
+  maxLimit = 500
 ): Promise<IntegrityEventRecord[]> {
   const db = getDbOrThrow();
   try {
-    const snap = await getDocs(
-      query(collection(db, 'integrity_events'), where('sessionId', '==', sessionId), limit(500))
+    return await withIndexFallback(
+      async () => {
+        const snap = await getDocs(
+          query(
+            collection(db, 'integrity_events'),
+            where('sessionId', '==', sessionId),
+            orderBy('timestamp', 'asc'),
+            limit(maxLimit)
+          )
+        );
+        return snap.docs.map((d) => d.data() as IntegrityEventRecord);
+      },
+      async () => {
+        const snap = await getDocs(
+          query(
+            collection(db, 'integrity_events'),
+            where('sessionId', '==', sessionId),
+            limit(maxLimit)
+          )
+        );
+        return snap.docs
+          .map((d) => d.data() as IntegrityEventRecord)
+          .sort((a, b) => a.timestamp - b.timestamp);
+      }
     );
-    return snap.docs
-      .map((d) => d.data() as IntegrityEventRecord)
-      .sort((a, b) => a.timestamp - b.timestamp);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, `integrity_events?sessionId=${sessionId}`);
   }
@@ -113,13 +153,16 @@ export function buildIntegritySummariesFromData(
 }
 
 export async function buildIntegritySummariesForQuiz(
-  quiz: QuizEvent
+  quiz: QuizEvent,
+  options?: { sessionLimit?: number; eventLimit?: number }
 ): Promise<IntegritySummary[]> {
   const db = getDbOrThrow();
+  const sessionLimit = options?.sessionLimit ?? 500;
+  const eventLimit = options?.eventLimit ?? 1000;
   try {
     const [sessionsSnap, events] = await Promise.all([
-      getDocs(query(collection(db, 'quiz_sessions'), where('quizId', '==', quiz.id), limit(1000))),
-      listIntegrityEventsByQuiz(quiz.id),
+      getDocs(query(collection(db, 'quiz_sessions'), where('quizId', '==', quiz.id), limit(sessionLimit))),
+      listIntegrityEventsByQuiz(quiz.id, eventLimit),
     ]);
     const sessions = sessionsSnap.docs.map((d) => d.data() as QuizSessionRecord);
     return buildIntegritySummariesFromData(quiz, sessions, events);
@@ -128,22 +171,43 @@ export async function buildIntegritySummariesForQuiz(
   }
 }
 
-export async function listAdminIntegritySummaries(quizId?: string): Promise<IntegritySummary[]> {
+export async function listAdminIntegritySummaries(
+  quizId?: string,
+  options?: { quizLimit?: number }
+): Promise<IntegritySummary[]> {
   const db = getDbOrThrow();
+  const quizLimit = Math.max(1, Math.min(50, options?.quizLimit ?? 10));
   try {
     let quizzes: QuizEvent[] = [];
     if (quizId) {
       const q = await getQuizByIdOrThrow(quizId);
       quizzes = [q];
     } else {
-      const snap = await getDocs(
-        query(
-          collection(db, 'quizzes'),
-          where('status', 'in', ['LIVE', 'PAUSED', 'COMPLETED', 'ARCHIVED']),
-          limit(100)
-        )
+      quizzes = await withIndexFallback(
+        async () => {
+          const snap = await getDocs(
+            query(
+              collection(db, 'quizzes'),
+              where('status', 'in', ['LIVE', 'PAUSED', 'COMPLETED']),
+              orderBy('updatedAt', 'desc'),
+              limit(quizLimit)
+            )
+          );
+          return snap.docs.map((d) => d.data() as QuizEvent);
+        },
+        async () => {
+          const snap = await getDocs(
+            query(
+              collection(db, 'quizzes'),
+              where('status', 'in', ['LIVE', 'PAUSED', 'COMPLETED']),
+              limit(quizLimit)
+            )
+          );
+          return snap.docs
+            .map((d) => d.data() as QuizEvent)
+            .sort((a, b) => b.updatedAt - a.updatedAt);
+        }
       );
-      quizzes = snap.docs.map((d) => d.data() as QuizEvent);
     }
 
     const allSummaries = (

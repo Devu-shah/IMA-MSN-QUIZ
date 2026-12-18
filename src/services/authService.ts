@@ -85,26 +85,25 @@ export async function getPublicPlatformStatus(
 
   try {
     const publicStatuses = ['PUBLISHED', 'READY', 'LIVE', 'PAUSED', 'COMPLETED'];
-    const quizzesSnap = await getDocs(
-      query(collection(db, 'quizzes'), where('status', 'in', publicStatuses), limit(200))
-    );
-    const quizzes = quizzesSnap.docs.map((d) => d.data() as QuizEvent);
+    const [publishedQuizzes, liveQuizzes, completedQuizzes, adminParticipantsCount] =
+      await Promise.all([
+        safeCountQuery(query(collection(db, 'quizzes'), where('status', 'in', publicStatuses))),
+        safeCountQuery(query(collection(db, 'quizzes'), where('status', 'in', ['LIVE', 'PAUSED']))),
+        safeCountQuery(query(collection(db, 'quizzes'), where('status', '==', 'COMPLETED'))),
+        isAdminUser
+          ? safeCountQuery(collection(db, 'participants')).catch(() => null)
+          : Promise.resolve(null),
+      ]);
 
-    const publishedQuizzes = quizzes.length;
-    const liveQuizzes = quizzes.filter((q) => q.status === 'LIVE' || q.status === 'PAUSED').length;
-    const completedQuizzes = quizzes.filter((q) => q.status === 'COMPLETED').length;
-
-    let registeredParticipants = quizzes.reduce(
-      (sum, q) => sum + (typeof q.registeredCount === 'number' ? q.registeredCount : 0),
-      0
-    );
-
-    if (isAdminUser) {
-      try {
-        registeredParticipants = await safeCountQuery(collection(db, 'participants'));
-      } catch {
-        // Fall back cleanly to quiz aggregate counts
-      }
+    let registeredParticipants = typeof adminParticipantsCount === 'number' ? adminParticipantsCount : 0;
+    if (adminParticipantsCount === null && publishedQuizzes > 0) {
+      const quizzesSnap = await getDocs(
+        query(collection(db, 'quizzes'), where('status', 'in', publicStatuses), limit(50))
+      );
+      registeredParticipants = quizzesSnap.docs.reduce((sum, d) => {
+        const count = (d.data() as QuizEvent).registeredCount;
+        return sum + (typeof count === 'number' ? count : 0);
+      }, 0);
     }
 
     return {

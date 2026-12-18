@@ -10,6 +10,7 @@ export interface WorkerEnv {
   FIREBASE_SERVICE_ACCOUNT_EMAIL?: string;
   FIREBASE_PRIVATE_KEY?: string;
   ALLOWED_ORIGINS?: string;
+  WORKER_HEALTH_CHECK_SECRET?: string;
 }
 
 export interface DecodedFirebaseToken {

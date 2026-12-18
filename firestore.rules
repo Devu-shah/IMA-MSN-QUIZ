@@ -281,7 +281,13 @@ service cloud.firestore {
           'PICTURE_IN_PICTURE_CHANGE', 'PAGE_INTERRUPTION', 'COPY_ATTEMPT',
           'PASTE_ATTEMPT', 'CONTEXT_MENU_ATTEMPT'
         ]
-        && data.timestamp is number;
+        && data.timestamp is number
+        && (!('participantId' in data) || isValidId(data.participantId))
+        && (!('clientTimestamp' in data) || data.clientTimestamp is number)
+        && (!('questionId' in data) || isValidId(data.questionId))
+        && (!('interruptionDurationMs' in data) || (data.interruptionDurationMs is number && data.interruptionDurationMs >= 0 && data.interruptionDurationMs <= 3600000))
+        && (!('severity' in data) || data.severity in ['HIGH', 'MEDIUM', 'LOW', 'INFO'])
+        && (!('metadata' in data) || (data.metadata is map && data.metadata.size() <= 16));
     }
 
     function isValidQuizReportPayload(data) {
@@ -342,11 +348,13 @@ service cloud.firestore {
         && data.keys().hasOnly(['id', 'actorId', 'actorName', 'actorRole', 'action', 'targetType', 'targetId', 'summary', 'metadata', 'timestamp'])
         && isValidId(data.id)
         && isValidId(data.actorId)
+        && (!('actorName' in data) || (data.actorName is string && data.actorName.size() <= 200))
         && data.actorRole in ['ADMIN', 'QUIZ_MASTER', 'PARTICIPANT']
         && data.action is string && data.action.size() > 0 && data.action.size() <= 120
         && data.targetType is string && data.targetType.size() > 0 && data.targetType.size() <= 64
         && isValidId(data.targetId)
         && data.summary is string && data.summary.size() > 0 && data.summary.size() <= 1000
+        && (!('metadata' in data) || (data.metadata is map && data.metadata.size() <= 20))
         && data.timestamp is number;
     }
 
@@ -368,15 +376,17 @@ service cloud.firestore {
             && request.auth.uid == userId
             && incoming().id == request.auth.uid
             && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
+            && (!('email' in request.auth.token) || !(request.auth.token.email is string) || incoming().email == request.auth.token.email.lower())
             && !('passwordHash' in incoming())
             && !('passwordSalt' in incoming())
             && !('bannedAt' in incoming())
             && !('bannedBy' in incoming())
             && !('banReason' in incoming())
+            && (!('accountStatus' in incoming()) || incoming().accountStatus == 'ACTIVE')
             && incoming().role == 'PARTICIPANT'
             && incoming().isActive == true
-            && (!('isBanned' in incoming()) || incoming().isBanned != true)
-            && (!('isSuperAdmin' in incoming()) || incoming().isSuperAdmin != true))
+            && (!('isBanned' in incoming()) || incoming().isBanned == false)
+            && (!('isSuperAdmin' in incoming()) || incoming().isSuperAdmin == false))
       );
       allow update: if isValidId(userId) && isValidUserPayload(incoming()) && (
         isAdmin()
@@ -387,11 +397,15 @@ service cloud.firestore {
               'fullName', 'name', 'college', 'batchYear', 'mobile',
               'participantId', 'authProviders', 'uid', 'updatedAt', 'lastLoginAt'
             ])
+            && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
+            && (!('uid' in existing()) || incoming().uid == existing().uid)
+            && (!('participantId' in existing()) || !('participantId' in incoming()) || incoming().participantId == existing().participantId)
             && incoming().role == existing().role
             && incoming().isActive == existing().isActive
             && incoming().createdAt == existing().createdAt
             && incoming().id == existing().id
-            && incoming().email == existing().email)
+            && incoming().email == existing().email
+            && incoming().updatedAt >= existing().updatedAt)
       );
       allow delete: if isValidId(userId) && isAdmin();
     }
@@ -414,6 +428,7 @@ service cloud.firestore {
             && request.auth.uid == userId
             && incoming().id == request.auth.uid
             && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
+            && (!('email' in request.auth.token) || !(request.auth.token.email is string) || incoming().email == request.auth.token.email.lower())
             && (!('phoneVerified' in incoming()) || incoming().phoneVerified == false))
       );
       allow update: if isValidId(userId) && isValidParticipantPayload(incoming()) && (
@@ -425,7 +440,9 @@ service cloud.firestore {
             && incoming().participantId == existing().participantId
             && incoming().createdAt == existing().createdAt
             && incoming().id == existing().id
-            && incoming().email == existing().email)
+            && incoming().email == existing().email
+            && (!('uid' in existing()) || incoming().uid == existing().uid)
+            && incoming().updatedAt >= existing().updatedAt)
       );
       allow delete: if isValidId(userId) && isAdmin();
     }
@@ -482,13 +499,7 @@ service cloud.firestore {
            ))
       );
       allow list: if isAdmin()
-        || isAssignedQuizMaster(existing().quizId)
-        || (isRegisteredForQuiz(existing().quizId) && (
-              (isQuizLiveOrPaused(existing().quizId)
-               && quizDoc(existing().quizId).data.config.mode != 'SYNCHRONIZED')
-              || (quizDoc(existing().quizId).data.resultApprovalStatus == 'APPROVED_PUBLISHED'
-                  && quizDoc(existing().quizId).data.config.answerDisclosurePolicy in ['AFTER_RESULT_APPROVAL', 'IMMEDIATE_AFTER_SUBMISSION'])
-           ));
+        || isAssignedQuizMaster(existing().quizId);
 
       allow create: if isValidId(questionId)
         && isValidQuestionPayload(incoming())
@@ -632,6 +643,7 @@ service cloud.firestore {
 
       allow create: if isValidId(eventId)
         && isValidIntegrityEventPayload(incoming())
+        && incoming().id == eventId
         && isSignedIn()
         && isNotBanned()
         && incoming().userId == request.auth.uid
@@ -740,6 +752,7 @@ service cloud.firestore {
       allow get, list: if isAdmin();
       allow create: if isValidId(logId)
         && isValidAuditLogPayload(incoming())
+        && incoming().id == logId
         && (isAdmin() || isQuizMaster())
         && incoming().actorId == request.auth.uid
         && incoming().actorRole == (isSuperAdmin() ? 'ADMIN' : userDoc().data.role);

@@ -51,6 +51,7 @@ import { workerGet, workerPost } from '../lib/workerClient';
 import {
   appendAuditLog,
   assertQuizMasterOrAdminAccess,
+  buildAuditLogEntry,
   commitSetsInBatches,
   genId,
   getDbOrThrow,
@@ -61,6 +62,34 @@ import {
   withIndexFallback,
 } from './firestoreCore';
 import { buildIntegritySummariesForQuiz, listIntegrityEventsByQuiz } from './integrityService';
+
+export function buildSummaryReadiness(quiz: QuizEvent, questionCount: number): ReadinessResult {
+  if (questionCount === 0) {
+    return evaluateExamReadiness(quiz, []);
+  }
+  const placeholderQuestions: QuestionWithKey[] = [
+    {
+      id: '_summary_check',
+      quizId: quiz.id,
+      orderIndex: 0,
+      stem: 'Configured Question',
+      options: ['Option A', 'Option B'],
+      marks: Math.max(1, quiz.config.scoring.defaultCorrectMarks || 1),
+      timerSeconds: Math.max(10, quiz.config.defaultQuestionTimerSeconds || 45),
+      correctOptionIndex: 0,
+      explanation: '',
+      createdBy: quiz.createdBy,
+      createdAt: quiz.createdAt,
+      updatedAt: quiz.updatedAt,
+    },
+  ];
+  const base = evaluateExamReadiness(quiz, placeholderQuestions);
+  const qCheck = base.checks.find((c) => c.key === 'question_count');
+  if (qCheck) {
+    qCheck.detail = `${questionCount} question${questionCount === 1 ? '' : 's'} configured.`;
+  }
+  return base;
+}
 
 export interface AssignedQuizSummary extends QuizEvent {
   questionCount: number;
@@ -80,18 +109,28 @@ export interface QuizWorkspaceData {
   report: QuizReportRecord | null;
 }
 
-export async function listQuestionsByQuiz(quizId: string): Promise<QuestionPublic[]> {
+export async function listQuestionsByQuiz(
+  quizId: string,
+  maxLimit = 500
+): Promise<QuestionPublic[]> {
   const db = getDbOrThrow();
   try {
     return await withIndexFallback(
       async () => {
         const snap = await getDocs(
-          query(collection(db, 'questions'), where('quizId', '==', quizId), orderBy('orderIndex', 'asc'))
+          query(
+            collection(db, 'questions'),
+            where('quizId', '==', quizId),
+            orderBy('orderIndex', 'asc'),
+            limit(maxLimit)
+          )
         );
         return snap.docs.map((d) => d.data() as QuestionPublic);
       },
       async () => {
-        const snap = await getDocs(query(collection(db, 'questions'), where('quizId', '==', quizId)));
+        const snap = await getDocs(
+          query(collection(db, 'questions'), where('quizId', '==', quizId), limit(maxLimit))
+        );
         return snap.docs
           .map((d) => d.data() as QuestionPublic)
           .sort((a, b) => a.orderIndex - b.orderIndex);
@@ -102,10 +141,15 @@ export async function listQuestionsByQuiz(quizId: string): Promise<QuestionPubli
   }
 }
 
-export async function listAnswerKeysByQuiz(quizId: string): Promise<AnswerKeyRecord[]> {
+export async function listAnswerKeysByQuiz(
+  quizId: string,
+  maxLimit = 500
+): Promise<AnswerKeyRecord[]> {
   const db = getDbOrThrow();
   try {
-    const snap = await getDocs(query(collection(db, 'answer_keys'), where('quizId', '==', quizId)));
+    const snap = await getDocs(
+      query(collection(db, 'answer_keys'), where('quizId', '==', quizId), limit(maxLimit))
+    );
     return snap.docs.map((d) => d.data() as AnswerKeyRecord);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, `answer_keys?quizId=${quizId}`);
@@ -128,7 +172,10 @@ export async function combineQuestionsWithKeys(quizId: string): Promise<Question
   });
 }
 
-export async function listRegistrationsByQuiz(quizId: string): Promise<RegistrationRecord[]> {
+export async function listRegistrationsByQuiz(
+  quizId: string,
+  maxLimit = 1000
+): Promise<RegistrationRecord[]> {
   const db = getDbOrThrow();
   try {
     return await withIndexFallback(
@@ -137,14 +184,15 @@ export async function listRegistrationsByQuiz(quizId: string): Promise<Registrat
           query(
             collection(db, 'registrations'),
             where('quizId', '==', quizId),
-            orderBy('registeredAt', 'desc')
+            orderBy('registeredAt', 'desc'),
+            limit(maxLimit)
           )
         );
         return snap.docs.map((d) => d.data() as RegistrationRecord);
       },
       async () => {
         const snap = await getDocs(
-          query(collection(db, 'registrations'), where('quizId', '==', quizId))
+          query(collection(db, 'registrations'), where('quizId', '==', quizId), limit(maxLimit))
         );
         return snap.docs
           .map((d) => d.data() as RegistrationRecord)
@@ -156,19 +204,37 @@ export async function listRegistrationsByQuiz(quizId: string): Promise<Registrat
   }
 }
 
-export async function listSessionsByQuiz(quizId: string): Promise<QuizSessionRecord[]> {
+export async function listSessionsByQuiz(
+  quizId: string,
+  maxLimit = 1000
+): Promise<QuizSessionRecord[]> {
   const db = getDbOrThrow();
   try {
-    const snap = await getDocs(query(collection(db, 'quiz_sessions'), where('quizId', '==', quizId)));
-    return snap.docs
-      .map((d) => d.data() as QuizSessionRecord)
-      .sort((a, b) => b.startedAt - a.startedAt);
+    return await withIndexFallback(
+      async () => {
+        const snap = await getDocs(
+          query(
+            collection(db, 'quiz_sessions'),
+            where('quizId', '==', quizId),
+            orderBy('startedAt', 'desc'),
+            limit(maxLimit)
+          )
+        );
+        return snap.docs.map((d) => d.data() as QuizSessionRecord);
+      },
+      async () => {
+        const snap = await getDocs(
+          query(collection(db, 'quiz_sessions'), where('quizId', '==', quizId), limit(maxLimit))
+        );
+        return snap.docs
+          .map((d) => d.data() as QuizSessionRecord)
+          .sort((a, b) => b.startedAt - a.startedAt);
+      }
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, `quiz_sessions?quizId=${quizId}`);
   }
 }
-
-
 
 // ============================================================================
 // PARTICIPANT FEED, REGISTRATION & OFFICIAL RESULTS
@@ -184,7 +250,7 @@ export async function getParticipantQuizFeed(params: {
   const db = getDbOrThrow();
   const upcomingLimit = params.seeAllUpcoming ? 100 : params.upcomingLimit ?? 6;
   const previousLimit = params.seeAllPrevious ? 100 : params.previousLimit ?? 6;
-  const maxFetch = params.seeAllUpcoming || params.seeAllPrevious ? 200 : 60;
+  const maxFetch = params.seeAllUpcoming || params.seeAllPrevious ? 100 : 30;
   const publicStatuses = ['PUBLISHED', 'READY', 'LIVE', 'PAUSED', 'COMPLETED'];
 
   try {
@@ -215,14 +281,50 @@ export async function getParticipantQuizFeed(params: {
         }
       ),
       params.userId
-        ? getDocs(
-            query(collection(db, 'registrations'), where('userId', '==', params.userId), limit(200))
-          ).then((s) => s.docs.map((d) => d.data() as RegistrationRecord))
+        ? withIndexFallback(
+            async () => {
+              const s = await getDocs(
+                query(
+                  collection(db, 'registrations'),
+                  where('userId', '==', params.userId),
+                  orderBy('registeredAt', 'desc'),
+                  limit(100)
+                )
+              );
+              return s.docs.map((d) => d.data() as RegistrationRecord);
+            },
+            async () => {
+              const s = await getDocs(
+                query(collection(db, 'registrations'), where('userId', '==', params.userId), limit(100))
+              );
+              return s.docs
+                .map((d) => d.data() as RegistrationRecord)
+                .sort((a, b) => b.registeredAt - a.registeredAt);
+            }
+          )
         : Promise.resolve([] as RegistrationRecord[]),
       params.userId
-        ? getDocs(
-            query(collection(db, 'quiz_sessions'), where('userId', '==', params.userId), limit(200))
-          ).then((s) => s.docs.map((d) => d.data() as QuizSessionRecord))
+        ? withIndexFallback(
+            async () => {
+              const s = await getDocs(
+                query(
+                  collection(db, 'quiz_sessions'),
+                  where('userId', '==', params.userId),
+                  orderBy('startedAt', 'desc'),
+                  limit(100)
+                )
+              );
+              return s.docs.map((d) => d.data() as QuizSessionRecord);
+            },
+            async () => {
+              const s = await getDocs(
+                query(collection(db, 'quiz_sessions'), where('userId', '==', params.userId), limit(100))
+              );
+              return s.docs
+                .map((d) => d.data() as QuizSessionRecord)
+                .sort((a, b) => b.startedAt - a.startedAt);
+            }
+          )
         : Promise.resolve([] as QuizSessionRecord[]),
     ]);
 
@@ -284,20 +386,24 @@ export async function getParticipantQuizResults(
 // QUIZ MASTER WORKSPACE, QUESTION CRUD & RESULTS PREPARATION
 // ============================================================================
 
-export async function listAssignedQuizzes(actor: PublicUser): Promise<AssignedQuizSummary[]> {
+export async function listAssignedQuizzes(
+  actor: PublicUser,
+  options?: { limit?: number }
+): Promise<AssignedQuizSummary[]> {
   const db = getDbOrThrow();
+  const maxQuizzes = Math.max(1, Math.min(100, options?.limit ?? 50));
   try {
     const quizzes =
       actor.role === 'ADMIN'
         ? await withIndexFallback(
             async () => {
               const snap = await getDocs(
-                query(collection(db, 'quizzes'), orderBy('updatedAt', 'desc'), limit(100))
+                query(collection(db, 'quizzes'), orderBy('updatedAt', 'desc'), limit(maxQuizzes))
               );
               return snap.docs.map((d) => d.data() as QuizEvent);
             },
             async () => {
-              const snap = await getDocs(query(collection(db, 'quizzes'), limit(100)));
+              const snap = await getDocs(query(collection(db, 'quizzes'), limit(maxQuizzes)));
               return snap.docs
                 .map((d) => d.data() as QuizEvent)
                 .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -310,7 +416,7 @@ export async function listAssignedQuizzes(actor: PublicUser): Promise<AssignedQu
                   collection(db, 'quizzes'),
                   where('assignedQuizMasterIds', 'array-contains', actor.id),
                   orderBy('updatedAt', 'desc'),
-                  limit(100)
+                  limit(maxQuizzes)
                 )
               );
               return snap.docs.map((d) => d.data() as QuizEvent);
@@ -320,7 +426,7 @@ export async function listAssignedQuizzes(actor: PublicUser): Promise<AssignedQu
                 query(
                   collection(db, 'quizzes'),
                   where('assignedQuizMasterIds', 'array-contains', actor.id),
-                  limit(100)
+                  limit(maxQuizzes)
                 )
               );
               return snap.docs
@@ -331,9 +437,11 @@ export async function listAssignedQuizzes(actor: PublicUser): Promise<AssignedQu
 
     return await Promise.all(
       quizzes.map(async (quiz) => {
-        const [questions, registrationCount, activeSessionCount, submittedCount, autoSubmittedCount] =
+        const [questionCount, registrationCount, activeSessionCount, submittedSessionCount] =
           await Promise.all([
-            combineQuestionsWithKeys(quiz.id),
+            typeof quiz.questionCount === 'number'
+              ? Promise.resolve(quiz.questionCount)
+              : safeCountQuery(query(collection(db, 'questions'), where('quizId', '==', quiz.id))),
             typeof quiz.registeredCount === 'number'
               ? Promise.resolve(quiz.registeredCount)
               : safeCountQuery(
@@ -354,24 +462,17 @@ export async function listAssignedQuizzes(actor: PublicUser): Promise<AssignedQu
               query(
                 collection(db, 'quiz_sessions'),
                 where('quizId', '==', quiz.id),
-                where('status', '==', 'SUBMITTED')
-              )
-            ),
-            safeCountQuery(
-              query(
-                collection(db, 'quiz_sessions'),
-                where('quizId', '==', quiz.id),
-                where('status', '==', 'AUTO_SUBMITTED')
+                where('status', 'in', ['SUBMITTED', 'AUTO_SUBMITTED'])
               )
             ),
           ]);
         return {
           ...quiz,
-          questionCount: questions.length,
+          questionCount,
           registrationCount,
           activeSessionCount,
-          submittedSessionCount: submittedCount + autoSubmittedCount,
-          readiness: evaluateExamReadiness(quiz, questions),
+          submittedSessionCount,
+          readiness: buildSummaryReadiness(quiz, questionCount),
         };
       })
     );
@@ -563,7 +664,8 @@ export async function updateQuizConfig(
   const nextDurationMinutes = Math.max(1, Math.round(totalDurationSeconds / 60));
 
   try {
-    await updateDoc(
+    const batch = writeBatch(db);
+    batch.update(
       doc(db, 'quizzes', quiz.id),
       stripUndefined({
         title: nextTitle,
@@ -574,6 +676,18 @@ export async function updateQuizConfig(
         updatedAt: now,
       })
     );
+    const auditEntry = buildAuditLogEntry(db, {
+      actorId: actor.id,
+      actorName: actor.fullName,
+      actorRole: actor.role,
+      action: 'EXAM_CONFIG_UPDATED',
+      targetType: 'QUIZ',
+      targetId: quiz.id,
+      summary: `Updated examination configuration for "${nextTitle}" (${updatedConfig.mode} mode)`,
+      timestamp: now,
+    });
+    batch.set(auditEntry.ref, auditEntry.data);
+    await batch.commit();
 
     const updated: QuizEvent = {
       ...quiz,
@@ -584,16 +698,6 @@ export async function updateQuizConfig(
       config: updatedConfig,
       updatedAt: now,
     };
-
-    await appendAuditLog({
-      actorId: actor.id,
-      actorName: actor.fullName,
-      actorRole: actor.role,
-      action: 'EXAM_CONFIG_UPDATED',
-      targetType: 'QUIZ',
-      targetId: updated.id,
-      summary: `Updated examination configuration for "${updated.title}" (${updated.config.mode} mode)`,
-    });
 
     const questions = await combineQuestionsWithKeys(updated.id);
     return { quiz: updated, readiness: evaluateExamReadiness(updated, questions) };
@@ -1273,14 +1377,15 @@ export async function importBankItemsToQuiz(
   const quiz = await getQuizByIdOrThrow(quizId);
   assertQuizMasterOrAdminAccess(quiz, actor);
 
-  if (!Array.isArray(bankItemIds) || bankItemIds.length === 0) {
-    throw new ApiError('Select at least one question from the Question Bank.', 400);
+  const uniqueBankIds = Array.from(new Set(bankItemIds.filter((v) => typeof v === 'string' && v.trim())));
+  if (uniqueBankIds.length === 0) {
+    throw new ApiError('Select at least one valid question from the Question Bank.', 400);
   }
 
   try {
     const [existingCount, bankSnaps] = await Promise.all([
       safeCountQuery(query(collection(db, 'questions'), where('quizId', '==', quiz.id))),
-      Promise.all(bankItemIds.map((bid) => getDoc(doc(db, 'question_bank', bid)))),
+      Promise.all(uniqueBankIds.map((bid) => getDoc(doc(db, 'question_bank', bid)))),
     ]);
 
     let nextOrder = existingCount;
@@ -1327,12 +1432,22 @@ export async function importBankItemsToQuiz(
     }
 
     if (entries.length > 0) {
-      await commitSetsInBatches(db, entries);
-      await updateDoc(doc(db, 'quizzes', quiz.id), {
+      const quizPatch = stripUndefined({
         questionCount: existingCount + importedCount,
         ...(quiz.status === 'DRAFT' ? { status: 'PREPARATION' } : {}),
         updatedAt: now,
       });
+      if (entries.length < 400) {
+        const batch = writeBatch(db);
+        for (const entry of entries) {
+          batch.set(entry.ref, stripUndefined(entry.data));
+        }
+        batch.update(doc(db, 'quizzes', quiz.id), quizPatch);
+        await batch.commit();
+      } else {
+        await commitSetsInBatches(db, entries);
+        await updateDoc(doc(db, 'quizzes', quiz.id), quizPatch);
+      }
     }
 
     return {

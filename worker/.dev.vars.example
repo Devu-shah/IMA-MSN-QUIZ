@@ -4,8 +4,12 @@
 
 FIREBASE_PROJECT_ID=ima-msn-national
 FIREBASE_DATABASE_ID=ai-studio-imamsnnationalco-8676cee7-b2d6-4360-a0ce-bbae1ccf5204
-ALLOWED_ORIGINS=https://ima-msn-national.web.app,https://ima-msn-national.firebaseapp.com,http://localhost:3000,http://127.0.0.1:3000
+ALLOWED_ORIGINS=https://ima-msn-national.web.app,https://ima-msn-national.firebaseapp.com,https://ais-dev-7cgwtkhyaxfylt57hjck7y-835887222787.asia-southeast1.run.app,https://ais-pre-7cgwtkhyaxfylt57hjck7y-835887222787.asia-southeast1.run.app,http://localhost:3000,http://127.0.0.1:3000
 
 # Least-privilege Google Cloud Service Account (`roles/datastore.user`)
 FIREBASE_SERVICE_ACCOUNT_EMAIL=
 FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+
+# Shared secret for GET /api/health/ready (`X-Health-Check-Secret` header)
+WORKER_HEALTH_CHECK_SECRET=
+

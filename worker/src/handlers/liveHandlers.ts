@@ -61,28 +61,42 @@ async function recomputeAndSyncLeaderboard(params: {
   liveState: LiveQuizSessionState;
   now: number;
   forceWrite?: boolean;
+  prefetchedResponses?: WorkerLiveResponse[];
+  prefetchedSessions?: QuizSessionRecord[];
+  prefetchedIntegrityEvents?: IntegrityEventRecord[];
 }): Promise<{ gradedCount: number; leaderboard: LiveLeaderboardEntry[] }> {
   const { store, quiz, questionsWithKeys, liveState, now } = params;
   const qMap = new Map(questionsWithKeys.map((q) => [q.id, q]));
 
   const [rawRespDocs, sessionDocs, intDocs] = await Promise.all([
-    store.queryCollection<WorkerLiveResponse>('live_responses', [
-      { field: 'quizId', op: 'EQUAL', value: quiz.id },
-    ]),
-    store.queryCollection<QuizSessionRecord>('quiz_sessions', [
-      { field: 'quizId', op: 'EQUAL', value: quiz.id },
-    ]),
-    store.queryCollection<IntegrityEventRecord>('integrity_events', [
-      { field: 'quizId', op: 'EQUAL', value: quiz.id },
-    ]),
+    params.prefetchedResponses
+      ? Promise.resolve(null)
+      : store.queryCollection<WorkerLiveResponse>('live_responses', [
+          { field: 'quizId', op: 'EQUAL', value: quiz.id },
+        ]),
+    params.prefetchedSessions
+      ? Promise.resolve(null)
+      : store.queryCollection<QuizSessionRecord>('quiz_sessions', [
+          { field: 'quizId', op: 'EQUAL', value: quiz.id },
+        ]),
+    params.prefetchedIntegrityEvents
+      ? Promise.resolve(null)
+      : store.queryCollection<IntegrityEventRecord>('integrity_events', [
+          { field: 'quizId', op: 'EQUAL', value: quiz.id },
+        ]),
   ]);
 
-  const rawResponses = rawRespDocs.map((d) => d.data);
-  const sessions = sessionDocs.map((d) => d.data);
-  const integrityEvents = intDocs.map((d) => d.data);
+  const rawResponses: WorkerLiveResponse[] =
+    params.prefetchedResponses ?? (rawRespDocs ?? []).map((d) => d.data);
+  const sessions: QuizSessionRecord[] =
+    params.prefetchedSessions ?? (sessionDocs ?? []).map((d) => d.data);
+  const integrityEvents: IntegrityEventRecord[] =
+    params.prefetchedIntegrityEvents ?? (intDocs ?? []).map((d) => d.data);
 
   const ungraded = rawResponses.filter((r) => r.isGraded === false);
-  const updatedResponsesMap = new Map(rawResponses.map((r) => [r.id, r]));
+  const updatedResponsesMap = new Map<string, WorkerLiveResponse>(
+    rawResponses.map((r) => [r.id, r])
+  );
   const writeOps: TransactionWriteOp[] = [];
 
   for (const lr of ungraded) {
@@ -472,16 +486,10 @@ export async function handleSubmitLiveAnswer(params: {
 
   const respId = `${quizId}_${questionId}_${actor.uid}`;
 
-  const [quiz, qSnap, keySnap, sessionDocs, intDocs] = await Promise.all([
+  const [quiz, qSnap, keySnap] = await Promise.all([
     getQuizOrThrow(store, quizId),
     store.getDoc<QuestionPublic>(`questions/${questionId}`),
     store.getDoc<{ correctOptionIndex: number }>(`answer_keys/${questionId}`),
-    store.queryCollection<QuizSessionRecord>('quiz_sessions', [
-      { field: 'quizId', op: 'EQUAL', value: quizId },
-    ]),
-    store.queryCollection<IntegrityEventRecord>('integrity_events', [
-      { field: 'quizId', op: 'EQUAL', value: quizId },
-    ]),
   ]);
 
   if (!qSnap || qSnap.data.quizId !== quiz.id) {
@@ -494,11 +502,6 @@ export async function handleSubmitLiveAnswer(params: {
   if (!keySnap) {
     throw new WorkerHttpError('Answer key configuration is missing for this question.', 500);
   }
-
-  const allQuestionsDocs = await store.queryCollection<QuestionPublic>('questions', [
-    { field: 'quizId', op: 'EQUAL', value: quiz.id },
-  ]);
-  const allQuestions = allQuestionsDocs.map((d) => d.data).sort((a, b) => a.orderIndex - b.orderIndex);
 
   const txOutcome = await store.runTransaction(async (tx) => {
     const [regSnap, liveSnap, existingRespSnap] = await Promise.all([
@@ -648,6 +651,19 @@ export async function handleSubmitLiveAnswer(params: {
   if (txOutcome.idempotentHit) {
     return txOutcome.result;
   }
+
+  const [allQuestionsDocs, sessionDocs, intDocs] = await Promise.all([
+    store.queryCollection<QuestionPublic>('questions', [
+      { field: 'quizId', op: 'EQUAL', value: quiz.id },
+    ]),
+    store.queryCollection<QuizSessionRecord>('quiz_sessions', [
+      { field: 'quizId', op: 'EQUAL', value: quizId },
+    ]),
+    store.queryCollection<IntegrityEventRecord>('integrity_events', [
+      { field: 'quizId', op: 'EQUAL', value: quizId },
+    ]),
+  ]);
+  const allQuestions = allQuestionsDocs.map((d) => d.data).sort((a, b) => a.orderIndex - b.orderIndex);
 
   // Serialized leaderboard recomputation via live_sessions updateTime lock
   await store.runTransaction(async (tx) => {
@@ -1067,8 +1083,9 @@ export async function handleLiveHostAction(params: {
       const respDocs = await store.queryCollection<WorkerLiveResponse>('live_responses', [
         { field: 'quizId', op: 'EQUAL', value: quiz.id },
       ]);
+      const rawResponses = respDocs.map((d) => d.data);
       const distribution = computeLiveDistribution(
-        respDocs.map((d) => d.data),
+        rawResponses,
         activeQ.id,
         activeQ.options.length
       );
@@ -1112,6 +1129,7 @@ export async function handleLiveHostAction(params: {
         liveState: nextState,
         now,
         forceWrite: true,
+        prefetchedResponses: rawResponses,
       });
       return { liveState: nextState };
     }
@@ -1363,9 +1381,20 @@ export async function handleLiveHostAction(params: {
       };
       await store.setDoc(`live_sessions/${quiz.id}`, toLiveSessionPayload(nextState));
 
-      const sessDocs = await store.queryCollection<QuizSessionRecord>('quiz_sessions', [
-        { field: 'quizId', op: 'EQUAL', value: quiz.id },
+      const [sessDocs, intDocs, regDocs] = await Promise.all([
+        store.queryCollection<QuizSessionRecord>('quiz_sessions', [
+          { field: 'quizId', op: 'EQUAL', value: quiz.id },
+        ]),
+        store.queryCollection<IntegrityEventRecord>('integrity_events', [
+          { field: 'quizId', op: 'EQUAL', value: quiz.id },
+        ]),
+        typeof quiz.registeredCount === 'number'
+          ? Promise.resolve([])
+          : store.queryCollection<RegistrationRecord>('registrations', [
+              { field: 'quizId', op: 'EQUAL', value: quiz.id },
+            ]),
       ]);
+
       const sessions = sessDocs.map((d) => d.data);
       const closeOps: TransactionWriteOp[] = sessions
         .filter((s) => s.status === 'IN_PROGRESS')
@@ -1382,6 +1411,19 @@ export async function handleLiveHostAction(params: {
         await store.batchWrite(closeOps);
       }
 
+      const freshSessions: QuizSessionRecord[] = sessions.map((s) =>
+        s.status === 'IN_PROGRESS'
+          ? {
+              ...s,
+              status: 'SUBMITTED',
+              submittedAt: now,
+              lastActiveAt: now,
+            }
+          : s
+      );
+      const integrityEvents = intDocs.map((d) => d.data);
+      const registrations = regDocs.map((d) => d.data);
+
       const { leaderboard: baseBoard } = await recomputeAndSyncLeaderboard({
         store,
         quiz,
@@ -1389,25 +1431,9 @@ export async function handleLiveHostAction(params: {
         liveState: nextState,
         now,
         forceWrite: true,
+        prefetchedSessions: freshSessions,
+        prefetchedIntegrityEvents: integrityEvents,
       });
-
-      const [regDocs, intDocs, freshSessDocs] = await Promise.all([
-        typeof quiz.registeredCount === 'number'
-          ? Promise.resolve([])
-          : store.queryCollection<RegistrationRecord>('registrations', [
-              { field: 'quizId', op: 'EQUAL', value: quiz.id },
-            ]),
-        store.queryCollection<IntegrityEventRecord>('integrity_events', [
-          { field: 'quizId', op: 'EQUAL', value: quiz.id },
-        ]),
-        store.queryCollection<QuizSessionRecord>('quiz_sessions', [
-          { field: 'quizId', op: 'EQUAL', value: quiz.id },
-        ]),
-      ]);
-
-      const registrations = regDocs.map((d) => d.data);
-      const integrityEvents = intDocs.map((d) => d.data);
-      const freshSessions = freshSessDocs.map((d) => d.data);
 
       const totalRegistered =
         typeof quiz.registeredCount === 'number'

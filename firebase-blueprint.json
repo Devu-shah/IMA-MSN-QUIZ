@@ -209,11 +209,24 @@
       "description": "Append-only examination integrity signal log.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "maxLength": 300 },
-        "quizId": { "type": "string", "maxLength": 300 },
-        "sessionId": { "type": "string", "maxLength": 300 },
-        "userId": { "type": "string", "maxLength": 300 },
-        "eventType": { "type": "string", "maxLength": 64 },
+        "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantId": { "type": "string", "maxLength": 64 },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "FULLSCREEN_EXIT", "FOCUS_LOST", "FOCUS_RESTORED", "TAB_HIDDEN", "TAB_VISIBLE",
+            "PICTURE_IN_PICTURE_CHANGE", "PAGE_INTERRUPTION", "COPY_ATTEMPT",
+            "PASTE_ATTEMPT", "CONTEXT_MENU_ATTEMPT"
+          ]
+        },
+        "questionId": { "type": "string", "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "interruptionDurationMs": { "type": "number" },
+        "severity": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW", "INFO"] },
+        "clientTimestamp": { "type": "number" },
+        "metadata": { "type": "object" },
         "timestamp": { "type": "number" }
       },
       "required": ["id", "quizId", "sessionId", "userId", "eventType", "timestamp"]
@@ -300,13 +313,15 @@
       "description": "Immutable administrative audit log record.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "maxLength": 300 },
-        "actorId": { "type": "string", "maxLength": 300 },
+        "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 200 },
         "actorRole": { "type": "string", "enum": ["ADMIN", "QUIZ_MASTER", "PARTICIPANT"] },
         "action": { "type": "string", "maxLength": 120 },
         "targetType": { "type": "string", "maxLength": 64 },
-        "targetId": { "type": "string", "maxLength": 300 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "summary": { "type": "string", "maxLength": 1000 },
+        "metadata": { "type": "object" },
         "timestamp": { "type": "number" }
       },
       "required": ["id", "actorId", "actorRole", "action", "targetType", "targetId", "summary", "timestamp"]

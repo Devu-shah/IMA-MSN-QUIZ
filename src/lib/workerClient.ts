@@ -7,14 +7,10 @@
 import { ApiError } from './api';
 import { getPendingFirebaseHandles } from './firebase';
 
+const DEFAULT_WORKER_API_URL = 'https://ima-msn-quiz-api.theprogrammerdevansh.workers.dev';
+
 export function getWorkerBaseUrl(): string {
-  const raw = (import.meta.env.VITE_WORKER_API_URL ?? '').trim();
-  if (!raw) {
-    throw new ApiError(
-      'Authoritative quiz API backend (VITE_WORKER_API_URL) is not configured for this build.',
-      503
-    );
-  }
+  const raw = (import.meta.env.VITE_WORKER_API_URL ?? '').trim() || DEFAULT_WORKER_API_URL;
   return raw.replace(/\/+$/, '');
 }
 

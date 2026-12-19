@@ -47,14 +47,14 @@ export function AppBootSplash({ visible }: AppBootSplashProps) {
           />
         </div>
 
-        <p className="mt-6 font-mono text-[11px] font-semibold tracking-[0.22em] text-[#3F6212] dark:text-[#B9D96B] uppercase">
+        <p className="mt-6 type-eyebrow text-[#3F6212] dark:text-[#B9D96B]">
           National Medical Quiz Championship
         </p>
-        <h2 className="mt-1 font-display text-2xl font-extrabold tracking-wide text-[#111B20] dark:text-[#E8E8DE] uppercase sm:text-3xl">
+        <h2 className="mt-2 type-section-title text-[#111B20] dark:text-[#E8E8DE]">
           {BRANDING_CONFIG.eventTitle}
         </h2>
-        <p className="mt-1.5 font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
-          Synchronizing Live Arena &amp; Cloud Firestore
+        <p className="mt-2 text-sm text-[#5A6870] dark:text-[#93A0A6]">
+          Synchronizing live arena and cloud services
         </p>
 
         <div className="mt-5 h-[2px] w-48 overflow-hidden bg-[#111B20]/15 dark:bg-[#75838A]/20" aria-hidden="true">
@@ -80,8 +80,8 @@ export function SectionPulseLoader({
 }) {
   return (
     <div className="space-y-4" role="status" aria-live="polite">
-      <div className="flex items-center gap-3 font-mono text-xs font-semibold tracking-wider uppercase text-[#0F766E] dark:text-[#66D6CB]">
-        <span className="h-2 w-2 bg-[#3F6212] dark:bg-[#B9D96B]" aria-hidden="true" />
+      <div className="flex items-center gap-3 text-sm font-semibold text-[#0F766E] dark:text-[#66D6CB]">
+        <span className="h-2 w-2 rounded-full bg-[#3F6212] dark:bg-[#B9D96B]" aria-hidden="true" />
         <span>{label}</span>
       </div>
 

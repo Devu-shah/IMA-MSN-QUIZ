@@ -281,26 +281,26 @@ export function UserManagementSection({
     Boolean(entry.isSuperAdmin || entry.id === currentUserId);
 
   const labelClass =
-    'block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#3E4D54] dark:text-[#A6B1B6]';
+    'block text-xs font-semibold text-[#3E4D54] dark:text-[#A6B1B6]';
   const inputClass =
-    'mt-1 w-full min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3 text-sm text-[#111B20] placeholder:text-[#5A6870] focus:border-[#0F766E] focus:outline-none disabled:opacity-50 dark:border-[#75838A]/35 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:placeholder:text-[#75838A] dark:focus:border-[#66D6CB]';
+    'mt-1 w-full min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3 text-sm text-[#111B20] placeholder:text-[#5A6870] focus:border-[#0F766E] focus:outline-none disabled:opacity-50 dark:border-[#75838A]/35 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:placeholder:text-[#93A0A6] dark:focus:border-[#66D6CB]';
 
   return (
     <section className="space-y-5">
       {/* Directory Metrics Strip */}
       <div className="grid grid-cols-2 gap-px rounded-sm border border-[#111B20]/15 bg-[#111B20]/12 sm:grid-cols-5 dark:border-[#75838A]/30 dark:bg-[#75838A]/25">
         {[
-          { label: 'Total Accounts', value: counts.total, text: 'text-[#111B20] dark:text-[#E8E8DE]' },
+          { label: 'Total accounts', value: counts.total, text: 'text-[#111B20] dark:text-[#E8E8DE]' },
           { label: 'Administrators', value: counts.admins, text: 'text-[#3F6212] dark:text-[#B9D96B]' },
-          { label: 'Quiz Masters', value: counts.quizMasters, text: 'text-[#0F766E] dark:text-[#66D6CB]' },
+          { label: 'Quiz masters', value: counts.quizMasters, text: 'text-[#0F766E] dark:text-[#66D6CB]' },
           { label: 'Participants', value: counts.participants, text: 'text-[#111B20] dark:text-[#E8E8DE]' },
-          { label: 'Banned Accounts', value: counts.banned, text: 'text-rose-600 dark:text-rose-400' },
+          { label: 'Banned accounts', value: counts.banned, text: 'text-rose-600 dark:text-rose-400' },
         ].map((item) => (
           <div key={item.label} className="bg-white p-4 dark:bg-[#172329]">
-            <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#5A6870] dark:text-[#75838A]">
+            <p className="text-xs font-medium text-[#5A6870] dark:text-[#93A0A6]">
               {item.label}
             </p>
-            <p className={`mt-1.5 font-mono text-2xl font-bold tabular-nums ${item.text}`}>
+            <p className={`mt-1.5 type-stat text-2xl sm:text-[1.75rem] ${item.text}`}>
               {item.value}
             </p>
           </div>
@@ -312,7 +312,7 @@ export function UserManagementSection({
         <div className="flex flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
           <div className="relative flex-1 max-w-md">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6870] dark:text-[#75838A]"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6870] dark:text-[#93A0A6]"
               aria-hidden="true"
             />
             <input
@@ -320,7 +320,7 @@ export function UserManagementSection({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by name, email, ID, college, mobile..."
-              className="w-full min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] pl-9 pr-3 text-xs text-[#111B20] placeholder:text-[#5A6870] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/35 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:placeholder:text-[#75838A] dark:focus:border-[#66D6CB]"
+              className="w-full min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] pl-9 pr-3 text-sm text-[#111B20] placeholder:text-[#5A6870] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/35 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:placeholder:text-[#93A0A6] dark:focus:border-[#66D6CB]"
             />
           </div>
 
@@ -328,7 +328,7 @@ export function UserManagementSection({
             aria-label="Filter by role"
             value={roleFilter}
             onChange={(e) => onFilterChange(e.target.value as 'ALL' | UserRole, statusFilter)}
-            className="min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3 text-xs font-medium text-[#111B20] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/35 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:focus:border-[#66D6CB]"
+            className="min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3 text-sm font-medium text-[#111B20] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/35 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:focus:border-[#66D6CB]"
           >
             <option value="ALL">All Roles</option>
             <option value="ADMIN">Administrators</option>
@@ -342,7 +342,7 @@ export function UserManagementSection({
             onChange={(e) =>
               onFilterChange(roleFilter, e.target.value as 'ALL' | 'ACTIVE' | 'BANNED')
             }
-            className="min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3 text-xs font-medium text-[#111B20] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/35 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:focus:border-[#66D6CB]"
+            className="min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3 text-sm font-medium text-[#111B20] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/35 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:focus:border-[#66D6CB]"
           >
             <option value="ALL">All Statuses</option>
             <option value="ACTIVE">Active Only</option>
@@ -353,10 +353,10 @@ export function UserManagementSection({
         <button
           type="button"
           onClick={openCreateModal}
-          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-sm font-semibold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
         >
           <UserPlus className="h-4 w-4" aria-hidden="true" />
-          Add User Account
+          Add user account
         </button>
       </div>
 
@@ -364,13 +364,13 @@ export function UserManagementSection({
       <div className="overflow-hidden rounded-sm border border-[#111B20]/15 bg-white dark:border-[#75838A]/30 dark:bg-[#172329]">
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-[#111B20]/12 dark:divide-[#75838A]/25 text-left text-xs">
-            <thead className="bg-[#EAECE4] font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:bg-[#0C1317] dark:text-[#75838A]">
+            <thead className="bg-[#EAECE4] text-xs font-semibold text-[#5A6870] dark:bg-[#0C1317] dark:text-[#93A0A6]">
               <tr>
                 <th className="px-4 py-3">User &amp; ID</th>
                 <th className="px-4 py-3">Role</th>
-                <th className="px-4 py-3">Institution / Details</th>
+                <th className="px-4 py-3">Institution / details</th>
                 <th className="px-4 py-3">Activity</th>
-                <th className="px-4 py-3">Portal Access</th>
+                <th className="px-4 py-3">Portal access</th>
                 <th className="px-4 py-3 text-right">Controls</th>
               </tr>
             </thead>
@@ -399,7 +399,7 @@ export function UserManagementSection({
                         )}
                       </div>
                       <p className="mt-0.5 text-[#3E4D54] dark:text-[#A6B1B6]">{entry.email}</p>
-                      <p className="mt-0.5 font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                      <p className="mt-0.5 font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                         ID: {entry.id}
                         {entry.participantId ? ` · ${entry.participantId}` : ''}
                       </p>
@@ -407,7 +407,7 @@ export function UserManagementSection({
 
                     <td className="px-4 py-3.5 align-top whitespace-nowrap">
                       <span
-                        className={`inline-block rounded-sm border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                        className={`inline-block rounded-sm border px-2 py-0.5 text-[11px] font-semibold ${
                           entry.role === 'ADMIN'
                             ? 'border-[#3F6212]/35 bg-[#B9D96B]/25 text-[#3F6212] dark:border-[#B9D96B]/40 dark:bg-[#B9D96B]/12 dark:text-[#B9D96B]'
                             : entry.role === 'QUIZ_MASTER'
@@ -425,11 +425,11 @@ export function UserManagementSection({
                           <p className="font-medium text-[#111B20] dark:text-[#E8E8DE]">
                             {entry.participantProfile.college}
                           </p>
-                          <p className="text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                          <p className="text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                             Batch {entry.participantProfile.batchYear} ·{' '}
                             {entry.participantProfile.state}
                           </p>
-                          <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                          <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                             Mobile: {entry.participantProfile.mobileNumber}
                             {entry.participantProfile.studentId
                               ? ` · MSN ID: ${entry.participantProfile.studentId}`
@@ -442,7 +442,7 @@ export function UserManagementSection({
                             {entry.organization || 'IMA MSN National Council 2026'}
                           </p>
                           {entry.designation && (
-                            <p className="text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                            <p className="text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                               {entry.designation}
                             </p>
                           )}
@@ -450,9 +450,9 @@ export function UserManagementSection({
                       )}
                     </td>
 
-                    <td className="px-4 py-3.5 align-top whitespace-nowrap font-mono text-[#3E4D54] dark:text-[#A6B1B6]">
+                    <td className="px-4 py-3.5 align-top whitespace-nowrap font-mono text-[#3E4D54] dark:text-[#A6B1B6] tabular-nums">
                       <p>{entry.registrationCount} registrations</p>
-                      <p className="text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                      <p className="text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                         {entry.sessionCount} sessions
                       </p>
                     </td>
@@ -543,7 +543,7 @@ export function UserManagementSection({
 
               {filteredUsers.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-[#5A6870] dark:text-[#75838A]">
+                  <td colSpan={6} className="px-4 py-10 text-center text-[#5A6870] dark:text-[#93A0A6]">
                     {loadingList
                       ? 'Loading user accounts...'
                       : 'No user accounts match your current search or filter criteria.'}
@@ -556,7 +556,7 @@ export function UserManagementSection({
 
         {(hasMore || loadingMore) && (
           <div className="flex flex-col gap-2 border-t border-[#111B20]/12 bg-[#EAECE4] px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-[#75838A]/25 dark:bg-[#0C1317]">
-            <p className="text-xs text-[#5A6870] dark:text-[#75838A]">
+            <p className="text-xs text-[#5A6870] dark:text-[#93A0A6]">
               Showing {users.length} loaded account{users.length === 1 ? '' : 's'}
               {search.trim() ? ' — load more to extend local search' : ''}.
             </p>
@@ -564,9 +564,9 @@ export function UserManagementSection({
               type="button"
               disabled={loadingMore}
               onClick={() => void onLoadMore()}
-              className="min-h-[36px] rounded-sm border border-[#111B20]/20 bg-white px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] hover:border-[#0F766E] disabled:opacity-60 transition-colors dark:border-[#75838A]/40 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
+              className="min-h-[36px] rounded-sm border border-[#111B20]/20 bg-white px-4 text-xs font-semibold text-[#111B20] hover:border-[#0F766E] disabled:opacity-60 transition-colors dark:border-[#75838A]/40 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
             >
-              {loadingMore ? 'Loading more...' : 'Load More Accounts'}
+              {loadingMore ? 'Loading more...' : 'Load more accounts'}
             </button>
           </div>
         )}
@@ -582,15 +582,15 @@ export function UserManagementSection({
           <div className="w-full max-w-xl rounded-sm border border-[#111B20]/20 bg-white shadow-2xl my-8 dark:border-[#75838A]/40 dark:bg-[#172329]">
             <div className="flex items-center justify-between border-b border-[#111B20]/15 bg-[#EAECE4] px-5 py-4 dark:border-[#75838A]/30 dark:bg-[#0C1317]">
               <div>
-                <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
+                <h2 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
                   {modalMode === 'create'
-                    ? 'Add New User Account'
+                    ? 'Add new user account'
                     : modalMode === 'edit'
-                      ? `Edit User · ${selectedUser?.fullName}`
-                      : `User Record · ${selectedUser?.fullName}`}
+                      ? `Edit user · ${selectedUser?.fullName}`
+                      : `User record · ${selectedUser?.fullName}`}
                 </h2>
                 {selectedUser && (
-                  <p className="mt-0.5 font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                  <p className="mt-0.5 font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                     Account ID: {selectedUser.id}
                     {selectedUser.participantId ? ` · Participant ID: ${selectedUser.participantId}` : ''}
                   </p>
@@ -600,7 +600,7 @@ export function UserManagementSection({
                 type="button"
                 onClick={() => setModalMode(null)}
                 aria-label="Close modal"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-sm text-[#5A6870] hover:bg-white hover:text-[#111B20] dark:text-[#75838A] dark:hover:bg-[#172329] dark:hover:text-[#E8E8DE]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-sm text-[#5A6870] hover:bg-white hover:text-[#111B20] dark:text-[#93A0A6] dark:hover:bg-[#172329] dark:hover:text-[#E8E8DE]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -610,38 +610,38 @@ export function UserManagementSection({
               <div className="p-5 space-y-4 text-xs">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="rounded-sm border border-[#111B20]/12 bg-[#F4F5EF] p-3 dark:border-[#75838A]/25 dark:bg-[#111B20]">
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">Full Name</p>
+                    <p className="text-[11px] font-semibold text-[#5A6870] dark:text-[#93A0A6]">Full name</p>
                     <p className="mt-0.5 font-semibold text-[#111B20] dark:text-[#E8E8DE]">{selectedUser.fullName}</p>
                   </div>
                   <div className="rounded-sm border border-[#111B20]/12 bg-[#F4F5EF] p-3 dark:border-[#75838A]/25 dark:bg-[#111B20]">
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">Email Address</p>
+                    <p className="text-[11px] font-semibold text-[#5A6870] dark:text-[#93A0A6]">Email address</p>
                     <p className="mt-0.5 font-semibold text-[#111B20] dark:text-[#E8E8DE]">{selectedUser.email}</p>
                   </div>
                   <div className="rounded-sm border border-[#111B20]/12 bg-[#F4F5EF] p-3 dark:border-[#75838A]/25 dark:bg-[#111B20]">
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">Role</p>
+                    <p className="text-[11px] font-semibold text-[#5A6870] dark:text-[#93A0A6]">Role</p>
                     <p className="mt-0.5 font-semibold text-[#0F766E] dark:text-[#66D6CB]">
                       {selectedUser.role.replace('_', ' ')}
                       {selectedUser.isSuperAdmin ? ' (Super Admin)' : ''}
                     </p>
                   </div>
                   <div className="rounded-sm border border-[#111B20]/12 bg-[#F4F5EF] p-3 dark:border-[#75838A]/25 dark:bg-[#111B20]">
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">Portal Access Status</p>
+                    <p className="text-[11px] font-semibold text-[#5A6870] dark:text-[#93A0A6]">Portal access status</p>
                     <p className="mt-0.5 font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                       {selectedUser.isBanned
-                        ? `BANNED${selectedUser.banReason ? ` — ${selectedUser.banReason}` : ''}`
+                        ? `Banned${selectedUser.banReason ? ` — ${selectedUser.banReason}` : ''}`
                         : selectedUser.isActive
                           ? 'Active'
                           : 'Inactive'}
                     </p>
                   </div>
                   <div className="rounded-sm border border-[#111B20]/12 bg-[#F4F5EF] p-3 dark:border-[#75838A]/25 dark:bg-[#111B20]">
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">Organization / Institution</p>
+                    <p className="text-[11px] font-semibold text-[#5A6870] dark:text-[#93A0A6]">Organization / institution</p>
                     <p className="mt-0.5 font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                       {selectedUser.organization || '—'}
                     </p>
                   </div>
                   <div className="rounded-sm border border-[#111B20]/12 bg-[#F4F5EF] p-3 dark:border-[#75838A]/25 dark:bg-[#111B20]">
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">Designation</p>
+                    <p className="text-[11px] font-semibold text-[#5A6870] dark:text-[#93A0A6]">Designation</p>
                     <p className="mt-0.5 font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                       {selectedUser.designation || '—'}
                     </p>
@@ -650,48 +650,48 @@ export function UserManagementSection({
 
                 {selectedUser.participantProfile && (
                   <div className="rounded-sm border border-[#0F766E]/30 bg-[#F4F5EF] p-4 space-y-2 dark:border-[#66D6CB]/35 dark:bg-[#111B20]">
-                    <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB]">
-                      Participant Profile Details
+                    <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+                      Participant profile details
                     </p>
                     <div className="grid grid-cols-2 gap-2 text-[#3E4D54] dark:text-[#A6B1B6]">
                       <p>
-                        <span className="text-[#5A6870] dark:text-[#75838A]">Participant ID:</span>{' '}
+                        <span className="text-[#5A6870] dark:text-[#93A0A6]">Participant ID:</span>{' '}
                         <span className="font-mono font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                           {selectedUser.participantProfile.participantId}
                         </span>
                       </p>
                       <p>
-                        <span className="text-[#5A6870] dark:text-[#75838A]">Mobile:</span>{' '}
+                        <span className="text-[#5A6870] dark:text-[#93A0A6]">Mobile:</span>{' '}
                         <span className="font-mono text-[#111B20] dark:text-[#E8E8DE]">
                           {selectedUser.participantProfile.mobileNumber}
                         </span>
                       </p>
                       <p className="col-span-2">
-                        <span className="text-[#5A6870] dark:text-[#75838A]">Medical College:</span>{' '}
+                        <span className="text-[#5A6870] dark:text-[#93A0A6]">Medical college:</span>{' '}
                         <span className="text-[#111B20] dark:text-[#E8E8DE]">
                           {selectedUser.participantProfile.college}
                         </span>
                       </p>
                       <p>
-                        <span className="text-[#5A6870] dark:text-[#75838A]">Batch Year:</span>{' '}
+                        <span className="text-[#5A6870] dark:text-[#93A0A6]">Batch year:</span>{' '}
                         <span className="text-[#111B20] dark:text-[#E8E8DE]">
                           {selectedUser.participantProfile.batchYear}
                         </span>
                       </p>
                       <p>
-                        <span className="text-[#5A6870] dark:text-[#75838A]">State / UT:</span>{' '}
+                        <span className="text-[#5A6870] dark:text-[#93A0A6]">State / UT:</span>{' '}
                         <span className="text-[#111B20] dark:text-[#E8E8DE]">
                           {selectedUser.participantProfile.state}
                         </span>
                       </p>
                       <p>
-                        <span className="text-[#5A6870] dark:text-[#75838A]">MSN ID:</span>{' '}
-                        <span className="text-[#111B20] dark:text-[#E8E8DE]">
+                        <span className="text-[#5A6870] dark:text-[#93A0A6]">MSN ID:</span>{' '}
+                        <span className="font-mono text-[#111B20] dark:text-[#E8E8DE]">
                           {selectedUser.participantProfile.studentId || '—'}
                         </span>
                       </p>
                       <p>
-                        <span className="text-[#5A6870] dark:text-[#75838A]">Activity:</span>{' '}
+                        <span className="text-[#5A6870] dark:text-[#93A0A6]">Activity:</span>{' '}
                         <span className="text-[#111B20] dark:text-[#E8E8DE]">
                           {selectedUser.registrationCount} registrations · {selectedUser.sessionCount}{' '}
                           sessions
@@ -705,14 +705,14 @@ export function UserManagementSection({
                   <button
                     type="button"
                     onClick={() => openInspectOrEdit(selectedUser, 'edit')}
-                    className="min-h-[40px] rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+                    className="min-h-[40px] rounded-sm bg-[#B9D96B] px-4 text-sm font-semibold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
                   >
-                    Edit Details
+                    Edit details
                   </button>
                   <button
                     type="button"
                     onClick={() => setModalMode(null)}
-                    className="min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
+                    className="min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-4 text-sm font-semibold text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
                   >
                     Close
                   </button>
@@ -800,9 +800,9 @@ export function UserManagementSection({
                           type="button"
                           disabled={sendingReset || !selectedUser?.email}
                           onClick={() => selectedUser && void handleSendPasswordReset(selectedUser.email)}
-                          className="mt-1 w-full min-h-[40px] rounded-sm border border-[#0F766E]/45 bg-[#F4F5EF] px-3 text-xs font-semibold uppercase tracking-wider text-[#0F766E] hover:bg-[#0F766E]/10 disabled:opacity-60 transition-colors dark:border-[#66D6CB]/50 dark:bg-[#111B20] dark:text-[#66D6CB] dark:hover:bg-[#66D6CB]/10"
+                          className="mt-1 w-full min-h-[40px] rounded-sm border border-[#0F766E]/45 bg-[#F4F5EF] px-3 text-sm font-semibold text-[#0F766E] hover:bg-[#0F766E]/10 disabled:opacity-60 transition-colors dark:border-[#66D6CB]/50 dark:bg-[#111B20] dark:text-[#66D6CB] dark:hover:bg-[#66D6CB]/10"
                         >
-                          {sendingReset ? 'Sending Link...' : 'Send Reset Email'}
+                          {sendingReset ? 'Sending link...' : 'Send reset email'}
                         </button>
                       </>
                     )}
@@ -838,8 +838,8 @@ export function UserManagementSection({
 
                 {form.role === 'PARTICIPANT' && (
                   <div className="rounded-sm border border-[#111B20]/15 bg-[#EAECE4] p-3.5 space-y-3 dark:border-[#75838A]/30 dark:bg-[#111B20]">
-                    <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB]">
-                      Participant Academic Details
+                    <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+                      Participant academic details
                     </p>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
@@ -910,20 +910,20 @@ export function UserManagementSection({
                   <button
                     type="button"
                     onClick={() => setModalMode(null)}
-                    className="min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
+                    className="min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-4 text-sm font-semibold text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="min-h-[40px] rounded-sm bg-[#B9D96B] px-5 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
+                    className="min-h-[40px] rounded-sm bg-[#B9D96B] px-5 text-sm font-semibold text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
                   >
                     {saving
                       ? 'Saving...'
                       : modalMode === 'create'
-                        ? 'Create Account'
-                        : 'Save Changes'}
+                        ? 'Create account'
+                        : 'Save changes'}
                   </button>
                 </div>
               </form>
@@ -940,17 +940,17 @@ export function UserManagementSection({
           aria-modal="true"
         >
           <div className="w-full max-w-md rounded-sm border border-[#111B20]/20 bg-white p-5 shadow-2xl space-y-4 dark:border-[#75838A]/40 dark:bg-[#172329]">
-            <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-              Ban User from Portal
+            <h2 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+              Ban user from portal
             </h2>
-            <p className="text-xs leading-relaxed text-[#3E4D54] dark:text-[#A6B1B6]">
+            <p className="text-sm leading-relaxed text-[#3E4D54] dark:text-[#A6B1B6]">
               Banning <strong className="text-[#111B20] dark:text-[#E8E8DE]">{banTarget.fullName}</strong> (
               {banTarget.email}) immediately blocks login access and terminates any active API or
               live quiz session.
             </p>
             <div>
               <label htmlFor="ban-reason-input" className={labelClass}>
-                Ban Reason (optional)
+                Ban reason (optional)
               </label>
               <input
                 id="ban-reason-input"
@@ -965,7 +965,7 @@ export function UserManagementSection({
               <button
                 type="button"
                 onClick={() => setBanTarget(null)}
-                className="min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:border-[#75838A]/40 dark:bg-[#111B20] dark:text-[#E8E8DE]"
+                className="min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-4 text-sm font-semibold text-[#111B20] dark:border-[#75838A]/40 dark:bg-[#111B20] dark:text-[#E8E8DE]"
               >
                 Cancel
               </button>
@@ -973,9 +973,9 @@ export function UserManagementSection({
                 type="button"
                 disabled={banBusy}
                 onClick={() => void handleToggleBan(banTarget, true, banReason)}
-                className="min-h-[40px] rounded-sm bg-rose-600 px-4 text-xs font-bold uppercase tracking-wider text-white hover:bg-rose-500 disabled:opacity-60"
+                className="min-h-[40px] rounded-sm bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-500 disabled:opacity-60"
               >
-                {banBusy ? 'Banning...' : 'Confirm Ban'}
+                {banBusy ? 'Banning...' : 'Confirm ban'}
               </button>
             </div>
           </div>
@@ -990,10 +990,10 @@ export function UserManagementSection({
           aria-modal="true"
         >
           <div className="w-full max-w-md rounded-sm border border-[#111B20]/20 bg-white p-5 shadow-2xl space-y-4 dark:border-[#75838A]/40 dark:bg-[#172329]">
-            <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-              Permanently Delete User
+            <h2 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+              Permanently delete user
             </h2>
-            <p className="text-xs leading-relaxed text-[#3E4D54] dark:text-[#A6B1B6]">
+            <p className="text-sm leading-relaxed text-[#3E4D54] dark:text-[#A6B1B6]">
               Delete <strong className="text-[#111B20] dark:text-[#E8E8DE]">{deleteTarget.fullName}</strong> (
               {deleteTarget.email}) and their associated participant profile, registrations, and
               session records? This action cannot be undone.
@@ -1002,7 +1002,7 @@ export function UserManagementSection({
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:border-[#75838A]/40 dark:bg-[#111B20] dark:text-[#E8E8DE]"
+                className="min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-4 text-sm font-semibold text-[#111B20] dark:border-[#75838A]/40 dark:bg-[#111B20] dark:text-[#E8E8DE]"
               >
                 Cancel
               </button>
@@ -1010,9 +1010,9 @@ export function UserManagementSection({
                 type="button"
                 disabled={deleteBusy}
                 onClick={() => void handleDeleteUser()}
-                className="min-h-[40px] rounded-sm bg-rose-600 px-4 text-xs font-bold uppercase tracking-wider text-white hover:bg-rose-500 disabled:opacity-60"
+                className="min-h-[40px] rounded-sm bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-500 disabled:opacity-60"
               >
-                {deleteBusy ? 'Deleting...' : 'Delete Permanently'}
+                {deleteBusy ? 'Deleting...' : 'Delete permanently'}
               </button>
             </div>
           </div>

@@ -27,19 +27,19 @@ export class ErrorBoundary extends React.Component<
       return (
         <div className="flex min-h-screen items-center justify-center bg-[#F4F5EF] p-6 text-[#111B20] dark:bg-[#111B20] dark:text-[#E8E8DE]">
           <div className="w-full max-w-md border border-[#111B20]/20 bg-white p-6 space-y-4 dark:border-[#75838A]/35 dark:bg-[#172329]">
-            <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
+            <div className="flex items-center gap-2.5 text-rose-600 dark:text-rose-400">
               <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <h1 className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
+              <h1 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
                 Something went wrong
               </h1>
             </div>
-            <p className="text-xs leading-relaxed text-[#5A6870] dark:text-[#75838A] break-words">
+            <p className="type-secondary text-[#5A6870] dark:text-[#93A0A6] break-words">
               {this.state.message}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 bg-[#B9D96B] px-4 text-xs font-bold tracking-[0.12em] uppercase text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-sm font-bold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
               Reload Application

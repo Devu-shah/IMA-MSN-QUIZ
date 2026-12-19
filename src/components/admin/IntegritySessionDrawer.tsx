@@ -107,10 +107,10 @@ export function IntegritySessionDrawer({
       <div className="flex h-full w-full max-w-2xl flex-col bg-white dark:bg-[#172329] shadow-2xl border-l border-[#111B20]/15 dark:border-[#75838A]/35">
         <div className="flex items-center justify-between border-b border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#EAECE4] dark:bg-[#0C1317] px-6 py-4">
           <div>
-            <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-              Examination Integrity Evidence Review
+            <h2 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+              Examination integrity evidence review
             </h2>
-            <p className="text-xs text-[#5A6870] dark:text-[#75838A]">
+            <p className="text-xs leading-relaxed text-[#5A6870] dark:text-[#93A0A6]">
               Signals are recorded for human committee review, not automatic proof of misconduct.
             </p>
           </div>
@@ -118,7 +118,7 @@ export function IntegritySessionDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close integrity timeline"
-            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-sm text-[#5A6870] dark:text-[#75838A] hover:bg-white dark:hover:bg-[#172329] hover:text-[#111B20] dark:hover:text-[#E8E8DE]"
+            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-sm text-[#5A6870] dark:text-[#93A0A6] hover:bg-white dark:hover:bg-[#172329] hover:text-[#111B20] dark:hover:text-[#E8E8DE]"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -126,7 +126,7 @@ export function IntegritySessionDrawer({
 
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
           {loading && (
-            <p className="text-sm text-[#5A6870] dark:text-[#75838A]">
+            <p className="text-sm text-[#5A6870] dark:text-[#93A0A6]">
               Loading recorded session evidence...
             </p>
           )}
@@ -140,7 +140,7 @@ export function IntegritySessionDrawer({
             <>
               <div className="grid grid-cols-2 gap-px rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#111B20]/15 dark:bg-[#75838A]/25 text-xs sm:grid-cols-4">
                 <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3.5">
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                  <p className="text-[11px] font-semibold text-[#5A6870] dark:text-[#93A0A6]">
                     Participant
                   </p>
                   <p className="mt-1 font-semibold text-[#111B20] dark:text-[#E8E8DE]">
@@ -151,38 +151,38 @@ export function IntegritySessionDrawer({
                   </p>
                 </div>
                 <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3.5">
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
-                    Risk Classification
+                  <p className="text-[11px] font-semibold text-[#5A6870] dark:text-[#93A0A6]">
+                    Risk classification
                   </p>
-                  <p className={`mt-1 font-mono font-bold ${riskCategoryColor}`}>
+                  <p className={`mt-1 font-mono font-semibold ${riskCategoryColor}`}>
                     {data.summary.riskCategory} ({data.summary.riskLevel})
                   </p>
-                  <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A] tabular-nums">
+                  <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6] tabular-nums">
                     Score: {data.summary.riskScore} · Conflicts: {data.summary.conflictCount ?? 0}
                   </p>
                 </div>
                 <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3.5">
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
-                    Recorded Events
+                  <p className="text-[11px] font-semibold text-[#5A6870] dark:text-[#93A0A6]">
+                    Recorded events
                   </p>
-                  <p className="mt-1 font-mono font-semibold text-[#111B20] dark:text-[#E8E8DE] tabular-nums">
+                  <p className="mt-1 type-stat text-xl text-[#111B20] dark:text-[#E8E8DE]">
                     {data.summary.totalEvents}
                   </p>
-                  <p className="text-[11px] text-[#5A6870] dark:text-[#75838A] tabular-nums">
+                  <p className="text-[11px] text-[#5A6870] dark:text-[#93A0A6] tabular-nums">
                     Correlated bursts: {data.summary.correlatedIncidents}
                   </p>
                 </div>
                 <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3.5">
-                  <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
-                    Review Status
+                  <p className="text-[11px] font-semibold text-[#5A6870] dark:text-[#93A0A6]">
+                    Review status
                   </p>
-                  <p className="mt-1 font-mono font-semibold text-[#0F766E] dark:text-[#66D6CB]">
+                  <p className="mt-1 font-mono text-[11px] font-semibold text-[#0F766E] dark:text-[#66D6CB]">
                     {(
                       data.summary.reviewStatus ??
                       (data.summary.flaggedForHumanReview ? 'PENDING_REVIEW' : 'NOT_FLAGGED')
                     ).replace(/_/g, ' ')}
                   </p>
-                  <p className="text-[11px] text-[#5A6870] dark:text-[#75838A] tabular-nums">
+                  <p className="text-[11px] text-[#5A6870] dark:text-[#93A0A6] tabular-nums">
                     Interruption: {(data.summary.totalInterruptionDurationMs / 1000).toFixed(1)}s
                   </p>
                 </div>
@@ -191,19 +191,19 @@ export function IntegritySessionDrawer({
               {/* Session Timing & Device Strip */}
               <div className="grid grid-cols-1 gap-2 rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/25 bg-[#F4F5EF] dark:bg-[#111B20] px-4 py-3 text-[11px] text-[#3E4D54] dark:text-[#A6B1B6] sm:grid-cols-3">
                 <div>
-                  <span className="text-[#5A6870] dark:text-[#75838A]">Attempt ID: </span>
+                  <span className="text-[#5A6870] dark:text-[#93A0A6]">Attempt ID: </span>
                   <span className="font-mono text-[#111B20] dark:text-[#E8E8DE]">
                     {data.session.attemptId ?? data.session.id}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#5A6870] dark:text-[#75838A]">Started: </span>
+                  <span className="text-[#5A6870] dark:text-[#93A0A6]">Started: </span>
                   <span className="font-mono text-[#111B20] dark:text-[#E8E8DE] tabular-nums">
                     {new Date(data.session.startedAt).toLocaleString()}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#5A6870] dark:text-[#75838A]">Submitted: </span>
+                  <span className="text-[#5A6870] dark:text-[#93A0A6]">Submitted: </span>
                   <span className="font-mono text-[#111B20] dark:text-[#E8E8DE] tabular-nums">
                     {data.session.submittedAt
                       ? `${new Date(data.session.submittedAt).toLocaleTimeString()} (${data.session.status})`
@@ -229,12 +229,12 @@ export function IntegritySessionDrawer({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <ShieldCheck className="h-4 w-4 text-[#0F766E] dark:text-[#66D6CB]" aria-hidden="true" />
-                      <h3 className="font-display text-sm font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                        Administrator Review Decision
+                      <h3 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                        Administrator review decision
                       </h3>
                     </div>
                     {data.summary.reviewedByName && (
-                      <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                      <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                         Last reviewed by {data.summary.reviewedByName}{' '}
                         {data.summary.reviewedAt
                           ? `on ${new Date(data.summary.reviewedAt).toLocaleString()}`
@@ -252,9 +252,9 @@ export function IntegritySessionDrawer({
                   <div>
                     <label
                       htmlFor="admin-review-notes"
-                      className="block font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                      className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                     >
-                      Committee Review Notes (Audit Trail)
+                      Committee review notes (audit trail)
                     </label>
                     <textarea
                       id="admin-review-notes"
@@ -263,7 +263,7 @@ export function IntegritySessionDrawer({
                       value={reviewNotes}
                       onChange={(e) => setReviewNotes(e.target.value)}
                       placeholder="Document justification for clearing, noting, or escalating this session..."
-                      className="mt-1.5 w-full rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-white dark:bg-[#0C1317] p-2.5 text-xs text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
+                      className="mt-1.5 w-full rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-white dark:bg-[#0C1317] p-2.5 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#93A0A6] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
                     />
                   </div>
 
@@ -272,33 +272,33 @@ export function IntegritySessionDrawer({
                       type="button"
                       disabled={savingReview}
                       onClick={() => void handleDecision('CLEARED')}
-                      className="min-h-[38px] rounded-sm bg-[#B9D96B] px-3.5 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:brightness-105 disabled:opacity-50"
+                      className="min-h-[38px] rounded-sm bg-[#B9D96B] px-3.5 text-xs font-semibold text-[#111B20] hover:brightness-105 disabled:opacity-50"
                     >
-                      Clear Attempt
+                      Clear attempt
                     </button>
                     <button
                       type="button"
                       disabled={savingReview}
                       onClick={() => void handleDecision('REVIEWED')}
-                      className="min-h-[38px] rounded-sm border border-[#0F766E]/45 dark:border-[#66D6CB]/50 bg-white dark:bg-[#172329] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB] hover:bg-[#0F766E]/10 dark:hover:bg-[#66D6CB]/10 disabled:opacity-50"
+                      className="min-h-[38px] rounded-sm border border-[#0F766E]/45 dark:border-[#66D6CB]/50 bg-white dark:bg-[#172329] px-3.5 text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB] hover:bg-[#0F766E]/10 dark:hover:bg-[#66D6CB]/10 disabled:opacity-50"
                     >
-                      Mark Reviewed
+                      Mark reviewed
                     </button>
                     <button
                       type="button"
                       disabled={savingReview}
                       onClick={() => void handleDecision('ESCALATED')}
-                      className="min-h-[38px] rounded-sm border border-rose-500/50 bg-rose-50 dark:bg-rose-950/35 px-3.5 text-xs font-semibold uppercase tracking-wider text-rose-800 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-950/60 disabled:opacity-50"
+                      className="min-h-[38px] rounded-sm border border-rose-500/50 bg-rose-50 dark:bg-rose-950/35 px-3.5 text-xs font-semibold text-rose-800 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-950/60 disabled:opacity-50"
                     >
-                      Escalate Flag
+                      Escalate flag
                     </button>
                   </div>
                 </section>
               ) : (
                 data.summary.reviewedByName && (
                   <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#F4F5EF] dark:bg-[#111B20] p-3 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
-                    <span className="font-mono text-[11px] uppercase text-[#0F766E] dark:text-[#66D6CB]">
-                      Admin Review: {data.summary.reviewStatus}
+                    <span className="font-mono text-[11px] font-semibold text-[#0F766E] dark:text-[#66D6CB]">
+                      Admin review: {data.summary.reviewStatus}
                     </span>{' '}
                     by {data.summary.reviewedByName}
                     {data.summary.reviewNotes ? ` — ${data.summary.reviewNotes}` : ''}
@@ -307,11 +307,11 @@ export function IntegritySessionDrawer({
               )}
 
               <div>
-                <h3 className="font-display text-base font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE] mb-3">
-                  Chronological Event Log ({data.events.length})
+                <h3 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE] mb-3">
+                  Chronological event log ({data.events.length})
                 </h3>
                 {data.events.length === 0 ? (
-                  <p className="text-sm text-[#5A6870] dark:text-[#75838A]">
+                  <p className="text-sm text-[#5A6870] dark:text-[#93A0A6]">
                     No integrity interruptions were recorded during this session.
                   </p>
                 ) : (
@@ -325,11 +325,11 @@ export function IntegritySessionDrawer({
                           <span className="font-mono font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                             {ev.eventType}
                           </span>
-                          <span className="mx-2 text-[#5A6870] dark:text-[#75838A]">·</span>
+                          <span className="mx-2 text-[#5A6870] dark:text-[#93A0A6]">·</span>
                           <span className="text-[#3E4D54] dark:text-[#A6B1B6]">Severity: {ev.severity}</span>
                           {ev.questionId && (
                             <>
-                              <span className="mx-2 text-[#5A6870] dark:text-[#75838A]">·</span>
+                              <span className="mx-2 text-[#5A6870] dark:text-[#93A0A6]">·</span>
                               <span className="font-mono text-[#0F766E] dark:text-[#66D6CB]">
                                 Q: {ev.questionId}
                               </span>
@@ -337,14 +337,14 @@ export function IntegritySessionDrawer({
                           )}
                           {ev.interruptionDurationMs > 0 && (
                             <>
-                              <span className="mx-2 text-[#5A6870] dark:text-[#75838A]">·</span>
+                              <span className="mx-2 text-[#5A6870] dark:text-[#93A0A6]">·</span>
                               <span className="font-mono text-amber-700 dark:text-amber-300 tabular-nums">
                                 Duration: {(ev.interruptionDurationMs / 1000).toFixed(1)}s
                               </span>
                             </>
                           )}
                         </div>
-                        <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A] tabular-nums">
+                        <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6] tabular-nums">
                           {new Date(ev.timestamp).toLocaleTimeString()}
                         </span>
                       </div>

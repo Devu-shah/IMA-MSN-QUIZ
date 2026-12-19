@@ -2,9 +2,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Barlow Condensed", system-ui, -apple-system, sans-serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Lora", Georgia, Cambria, "Times New Roman", serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-ink: #111B20;
   --color-ink-deep: #0B1216;
@@ -13,6 +13,15 @@
   --color-lime-accent: #B9D96B;
   --color-mint-accent: #66D6CB;
   --color-slate-muted: #75838A;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
 }
 
 @layer base {
@@ -25,6 +34,17 @@
     --text-muted: #5A6870;
     --border-subtle: rgba(17, 27, 32, 0.16);
     --accent-teal: #0F766E;
+
+    --type-hero-size: clamp(2.25rem, 4.2vw, 3.75rem);
+    --type-h1-size: clamp(2rem, 2.8vw, 2.5rem);
+    --type-h2-size: clamp(1.625rem, 2vw, 2rem);
+    --type-h3-size: clamp(1.3125rem, 1.4vw, 1.5rem);
+    --type-h4-size: clamp(1.0625rem, 1vw, 1.125rem);
+    --type-body-size: clamp(0.9375rem, 0.2vw + 0.89rem, 1rem);
+    --type-secondary-size: clamp(0.8125rem, 0.15vw + 0.77rem, 0.875rem);
+    --type-meta-size: clamp(0.6875rem, 0.1vw + 0.66rem, 0.75rem);
+    --type-question-size: clamp(1.03125rem, 0.35vw + 0.94rem, 1.1875rem);
+    --type-option-size: clamp(0.9375rem, 0.25vw + 0.88rem, 1.0625rem);
     color-scheme: light;
   }
 
@@ -33,8 +53,8 @@
     --bg-surface: #172329;
     --bg-recessed: #0C1317;
     --text-primary: #E8E8DE;
-    --text-secondary: rgba(232, 232, 222, 0.8);
-    --text-muted: #75838A;
+    --text-secondary: rgba(232, 232, 222, 0.82);
+    --text-muted: #93A0A6;
     --border-subtle: rgba(117, 131, 138, 0.35);
     --accent-teal: #66D6CB;
     color-scheme: dark;
@@ -42,20 +62,47 @@
 
   html {
     font-family: var(--font-sans);
+    font-size: 16px;
     color: var(--text-primary);
     background-color: var(--bg-canvas);
     scroll-behavior: smooth;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
-    overflow-x: hidden;
+    font-family: var(--font-sans);
+    font-size: var(--type-body-size);
+    line-height: 1.65;
+    overflow-x: clip;
   }
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
     text-wrap: balance;
+    letter-spacing: -0.012em;
+    line-height: 1.15;
+  }
+
+  h4 {
+    font-family: var(--font-display);
+    line-height: 1.25;
+    letter-spacing: -0.005em;
+  }
+
+  button, input, select, textarea {
+    font-family: var(--font-sans);
+  }
+
+  button {
+    line-height: 1.38;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   .tabular-nums {
@@ -65,6 +112,118 @@
   *:focus-visible {
     outline: 2px solid var(--accent-teal);
     outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Reusable typography hierarchy tokens */
+  .type-hero {
+    font-family: var(--font-display);
+    font-size: var(--type-hero-size);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .type-page-title {
+    font-family: var(--font-display);
+    font-size: var(--type-h1-size);
+    font-weight: 600;
+    line-height: 1.14;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+
+  .type-section-title {
+    font-family: var(--font-display);
+    font-size: var(--type-h2-size);
+    font-weight: 600;
+    line-height: 1.18;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+  }
+
+  .type-card-title {
+    font-family: var(--font-display);
+    font-size: var(--type-h3-size);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.008em;
+    text-wrap: balance;
+  }
+
+  .type-sub-title {
+    font-family: var(--font-display);
+    font-size: var(--type-h4-size);
+    font-weight: 500;
+    line-height: 1.25;
+  }
+
+  .type-stat {
+    font-family: var(--font-display);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.015em;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  .type-body {
+    font-family: var(--font-sans);
+    font-size: var(--type-body-size);
+    font-weight: 400;
+    line-height: 1.7;
+  }
+
+  .type-secondary {
+    font-family: var(--font-sans);
+    font-size: var(--type-secondary-size);
+    font-weight: 500;
+    line-height: 1.58;
+  }
+
+  .type-meta {
+    font-family: var(--font-sans);
+    font-size: var(--type-meta-size);
+    font-weight: 600;
+    line-height: 1.42;
+    letter-spacing: 0.015em;
+  }
+
+  .type-code-meta {
+    font-family: var(--font-mono);
+    font-size: var(--type-meta-size);
+    font-weight: 500;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .type-prose {
+    max-width: 68ch;
+  }
+
+  /* High-readability quiz typography */
+  .type-quiz-question {
+    font-family: var(--font-sans);
+    font-size: var(--type-question-size);
+    font-weight: 600;
+    line-height: 1.6;
+    letter-spacing: -0.005em;
+  }
+
+  .type-quiz-option {
+    font-family: var(--font-sans);
+    font-size: var(--type-option-size);
+    font-weight: 500;
+    line-height: 1.5;
+  }
+
+  .type-eyebrow {
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: 0.04em;
   }
 }
 

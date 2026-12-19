@@ -212,7 +212,7 @@ export function QuestionBankSection({
         <div className="flex flex-1 flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[200px] max-w-sm">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6870] dark:text-[#75838A]"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6870] dark:text-[#93A0A6]"
               aria-hidden="true"
             />
             <input
@@ -243,15 +243,15 @@ export function QuestionBankSection({
           <button
             type="button"
             onClick={() => setShowAdd((v) => !v)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-3.5 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-3.5 text-sm font-bold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Add Bank Question
+            Add bank question
           </button>
           <button
             type="button"
             onClick={() => setShowImportJson((v) => !v)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] transition-colors"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3.5 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] transition-colors"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             Import JSON
@@ -260,7 +260,7 @@ export function QuestionBankSection({
             type="button"
             disabled={items.length === 0}
             onClick={handleExportJson}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-40 transition-colors"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3.5 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-40 transition-colors"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             Export JSON
@@ -273,8 +273,8 @@ export function QuestionBankSection({
           onSubmit={handleCreateItem}
           className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 space-y-3 shadow-sm"
         >
-          <h4 className="font-display text-base font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-            New Reusable Question Bank Entry
+          <h4 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+            New reusable question bank entry
           </h4>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <input
@@ -346,9 +346,9 @@ export function QuestionBankSection({
             </label>
             <button
               type="submit"
-              className="min-h-[40px] rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+              className="min-h-[40px] rounded-sm bg-[#B9D96B] px-4 text-sm font-bold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
             >
-              Save to Bank
+              Save to bank
             </button>
           </div>
         </form>
@@ -356,12 +356,12 @@ export function QuestionBankSection({
 
       {showImportJson && (
         <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 space-y-3 shadow-sm">
-          <h4 className="font-display text-base font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-            Bulk JSON Import
+          <h4 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+            Bulk JSON import
           </h4>
-          <p className="text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
+          <p className="type-secondary text-[#3E4D54] dark:text-[#A6B1B6]">
             Paste a JSON array of objects with{' '}
-            <code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">
               stem, options, correctOptionIndex, subject, category, explanation
             </code>
             .
@@ -371,38 +371,38 @@ export function QuestionBankSection({
             value={jsonInput}
             onChange={(e) => setJsonInput(e.target.value)}
             placeholder='[{"subject":"Anatomy","category":"Prelims","stem":"...","options":["A","B","C","D"],"correctOptionIndex":0}]'
-            className="w-full rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] p-3 font-mono text-xs text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
+            className="w-full rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] p-3 font-mono text-xs text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#93A0A6] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
           />
           <button
             type="button"
             onClick={() => void handleBulkImportJson()}
-            className="min-h-[40px] rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+            className="min-h-[40px] rounded-sm bg-[#B9D96B] px-4 text-sm font-bold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
           >
-            Import Questions
+            Import questions
           </button>
         </div>
       )}
 
       {activeQuizId && selectedIds.length > 0 && (
-        <div className="flex items-center justify-between rounded-sm border border-[#0F766E]/45 dark:border-[#66D6CB]/50 bg-white dark:bg-[#172329] px-4 py-3 text-xs text-[#111B20] dark:text-[#E8E8DE] shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-[#0F766E]/45 dark:border-[#66D6CB]/50 bg-white dark:bg-[#172329] px-4 py-3 text-sm text-[#111B20] dark:text-[#E8E8DE] shadow-sm">
           <span className="font-semibold">
             {selectedIds.length} bank question(s) selected for import into "{activeQuizTitle}"
           </span>
           <button
             type="button"
             onClick={() => void handleImportSelectedToQuiz()}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-3.5 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-3.5 text-sm font-bold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
           >
             <Import className="h-3.5 w-3.5" aria-hidden="true" />
-            Add Selected to Quiz
+            Add selected to quiz
           </button>
         </div>
       )}
 
       {loading ? (
-        <p className="text-sm text-[#5A6870] dark:text-[#75838A]">Loading question bank...</p>
+        <p className="text-sm text-[#5A6870] dark:text-[#93A0A6]">Loading question bank...</p>
       ) : items.length === 0 ? (
-        <div className="rounded-sm border border-dashed border-[#111B20]/20 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-10 text-center text-sm text-[#5A6870] dark:text-[#75838A]">
+        <div className="rounded-sm border border-dashed border-[#111B20]/20 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-10 text-center text-sm text-[#5A6870] dark:text-[#93A0A6]">
           No questions in the reusable Question Bank yet. Save questions from any quiz or add new
           items above.
         </div>
@@ -431,7 +431,7 @@ export function QuestionBankSection({
                   />
                 )}
                 <div className="flex-1 space-y-1">
-                  <div className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                  <div className="font-mono text-xs text-[#5A6870] dark:text-[#93A0A6]">
                     <span className="font-semibold text-[#0F766E] dark:text-[#66D6CB]">{item.subject}</span>
                     <span aria-hidden="true"> · </span>
                     <span>{item.category}</span>
@@ -440,8 +440,8 @@ export function QuestionBankSection({
                     <span aria-hidden="true"> · </span>
                     <span>{item.isSharedWithCouncil ? 'Shared' : 'Private'}</span>
                   </div>
-                  <p className="text-sm font-medium text-[#111B20] dark:text-[#E8E8DE]">{item.stem}</p>
-                  <p className="text-xs font-mono font-semibold text-[#3F6212] dark:text-[#B9D96B]">
+                  <p className="type-quiz-question text-[#111B20] dark:text-[#E8E8DE]">{item.stem}</p>
+                  <p className="font-mono text-xs font-semibold text-[#3F6212] dark:text-[#B9D96B]">
                     Key: {String.fromCharCode(65 + item.correctOptionIndex)}.{' '}
                     {item.options[item.correctOptionIndex]}
                   </p>
@@ -450,7 +450,7 @@ export function QuestionBankSection({
                   type="button"
                   onClick={() => void handleDeleteBankItem(item.id)}
                   aria-label="Delete bank item"
-                  className="p-2 text-[#5A6870] dark:text-[#75838A] hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                  className="p-2 text-[#5A6870] dark:text-[#93A0A6] hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -463,9 +463,9 @@ export function QuestionBankSection({
                 type="button"
                 disabled={loadingMore}
                 onClick={() => void handleLoadMore()}
-                className="min-h-[38px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] px-5 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-60 transition-colors"
+                className="min-h-[40px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] px-5 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-60 transition-colors"
               >
-                {loadingMore ? 'Loading more...' : 'Load More Questions'}
+                {loadingMore ? 'Loading more...' : 'Load more questions'}
               </button>
             </div>
           )}

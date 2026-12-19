@@ -41,12 +41,12 @@ function GoogleIcon() {
 }
 
 const INPUT_CLASS =
-  'mt-1.5 w-full min-h-[44px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3.5 text-sm text-[#111B20] placeholder-[#5A6870] focus:border-[#0F766E] focus:outline-none transition-colors dark:border-[#75838A]/45 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:placeholder-[#75838A] dark:focus:border-[#66D6CB]';
+  'mt-2 w-full min-h-[46px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3.5 text-sm font-medium text-[#111B20] placeholder-[#5A6870] focus:border-[#0F766E] focus:outline-none transition-colors dark:border-[#75838A]/45 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:placeholder-[#93A0A6] dark:focus:border-[#66D6CB]';
 
-const LABEL_CLASS = 'block text-xs font-semibold text-[#111B20]/85 dark:text-[#E8E8DE]/85';
+const LABEL_CLASS = 'block text-sm font-semibold text-[#111B20]/90 dark:text-[#E8E8DE]/90';
 
 export function LoginPage({ onNavigate }: LoginPageProps) {
-  const { user, login, syncFirebaseUser, registerParticipant } = useAuth();
+  const { user, login, beginManualAuth, endManualAuth, syncFirebaseUser, registerParticipant } = useAuth();
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
 
   // Shared credentials state
@@ -87,6 +87,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
     }
 
     setGoogleBusy(true);
+    beginManualAuth();
     try {
       const outcome = await signInWithGooglePopup();
       if (outcome.status === 'CANCELLED') {
@@ -109,6 +110,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
           : 'Unable to sign in with Google.'
       );
     } finally {
+      endManualAuth();
       setGoogleBusy(false);
     }
   };
@@ -222,26 +224,26 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
               aria-hidden="true"
             />
 
-            <div className="relative z-10 flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.16em] uppercase text-[#B9D96B]">
+            <div className="relative z-10 flex items-center gap-2 text-xs font-semibold text-[#B9D96B]">
               <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>IMA MSN National Council 2026</span>
             </div>
 
             <div className="relative z-10 space-y-6 mt-auto">
-              <div className="space-y-2.5">
-                <h2 className="font-display text-4xl font-extrabold leading-[0.95] uppercase text-[#E8E8DE]">
-                  Step Onto The National Quiz Stage
+              <div className="space-y-3">
+                <h2 className="type-section-title text-[#E8E8DE]">
+                  Step onto the national quiz stage
                 </h2>
-                <p className="text-xs leading-relaxed text-[#E8E8DE]/80">
+                <p className="type-secondary text-[#E8E8DE]/82">
                   Sign in once with Google or your institutional email. Your verified role opens
                   your Participant Arena, Quiz Master Control Room, or Admin Console directly.
                 </p>
               </div>
 
-              <div className="space-y-2 border-t border-[#75838A]/30 pt-4 font-mono text-[11px] uppercase tracking-wider text-[#66D6CB]">
-                <p>01 · Live Host-Synchronized Rounds</p>
+              <div className="space-y-2 border-t border-[#75838A]/30 pt-4 text-xs font-medium text-[#66D6CB]">
+                <p>01 · Live host-synchronized rounds</p>
                 <p>02 · Official IMA MSN Participant ID</p>
-                <p>03 · Instant Verified Scorecards &amp; Rankings</p>
+                <p>03 · Instant verified scorecards &amp; rankings</p>
               </div>
             </div>
           </div>
@@ -250,19 +252,19 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
           <div className="p-6 sm:p-8 lg:col-span-7">
             <div className="flex items-center gap-2 text-[#0F766E] dark:text-[#66D6CB] lg:hidden">
               <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase">
-                IMA MSN National Council 2026 · Unified Access
+              <span className="text-xs font-semibold">
+                IMA MSN National Council 2026 · Unified access
               </span>
             </div>
 
-            <h1 className="mt-2 lg:mt-0 font-display text-3xl sm:text-4xl font-extrabold tracking-tight uppercase text-[#111B20] dark:text-[#E8E8DE]">
+            <h1 className="mt-2 lg:mt-0 type-page-title text-[#111B20] dark:text-[#E8E8DE]">
               {mode === 'login'
-                ? 'Sign In to Portal'
+                ? 'Sign in to portal'
                 : mode === 'register'
-                  ? 'New Participant Registration'
-                  : 'Reset Your Password'}
+                  ? 'New participant registration'
+                  : 'Reset your password'}
             </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-[#3E4D54] dark:text-[#E8E8DE]/75">
+            <p className="mt-2 type-body text-[#3E4D54] dark:text-[#E8E8DE]/78">
               {mode === 'login'
                 ? 'Use Google or your email & password. Access directs automatically to your verified workspace.'
                 : mode === 'register'
@@ -279,7 +281,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   setError(null);
                   setNotice(null);
                 }}
-                className={`relative flex flex-1 min-h-[42px] items-center justify-center gap-1.5 rounded-sm text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
+                className={`relative flex flex-1 min-h-[42px] items-center justify-center gap-1.5 rounded-sm text-sm font-semibold transition-colors whitespace-nowrap ${
                   mode === 'login' || mode === 'reset'
                     ? 'text-[#111B20]'
                     : 'text-[#3E4D54] hover:text-[#111B20] dark:text-[#E8E8DE]/70 dark:hover:text-[#E8E8DE]'
@@ -293,7 +295,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   />
                 )}
                 <span className="relative z-10 inline-flex items-center gap-1.5">
-                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
                   Sign In
                 </span>
               </button>
@@ -304,7 +306,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   setError(null);
                   setNotice(null);
                 }}
-                className={`relative flex flex-1 min-h-[42px] items-center justify-center gap-1.5 rounded-sm text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
+                className={`relative flex flex-1 min-h-[42px] items-center justify-center gap-1.5 rounded-sm text-sm font-semibold transition-colors whitespace-nowrap ${
                   mode === 'register'
                     ? 'text-[#111B20]'
                     : 'text-[#3E4D54] hover:text-[#111B20] dark:text-[#E8E8DE]/70 dark:hover:text-[#E8E8DE]'
@@ -318,7 +320,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   />
                 )}
                 <span className="relative z-10 inline-flex items-center gap-1.5">
-                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <UserPlus className="h-4 w-4" aria-hidden="true" />
                   New Participant
                 </span>
               </button>
@@ -339,7 +341,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
 
                 <div className="relative flex items-center py-0.5">
                   <div className="grow border-t border-[#111B20]/15 dark:border-[#75838A]/30" />
-                  <span className="mx-3 shrink-0 font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                  <span className="mx-3 shrink-0 text-xs font-medium text-[#5A6870] dark:text-[#93A0A6]">
                     or continue with email
                   </span>
                   <div className="grow border-t border-[#111B20]/15 dark:border-[#75838A]/30" />
@@ -428,7 +430,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   <button
                     type="submit"
                     disabled={submitting || googleBusy}
-                    className="mt-1 inline-flex w-full min-h-[46px] items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 active:scale-[0.99] disabled:opacity-60 transition-all"
+                    className="mt-1 inline-flex w-full min-h-[46px] items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-sm font-bold text-[#111B20] hover:brightness-105 active:scale-[0.99] disabled:opacity-60 transition-all"
                   >
                     <span>
                       {submitting
@@ -594,7 +596,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   <button
                     type="submit"
                     disabled={submitting || googleBusy}
-                    className="mt-2 inline-flex w-full min-h-[46px] items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 active:scale-[0.99] disabled:opacity-60 transition-all"
+                    className="mt-2 inline-flex w-full min-h-[46px] items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-sm font-bold text-[#111B20] hover:brightness-105 active:scale-[0.99] disabled:opacity-60 transition-all"
                   >
                     <span>{submitting ? 'Creating Account...' : 'Create Participant Account'}</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -631,7 +633,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="inline-flex w-full min-h-[46px] items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 active:scale-[0.99] disabled:opacity-60 transition-all"
+                    className="inline-flex w-full min-h-[46px] items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-sm font-bold text-[#111B20] hover:brightness-105 active:scale-[0.99] disabled:opacity-60 transition-all"
                   >
                     <Mail className="h-4 w-4" aria-hidden="true" />
                     <span>{submitting ? 'Sending Reset Link...' : 'Send Password Reset Email'}</span>
@@ -644,7 +646,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                       setError(null);
                       setNotice(null);
                     }}
-                    className="w-full min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] hover:border-[#0F766E] transition-colors dark:border-[#75838A]/45 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
+                    className="w-full min-h-[42px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-4 text-sm font-semibold text-[#111B20] hover:border-[#0F766E] transition-colors dark:border-[#75838A]/45 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
                   >
                     Back to Sign In
                   </button>

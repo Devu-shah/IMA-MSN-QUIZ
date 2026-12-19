@@ -189,35 +189,35 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-sm border border-[#3F6212]/40 dark:border-[#B9D96B]/60 bg-[#B9D96B]/20 dark:bg-[#B9D96B]/15 text-[#3F6212] dark:text-[#B9D96B]">
               <Trophy className="h-7 w-7" aria-hidden="true" />
             </div>
-            <div className="space-y-1.5">
-              <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#0F766E] dark:text-[#66D6CB]">
-                Session Concluded
+            <div className="space-y-2">
+              <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+                Session concluded
               </p>
-              <h1 className="font-display text-3xl font-extrabold uppercase text-[#111B20] dark:text-[#E8E8DE]">
-                Live Quiz Session Completed
+              <h1 className="type-page-title text-[#111B20] dark:text-[#E8E8DE]">
+                Live quiz session completed
               </h1>
-              <p className="text-sm text-[#3E4D54] dark:text-[#E8E8DE]/75">
-                The Quiz Master has ended <strong className="text-[#111B20] dark:text-[#E8E8DE]">{quiz.title}</strong>. All your submitted answers
+              <p className="type-body text-[#3E4D54] dark:text-[#E8E8DE]/80">
+                The Quiz Master has ended <strong className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">{quiz.title}</strong>. All your submitted answers
                 have been securely recorded in Cloud Firestore.
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 rounded-sm border border-[#111B20]/12 dark:border-[#75838A]/30 bg-[#F4F5EF] dark:bg-[#111B20] p-4 text-left text-xs">
+            <div className="grid grid-cols-2 gap-4 rounded-sm border border-[#111B20]/12 dark:border-[#75838A]/30 bg-[#F4F5EF] dark:bg-[#111B20] p-4 text-left">
               <div>
-                <span className="text-[#5A6870] dark:text-[#75838A] block">Participant ID</span>
-                <span className="font-mono font-bold text-[#0F766E] dark:text-[#66D6CB]">
+                <span className="type-meta text-[#5A6870] dark:text-[#93A0A6] block">Participant ID</span>
+                <span className="font-mono text-sm font-semibold text-[#0F766E] dark:text-[#66D6CB]">
                   {activeData.participantId}
                 </span>
               </div>
               <div>
-                <span className="text-[#5A6870] dark:text-[#75838A] block">Questions Answered</span>
-                <span className="font-mono font-bold text-[#3F6212] dark:text-[#B9D96B] tabular-nums">
+                <span className="type-meta text-[#5A6870] dark:text-[#93A0A6] block">Questions answered</span>
+                <span className="font-mono text-sm font-semibold text-[#3F6212] dark:text-[#B9D96B] tabular-nums">
                   {activeData.myAnsweredQuestionIds.length} / {activeData.totalQuestions}
                 </span>
               </div>
             </div>
 
-            <p className="text-xs leading-relaxed text-[#5A6870] dark:text-[#E8E8DE]/70">
+            <p className="type-secondary leading-relaxed text-[#5A6870] dark:text-[#E8E8DE]/75">
               Official final scores and published rankings will appear in your Participant Portal
               once approved by the IMA MSN National Council 2026 Administrator.
             </p>
@@ -225,7 +225,7 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
             <button
               type="button"
               onClick={exitAndReleaseFullscreen}
-              className="w-full min-h-[48px] rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all"
+              className="w-full min-h-[48px] rounded-sm bg-[#B9D96B] px-5 text-sm font-bold text-[#111B20] hover:brightness-105 transition-all"
             >
               Return to Participant Portal
             </button>
@@ -287,29 +287,29 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
       <header className="sticky top-0 z-30 border-b border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#EAECE4] dark:bg-[#0C1317]">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
-            <p className="truncate font-display text-lg font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]">
+            <p className="truncate font-display text-lg sm:text-xl font-semibold leading-tight text-[#111B20] dark:text-[#E8E8DE]">
               {quiz.title}
             </p>
-            <p className="font-mono text-[11px] text-[#0F766E] dark:text-[#66D6CB] truncate">
+            <p className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB] truncate tabular-nums">
               {activeData.participantId} ·{' '}
               {currentQuestion
                 ? `Q${liveState.currentQuestionIndex + 1}/${activeData.totalQuestions}`
-                : 'Live Waiting Room'}
+                : 'Waiting room'}
             </p>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
             {currentQuestion && liveState.stage !== 'WAITING_ROOM' && (
               <div className={`text-right ${timerCritical ? 'animate-pulse' : ''}`}>
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                <p className="font-sans text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
                   {liveState.responsesLocked
                     ? 'Locked'
                     : liveState.timerStatus === 'PAUSED'
                       ? 'Paused'
-                      : 'Time Left'}
+                      : 'Time left'}
                 </p>
                 <p
-                  className={`font-mono text-xl font-extrabold tabular-nums ${
+                  className={`font-mono text-xl font-semibold leading-tight tabular-nums ${
                     timerUrgent
                       ? 'text-rose-600 dark:text-rose-400'
                       : timerWarning
@@ -326,9 +326,9 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
               <button
                 type="button"
                 onClick={exitAndReleaseFullscreen}
-                className="min-h-[38px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/45 bg-white dark:bg-[#172329] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] whitespace-nowrap transition-colors"
+                className="min-h-[40px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/45 bg-white dark:bg-[#172329] px-4 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] whitespace-nowrap transition-colors"
               >
-                Leave Room
+                Leave room
               </button>
             )}
           </div>
@@ -353,7 +353,7 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
         {/* Unobtrusive Security & Integrity Strip */}
         <div
           aria-live="polite"
-          className="border-t border-[#111B20]/10 dark:border-[#75838A]/20 bg-[#F4F5EF] dark:bg-[#111B20] px-4 py-1.5 text-[11px] text-[#5A6870] dark:text-[#75838A]"
+          className="border-t border-[#111B20]/10 dark:border-[#75838A]/20 bg-[#F4F5EF] dark:bg-[#111B20] px-4 py-1.5 text-xs text-[#5A6870] dark:text-[#93A0A6]"
         >
           <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
@@ -439,9 +439,9 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
-              className="rounded-sm border border-[#3F6212] dark:border-[#B9D96B] bg-[#B9D96B]/20 dark:bg-[#172329] px-5 py-3 text-center font-mono text-xs font-bold uppercase tracking-[0.18em] text-[#3F6212] dark:text-[#B9D96B]"
+              className="rounded-sm border border-[#3F6212] dark:border-[#B9D96B] bg-[#B9D96B]/20 dark:bg-[#172329] px-5 py-3 text-center font-sans text-sm font-semibold text-[#3F6212] dark:text-[#B9D96B]"
             >
-              Broadcast Live — Quiz Master Has Released Question 01
+              Broadcast live — Quiz Master has released Question 01
             </motion.div>
           )}
         </AnimatePresence>
@@ -503,7 +503,7 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
                 <button
                   type="button"
                   onClick={() => void integrity.requestFullscreen()}
-                  className="min-h-[34px] rounded-sm bg-[#B9D96B] px-3 text-xs font-bold uppercase text-[#111B20]"
+                  className="min-h-[34px] rounded-sm bg-[#B9D96B] px-3 text-xs font-bold text-[#111B20]"
                 >
                   Return to Fullscreen
                 </button>
@@ -549,61 +549,61 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
             className="relative overflow-hidden rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-6 sm:p-8 space-y-6 shadow-sm"
           >
-            <div className="space-y-2">
-              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB]">
+            <div className="space-y-2.5">
+              <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
                 {quiz.organizingCommittee} · {quiz.category}
               </p>
-              <h1 className="font-display text-3xl font-extrabold uppercase text-[#111B20] dark:text-[#E8E8DE]">
+              <h1 className="type-page-title text-[#111B20] dark:text-[#E8E8DE]">
                 {quiz.title}
               </h1>
               {quiz.shortDescription && (
-                <p className="text-sm text-[#3E4D54] dark:text-[#E8E8DE]/75">{quiz.shortDescription}</p>
+                <p className="type-body text-[#3E4D54] dark:text-[#E8E8DE]/80">{quiz.shortDescription}</p>
               )}
             </div>
 
-            <div className="grid grid-cols-1 gap-3 rounded-sm border border-[#111B20]/12 dark:border-[#75838A]/30 bg-[#F4F5EF] dark:bg-[#111B20] p-4 sm:grid-cols-3 text-xs">
+            <div className="grid grid-cols-1 gap-4 rounded-sm border border-[#111B20]/12 dark:border-[#75838A]/30 bg-[#F4F5EF] dark:bg-[#111B20] p-4 sm:grid-cols-3">
               <div>
-                <span className="text-[#5A6870] dark:text-[#75838A] block">Session Status</span>
-                <span className="font-semibold text-[#3F6212] dark:text-[#B9D96B]">
+                <span className="type-meta text-[#5A6870] dark:text-[#93A0A6] block">Session status</span>
+                <span className="text-sm font-semibold text-[#3F6212] dark:text-[#B9D96B]">
                   {liveState.status === 'LIVE'
-                    ? 'Quiz Master Has Started Session'
-                    : 'Waiting for Quiz Master to Start'}
+                    ? 'Quiz Master has started session'
+                    : 'Waiting for Quiz Master to start'}
                 </span>
               </div>
               <div>
-                <span className="text-[#5A6870] dark:text-[#75838A] block">Scheduled Start</span>
-                <span className="font-mono font-semibold text-[#111B20] dark:text-[#E8E8DE] tabular-nums">
-                  {quiz.quizStartsAt ? new Date(quiz.quizStartsAt).toLocaleString() : 'Live Schedule'}
+                <span className="type-meta text-[#5A6870] dark:text-[#93A0A6] block">Scheduled start</span>
+                <span className="font-mono text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE] tabular-nums">
+                  {quiz.quizStartsAt ? new Date(quiz.quizStartsAt).toLocaleString() : 'Live schedule'}
                 </span>
               </div>
               <div>
-                <span className="text-[#5A6870] dark:text-[#75838A] block">Connected Participants</span>
-                <span className="inline-flex items-center gap-1.5 font-mono font-bold text-[#0F766E] dark:text-[#66D6CB] tabular-nums">
+                <span className="type-meta text-[#5A6870] dark:text-[#93A0A6] block">Connected participants</span>
+                <span className="inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-[#0F766E] dark:text-[#66D6CB] tabular-nums">
                   <Users className="h-3.5 w-3.5" aria-hidden="true" />
                   {activeData.connectedParticipantCount}
                 </span>
               </div>
             </div>
 
-            <div className="rounded-sm border border-[#0F766E]/30 dark:border-[#66D6CB]/35 bg-[#EAECE4] dark:bg-[#0C1317] p-6 text-center space-y-3">
+            <div className="rounded-sm border border-[#0F766E]/30 dark:border-[#66D6CB]/35 bg-[#EAECE4] dark:bg-[#0C1317] p-6 sm:p-8 text-center space-y-3">
               <NeuralAtlasIllustration className="mx-auto w-full max-w-[200px] opacity-65" />
               <div className="flex items-center justify-center gap-2 text-[#3F6212] dark:text-[#B9D96B]">
                 <Clock className="h-4 w-4" aria-hidden="true" />
-                <h2 className="font-display text-2xl font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]">
+                <h2 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
                   {liveState.status === 'LIVE'
-                    ? 'Connected — Standing By For Question 1'
-                    : 'Checked In To Live Waiting Room'}
+                    ? 'Connected — standing by for Question 1'
+                    : 'Checked in to live waiting room'}
                 </h2>
               </div>
-              <p className="mx-auto max-w-md text-xs leading-relaxed text-[#3E4D54] dark:text-[#E8E8DE]/75">
+              <p className="mx-auto max-w-md type-secondary leading-relaxed text-[#3E4D54] dark:text-[#E8E8DE]/80">
                 Stay on this screen. Questions are controlled live by the Quiz Master and will
                 appear automatically the moment they are released.
               </p>
             </div>
 
             {quiz.instructions && (
-              <div className="space-y-1 text-xs text-[#3E4D54] dark:text-[#E8E8DE]/75 border-t border-[#111B20]/12 dark:border-[#75838A]/25 pt-4">
-                <p className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">Quiz Instructions</p>
+              <div className="space-y-1.5 type-secondary text-[#3E4D54] dark:text-[#E8E8DE]/80 border-t border-[#111B20]/12 dark:border-[#75838A]/25 pt-4">
+                <p className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">Quiz instructions</p>
                 <p className="leading-relaxed">{quiz.instructions}</p>
               </div>
             )}
@@ -615,10 +615,10 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-5 sm:p-7 space-y-5 shadow-sm"
+            className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-6 sm:p-8 space-y-6 shadow-sm"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#111B20]/12 dark:border-[#75838A]/25 pb-3 text-xs">
-              <span className="font-mono font-bold uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB] tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#111B20]/12 dark:border-[#75838A]/25 pb-3.5 text-xs">
+              <span className="font-mono font-semibold text-[#0F766E] dark:text-[#66D6CB] tabular-nums">
                 Question {String(liveState.currentQuestionIndex + 1).padStart(2, '0')} /{' '}
                 {String(activeData.totalQuestions).padStart(2, '0')}
               </span>
@@ -629,10 +629,10 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
                 <span
                   className={
                     timerUrgent
-                      ? 'font-bold text-rose-600 dark:text-rose-400'
+                      ? 'font-semibold text-rose-600 dark:text-rose-400'
                       : timerWarning
-                        ? 'font-bold text-amber-700 dark:text-amber-300'
-                        : 'font-bold text-[#111B20] dark:text-[#E8E8DE]'
+                        ? 'font-semibold text-amber-700 dark:text-amber-300'
+                        : 'font-semibold text-[#111B20] dark:text-[#E8E8DE]'
                   }
                 >
                   {formatClock(remainingMs)}
@@ -640,7 +640,7 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
               </div>
             </div>
 
-            <h2 className="text-base font-medium leading-relaxed text-[#111B20] dark:text-[#E8E8DE] sm:text-xl">
+            <h2 className="type-quiz-question text-[#111B20] dark:text-[#E8E8DE]">
               {currentQuestion.stem}
             </h2>
 
@@ -700,7 +700,7 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
                     disabled={!canInteractWithOptions}
                     whileTap={canInteractWithOptions ? { scale: 0.99 } : undefined}
                     onClick={() => setSelectedIdx(idx)}
-                    className={`relative overflow-hidden flex w-full min-h-[58px] items-center gap-3.5 rounded-sm border px-4 py-3.5 text-left text-sm sm:text-base transition-colors focus-visible:outline-2 focus-visible:outline-[#0F766E] dark:focus-visible:outline-[#66D6CB] ${
+                    className={`type-quiz-option relative overflow-hidden flex w-full min-h-[58px] items-center gap-3.5 rounded-sm border px-4 py-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#0F766E] dark:focus-visible:outline-[#66D6CB] ${
                       isRevealedCorrect
                         ? 'border-[#3F6212] dark:border-[#B9D96B] bg-[#B9D96B]/25 dark:bg-[#B9D96B]/15 text-[#111B20] dark:text-[#E8E8DE] font-semibold'
                         : isRevealedWrongPick
@@ -724,7 +724,7 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
                       />
                     )}
                     <span
-                      className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-sm font-mono text-xs font-bold transition-colors ${
+                      className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-sm font-mono text-xs font-semibold transition-colors ${
                         isRevealedCorrect
                           ? 'bg-[#B9D96B] text-[#111B20]'
                           : isRevealedWrongPick
@@ -736,9 +736,9 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
                     >
                       {String.fromCharCode(65 + idx)}
                     </span>
-                    <span className="relative flex-1 leading-snug">{optText}</span>
+                    <span className="relative flex-1 leading-relaxed">{optText}</span>
                     {revealedAnswer && (
-                      <span className="relative font-mono text-xs font-semibold tabular-nums text-[#3E4D54] dark:text-[#E8E8DE]/80">
+                      <span className="relative font-mono text-xs font-semibold tabular-nums text-[#3E4D54] dark:text-[#E8E8DE]/85">
                         {distPct}%
                       </span>
                     )}
@@ -773,7 +773,7 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
                       </>
                     ) : (
                       <>
-                        <Lock className="h-4 w-4 text-[#5A6870] dark:text-[#75838A]" aria-hidden="true" />
+                        <Lock className="h-4 w-4 text-[#5A6870] dark:text-[#93A0A6]" aria-hidden="true" />
                         No Answer Submitted — Correct Option is{' '}
                         {String.fromCharCode(65 + revealedAnswer.correctOptionIndex)}
                       </>
@@ -788,17 +788,17 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
                 </div>
 
                 {revealedAnswer.explanation && (
-                  <div className="rounded-sm border border-[#0F766E]/30 dark:border-[#66D6CB]/35 bg-[#F4F5EF] dark:bg-[#111B20] p-4 text-xs space-y-1">
-                    <p className="font-mono uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB]">
-                      Clinical Explanation
+                  <div className="rounded-sm border border-[#0F766E]/30 dark:border-[#66D6CB]/35 bg-[#F4F5EF] dark:bg-[#111B20] p-4 sm:p-5 space-y-1.5">
+                    <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+                      Clinical explanation
                     </p>
-                    <p className="leading-relaxed text-[#3E4D54] dark:text-[#E8E8DE]/85">
+                    <p className="type-secondary leading-relaxed text-[#3E4D54] dark:text-[#E8E8DE]/85">
                       {revealedAnswer.explanation}
                     </p>
                   </div>
                 )}
 
-                <p className="text-center font-mono text-xs text-[#5A6870] dark:text-[#75838A]">
+                <p className="text-center type-secondary text-[#5A6870] dark:text-[#93A0A6]">
                   Waiting for the Quiz Master to release the next question...
                 </p>
               </div>
@@ -809,9 +809,9 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
               >
                 <div className="inline-flex items-center gap-1.5 text-sm font-bold text-[#3F6212] dark:text-[#B9D96B]">
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  <span>Answer Submitted &amp; Locked</span>
+                  <span>Answer submitted &amp; locked</span>
                 </div>
-                <p className="text-xs text-[#3E4D54] dark:text-[#E8E8DE]/75">
+                <p className="type-secondary text-[#3E4D54] dark:text-[#E8E8DE]/80">
                   Recorded on server ({(myCurrentResponse!.responseTimeMs / 1000).toFixed(1)}s).
                   Standing by for the Quiz Master to lock responses or advance...
                 </p>
@@ -819,7 +819,7 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
             ) : liveState.responsesLocked || remainingMs === 0 ? (
               <div
                 role="status"
-                className="flex items-center justify-center gap-2 rounded-sm border border-amber-500/40 bg-amber-50 dark:border-amber-400/50 dark:bg-[#111B20] px-4 py-3.5 text-xs font-semibold text-amber-900 dark:text-amber-200"
+                className="flex items-center justify-center gap-2 rounded-sm border border-amber-500/40 bg-amber-50 dark:border-amber-400/50 dark:bg-[#111B20] px-4 py-3.5 text-sm font-semibold text-amber-900 dark:text-amber-200"
               >
                 <Lock className="h-4 w-4 text-amber-700 dark:text-amber-300" aria-hidden="true" />
                 <span>Responses locked for this question. Waiting for the Quiz Master...</span>
@@ -834,18 +834,18 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
         <footer className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#EAECE4]/95 dark:bg-[#0C1317]/95 backdrop-blur-sm px-4 py-3">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
             {hasSubmittedCurrent ? (
-              <p className="w-full text-center font-mono text-xs font-semibold text-[#3F6212] dark:text-[#B9D96B]">
-                Submission Confirmed · Waiting for Next Question
+              <p className="w-full text-center text-sm font-semibold text-[#3F6212] dark:text-[#B9D96B]">
+                Submission confirmed · Waiting for next question
               </p>
             ) : (
               <button
                 type="button"
                 disabled={!canInteractWithOptions || selectedIdx === null || submitting}
                 onClick={() => void handleSubmitAnswer()}
-                className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 disabled:opacity-35 transition-all"
+                className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-5 text-sm font-bold text-[#111B20] hover:brightness-105 disabled:opacity-35 transition-all"
               >
                 <Send className="h-4 w-4" aria-hidden="true" />
-                {submitting ? 'Submitting Answer...' : 'Lock In & Submit Answer'}
+                {submitting ? 'Submitting answer...' : 'Lock in & submit answer'}
               </button>
             )}
           </div>

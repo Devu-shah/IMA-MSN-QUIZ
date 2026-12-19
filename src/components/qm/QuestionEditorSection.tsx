@@ -178,23 +178,23 @@ export function QuestionEditorSection({
         className="lg:col-span-2 rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 space-y-4 self-start shadow-sm"
       >
         <div className="flex items-center justify-between border-b border-[#111B20]/12 dark:border-[#75838A]/25 pb-3">
-          <h3 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-            {editingId ? 'Edit MCQ Question' : 'Add New MCQ Question'}
+          <h3 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+            {editingId ? 'Edit MCQ question' : 'Add new MCQ question'}
           </h3>
           {editingId && (
             <button
               type="button"
               onClick={resetForm}
-              className="text-xs font-medium text-[#0F766E] dark:text-[#66D6CB] hover:underline"
+              className="text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB] hover:underline"
             >
-              Cancel Edit
+              Cancel edit
             </button>
           )}
         </div>
 
         <div>
-          <label htmlFor="q-stem" className="block font-mono text-[11px] font-semibold tracking-wider uppercase text-[#5A6870] dark:text-[#A6B1B6]">
-            Question Stem *
+          <label htmlFor="q-stem" className="block font-sans text-xs font-semibold text-[#3E4D54] dark:text-[#C5CFD4]">
+            Question stem *
           </label>
           <textarea
             id="q-stem"
@@ -203,14 +203,14 @@ export function QuestionEditorSection({
             value={stem}
             onChange={(e) => setStem(e.target.value)}
             placeholder="Enter the clinical vignette or question stem..."
-            className="mt-1 w-full rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] p-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
+            className="mt-1.5 w-full rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] p-3 text-sm leading-relaxed text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#93A0A6] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
           />
         </div>
 
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-[11px] font-semibold tracking-wider uppercase text-[#5A6870] dark:text-[#A6B1B6]">
-              Answer Options (Select Correct Key) *
+            <span className="font-sans text-xs font-semibold text-[#3E4D54] dark:text-[#C5CFD4]">
+              Answer options (select correct key) *
             </span>
             {options.length < 6 && (
               <button
@@ -237,7 +237,7 @@ export function QuestionEditorSection({
                 className={`w-5 font-mono text-xs font-bold ${
                   correctOptionIndex === idx
                     ? 'text-[#3F6212] dark:text-[#B9D96B]'
-                    : 'text-[#5A6870] dark:text-[#75838A]'
+                    : 'text-[#5A6870] dark:text-[#93A0A6]'
                 }`}
               >
                 {String.fromCharCode(65 + idx)}.
@@ -266,7 +266,7 @@ export function QuestionEditorSection({
                       setCorrectOptionIndex(0);
                     }
                   }}
-                  className="p-2 text-[#5A6870] dark:text-[#75838A] hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                  className="p-2 text-[#5A6870] dark:text-[#93A0A6] hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -277,7 +277,7 @@ export function QuestionEditorSection({
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="q-marks" className="block font-mono text-[11px] font-semibold tracking-wider uppercase text-[#5A6870] dark:text-[#A6B1B6]">
+            <label htmlFor="q-marks" className="block font-sans text-xs font-semibold text-[#3E4D54] dark:text-[#C5CFD4]">
               Marks
             </label>
             <input
@@ -291,7 +291,7 @@ export function QuestionEditorSection({
             />
           </div>
           <div>
-            <label htmlFor="q-timer" className="block font-mono text-[11px] font-semibold tracking-wider uppercase text-[#5A6870] dark:text-[#A6B1B6]">
+            <label htmlFor="q-timer" className="block font-sans text-xs font-semibold text-[#3E4D54] dark:text-[#C5CFD4]">
               Timer (seconds)
             </label>
             <input
@@ -307,8 +307,8 @@ export function QuestionEditorSection({
         </div>
 
         <div>
-          <label htmlFor="q-image" className="block font-mono text-[11px] font-semibold tracking-wider uppercase text-[#5A6870] dark:text-[#A6B1B6]">
-            Optional Clinical Image URL (HTTPS or Google Drive)
+          <label htmlFor="q-image" className="block font-sans text-xs font-semibold text-[#3E4D54] dark:text-[#C5CFD4]">
+            Optional clinical image URL (HTTPS or Google Drive)
           </label>
           <input
             id="q-image"
@@ -321,8 +321,8 @@ export function QuestionEditorSection({
         </div>
 
         <div>
-          <label htmlFor="q-expl" className="block font-mono text-[11px] font-semibold tracking-wider uppercase text-[#5A6870] dark:text-[#A6B1B6]">
-            Answer Explanation (Isolated answer_keys)
+          <label htmlFor="q-expl" className="block font-sans text-xs font-semibold text-[#3E4D54] dark:text-[#C5CFD4]">
+            Answer explanation (isolated answer_keys)
           </label>
           <textarea
             id="q-expl"
@@ -330,28 +330,28 @@ export function QuestionEditorSection({
             value={explanation}
             onChange={(e) => setExplanation(e.target.value)}
             placeholder="Shown only when authorized by the answer disclosure policy."
-            className="mt-1 w-full rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] p-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
+            className="mt-1.5 w-full rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] p-3 text-sm leading-relaxed text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#93A0A6] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
           />
         </div>
 
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-xs font-bold tracking-[0.12em] uppercase text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
+          className="inline-flex w-full min-h-[44px] items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-sm font-bold text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
-          {saving ? 'Saving...' : editingId ? 'Update Question' : 'Add Question to Examination'}
+          {saving ? 'Saving...' : editingId ? 'Update question' : 'Add question to exam'}
         </button>
       </form>
 
       {/* Authored Questions List */}
       <div className="lg:col-span-3 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <div>
-            <h3 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-              Examination Questions ({questions.length})
+            <h3 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+              Examination questions ({questions.length})
             </h3>
-            <p className="text-xs text-[#5A6870] dark:text-[#75838A]">
+            <p className="type-secondary text-[#5A6870] dark:text-[#93A0A6]">
               Answer keys are strictly separated from participant question payloads.
             </p>
           </div>
@@ -362,16 +362,16 @@ export function QuestionEditorSection({
                 setPreviewIdx(0);
                 setPreviewOpen(true);
               }}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-white dark:bg-[#172329] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] hover:text-[#0F766E] dark:hover:text-[#66D6CB] transition-colors"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-white dark:bg-[#172329] px-3.5 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] hover:text-[#0F766E] dark:hover:text-[#66D6CB] transition-colors shrink-0"
             >
               <Eye className="h-4 w-4" aria-hidden="true" />
-              Preview Exam
+              Preview exam
             </button>
           )}
         </div>
 
         {questions.length === 0 ? (
-          <div className="rounded-sm border border-dashed border-[#111B20]/20 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-10 text-center text-sm text-[#5A6870] dark:text-[#75838A]">
+          <div className="rounded-sm border border-dashed border-[#111B20]/20 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-10 text-center text-sm text-[#5A6870] dark:text-[#93A0A6]">
             No questions authored yet. Add your first MCQ using the editor or import from the
             Question Bank.
           </div>
@@ -387,7 +387,7 @@ export function QuestionEditorSection({
                     <div className="text-xs text-[#0F766E] dark:text-[#66D6CB] font-mono tabular-nums font-semibold">
                       Q{index + 1} · {q.marks} marks · {q.timerSeconds}s
                     </div>
-                    <p className="text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE]">{q.stem}</p>
+                    <p className="type-quiz-question text-[#111B20] dark:text-[#E8E8DE]">{q.stem}</p>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
@@ -411,23 +411,23 @@ export function QuestionEditorSection({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-sm">
                   {q.options.map((opt, optIdx) => {
                     const isCorrect = optIdx === q.correctOptionIndex;
                     return (
                       <div
                         key={optIdx}
-                        className={`rounded-sm border px-3 py-2 ${
+                        className={`rounded-sm border px-3 py-2 leading-snug ${
                           isCorrect
                             ? 'border-[#3F6212] dark:border-[#B9D96B] bg-[#B9D96B]/20 dark:bg-[#B9D96B]/12 text-[#3F6212] dark:text-[#B9D96B] font-semibold'
                             : 'border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#F4F5EF] dark:bg-[#111B20] text-[#111B20] dark:text-[#E8E8DE]'
                         }`}
                       >
-                        <span className="font-mono mr-1.5">
+                        <span className="font-mono text-xs mr-1.5">
                           {String.fromCharCode(65 + optIdx)}.
                         </span>
                         {opt}
-                        {isCorrect && <span className="ml-2 font-mono text-[10px] uppercase">(Correct Key)</span>}
+                        {isCorrect && <span className="ml-2 font-sans text-xs font-semibold">(Correct key)</span>}
                       </div>
                     );
                   })}
@@ -488,12 +488,12 @@ export function QuestionEditorSection({
           aria-label="Examination preview"
         >
           <div className="w-full max-w-2xl rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-white dark:bg-[#172329] p-6 space-y-5 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#111B20]/12 dark:border-[#75838A]/25 pb-3">
+            <div className="flex items-center justify-between border-b border-[#111B20]/12 dark:border-[#75838A]/25 pb-3.5">
               <div>
-                <p className="font-mono text-[11px] font-medium tracking-[0.12em] uppercase text-[#0F766E] dark:text-[#66D6CB]">
-                  Participant View Preview
+                <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+                  Participant view preview
                 </p>
-                <h3 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
+                <h3 className="type-card-title text-[#111B20] dark:text-[#E8E8DE] mt-0.5">
                   {quiz.title}
                 </h3>
               </div>
@@ -501,14 +501,14 @@ export function QuestionEditorSection({
                 type="button"
                 onClick={() => setPreviewOpen(false)}
                 aria-label="Close examination preview"
-                className="p-2 rounded-sm text-[#5A6870] dark:text-[#75838A] hover:bg-[#F4F5EF] dark:hover:bg-[#111B20] hover:text-[#111B20] dark:hover:text-[#E8E8DE]"
+                className="p-2 rounded-sm text-[#5A6870] dark:text-[#93A0A6] hover:bg-[#F4F5EF] dark:hover:bg-[#111B20] hover:text-[#111B20] dark:hover:text-[#E8E8DE]"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
             <div className="space-y-4">
-              <div className="flex items-center justify-between text-xs font-mono text-[#5A6870] dark:text-[#75838A]">
+              <div className="flex items-center justify-between text-xs font-mono text-[#5A6870] dark:text-[#93A0A6] tabular-nums">
                 <span>
                   Question {previewIdx + 1} of {questions.length}
                 </span>
@@ -516,7 +516,7 @@ export function QuestionEditorSection({
                   {questions[previewIdx].marks} marks · {questions[previewIdx].timerSeconds}s
                 </span>
               </div>
-              <p className="text-base font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+              <p className="type-quiz-question text-[#111B20] dark:text-[#E8E8DE]">
                 {questions[previewIdx].stem}
               </p>
               {questions[previewIdx].imageUrl && (
@@ -527,13 +527,13 @@ export function QuestionEditorSection({
                   className="max-h-56 rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 object-contain"
                 />
               )}
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {questions[previewIdx].options.map((opt, i) => (
                   <div
                     key={i}
-                    className="min-h-[48px] flex items-center rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-sm text-[#111B20] dark:text-[#E8E8DE]"
+                    className="type-quiz-option min-h-[50px] flex items-center rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-4 py-3 text-[#111B20] dark:text-[#E8E8DE]"
                   >
-                    <span className="mr-3 font-mono font-semibold text-[#0F766E] dark:text-[#66D6CB]">
+                    <span className="mr-3 font-mono text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB]">
                       {String.fromCharCode(65 + i)}.
                     </span>
                     {opt}
@@ -547,7 +547,7 @@ export function QuestionEditorSection({
                 type="button"
                 disabled={previewIdx === 0}
                 onClick={() => setPreviewIdx((i) => Math.max(0, i - 1))}
-                className="min-h-[40px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] disabled:opacity-40"
+                className="min-h-[42px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] disabled:opacity-40"
               >
                 Previous
               </button>
@@ -555,9 +555,9 @@ export function QuestionEditorSection({
                 type="button"
                 disabled={previewIdx >= questions.length - 1}
                 onClick={() => setPreviewIdx((i) => Math.min(questions.length - 1, i + 1))}
-                className="min-h-[40px] rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-40"
+                className="min-h-[42px] rounded-sm bg-[#B9D96B] px-4 text-sm font-bold text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-40"
               >
-                Next Question
+                Next question
               </button>
             </div>
           </div>

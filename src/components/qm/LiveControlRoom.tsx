@@ -152,7 +152,7 @@ export function LiveControlRoom({
 
   if (!snapshot || !liveState) {
     return (
-      <div className="rounded-sm border border-[#111B20]/15 bg-white p-10 text-center text-sm text-[#5A6870] dark:border-[#75838A]/30 dark:bg-[#172329] dark:text-[#75838A]">
+      <div className="rounded-sm border border-[#111B20]/15 bg-white p-10 text-center text-sm text-[#5A6870] dark:border-[#75838A]/30 dark:bg-[#172329] dark:text-[#93A0A6]">
         Connecting to Live Quiz Control Room...
       </div>
     );
@@ -172,15 +172,15 @@ export function LiveControlRoom({
   const stageLabel =
     liveState.stage === 'WAITING_ROOM'
       ? isLive
-        ? 'LIVE · WAITING TO RELEASE Q1'
-        : 'WAITING ROOM · STANDBY'
+        ? 'Live · Waiting to release Q1'
+        : 'Waiting room · Standby'
       : liveState.stage === 'QUESTION_LIVE'
-        ? `QUESTION ${liveState.currentQuestionIndex + 1} OF ${totalQuestions} · LIVE`
+        ? `Question ${liveState.currentQuestionIndex + 1} of ${totalQuestions} · Live`
         : liveState.stage === 'RESPONSES_LOCKED'
-          ? `QUESTION ${liveState.currentQuestionIndex + 1} · RESPONSES LOCKED`
+          ? `Question ${liveState.currentQuestionIndex + 1} · Responses locked`
           : liveState.stage === 'ANSWER_REVEALED'
-            ? `QUESTION ${liveState.currentQuestionIndex + 1} · ANSWER REVEALED`
-            : 'SESSION ENDED';
+            ? `Question ${liveState.currentQuestionIndex + 1} · Answer revealed`
+            : 'Session ended';
 
   return (
     <div className="space-y-5">
@@ -201,13 +201,13 @@ export function LiveControlRoom({
         />
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tracking-[0.12em] uppercase text-[#5A6870] dark:text-[#75838A]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#5A6870] dark:text-[#93A0A6]">
               <span className="font-semibold text-[#0F766E] dark:text-[#66D6CB]">
                 {stageLabel}
               </span>
               <span aria-hidden="true">·</span>
-              <span>
-                SYNC:{' '}
+              <span className="font-mono text-[11px]">
+                Sync:{' '}
                 <strong
                   className={
                     connectionStatus === 'CONNECTED'
@@ -215,44 +215,44 @@ export function LiveControlRoom({
                       : 'text-amber-600 dark:text-amber-400'
                   }
                 >
-                  {connectionStatus === 'CONNECTED' ? 'CONNECTED' : connectionStatus}
+                  {connectionStatus === 'CONNECTED' ? 'Connected' : connectionStatus}
                 </strong>
               </span>
             </div>
-            <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] sm:text-2xl dark:text-[#E8E8DE]">
+            <h2 className="type-card-title text-[#111B20] sm:text-2xl dark:text-[#E8E8DE]">
               {snapshot.quiz.title}
             </h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-5 rounded-sm border border-[#111B20]/15 bg-white px-4 py-2 text-xs dark:border-[#75838A]/30 dark:bg-[#172329]">
+            <div className="flex items-center gap-5 rounded-sm border border-[#111B20]/15 bg-white px-4 py-2.5 text-xs dark:border-[#75838A]/30 dark:bg-[#172329]">
               <div>
-                <span className="block font-mono text-[10px] tracking-[0.12em] uppercase text-[#5A6870] dark:text-[#75838A]">
+                <span className="block text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
                   Connected
                 </span>
-                <span className="font-mono text-base font-bold tabular-nums text-[#0F766E] dark:text-[#66D6CB]">
+                <span className="type-stat text-lg text-[#0F766E] dark:text-[#66D6CB]">
                   {snapshot.connectedParticipantCount}
-                  <span className="text-xs font-normal text-[#5A6870] dark:text-[#75838A]">
+                  <span className="font-mono text-xs font-normal text-[#5A6870] dark:text-[#93A0A6]">
                     /{snapshot.registeredParticipantCount}
                   </span>
                 </span>
               </div>
               <div className="h-7 w-px bg-[#111B20]/15 dark:bg-[#75838A]/25" aria-hidden="true" />
               <div>
-                <span className="block font-mono text-[10px] tracking-[0.12em] uppercase text-[#5A6870] dark:text-[#75838A]">
+                <span className="block text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
                   Submitted
                 </span>
-                <span className="font-mono text-base font-bold tabular-nums text-[#111B20] dark:text-[#E8E8DE]">
+                <span className="type-stat text-lg text-[#111B20] dark:text-[#E8E8DE]">
                   {submittedCount}
                 </span>
               </div>
               <div className="h-7 w-px bg-[#111B20]/15 dark:bg-[#75838A]/25" aria-hidden="true" />
               <div>
-                <span className="block font-mono text-[10px] tracking-[0.12em] uppercase text-[#5A6870] dark:text-[#75838A]">
+                <span className="block text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
                   Countdown
                 </span>
                 <span
-                  className={`font-mono text-lg font-bold tabular-nums ${
+                  className={`font-mono text-lg font-semibold tabular-nums ${
                     liveState.timerStatus === 'RUNNING' && remainingMs <= 10_000
                       ? 'text-rose-600 dark:text-rose-400'
                       : 'text-[#3F6212] dark:text-[#B9D96B]'
@@ -268,10 +268,10 @@ export function LiveControlRoom({
                 type="button"
                 onClick={() => setProjectionMode(false)}
                 aria-label="Exit stage projection view and return to Host Control Panel"
-                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-sm border border-[#111B20]/25 bg-white px-4 text-xs font-semibold tracking-[0.1em] uppercase text-[#111B20] hover:border-[#0F766E] hover:text-[#0F766E] whitespace-nowrap shrink-0 transition-colors dark:border-[#75838A]/40 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:text-[#66D6CB]"
+                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-sm border border-[#111B20]/25 bg-white px-4 text-sm font-semibold text-[#111B20] hover:border-[#0F766E] hover:text-[#0F766E] whitespace-nowrap shrink-0 transition-colors dark:border-[#75838A]/40 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:text-[#66D6CB]"
               >
                 <Minimize2 className="h-4 w-4" aria-hidden="true" />
-                Exit Stage View
+                Exit stage view
               </button>
             )}
           </div>
@@ -326,13 +326,13 @@ export function LiveControlRoom({
           ) : liveState.stage === 'WAITING_ROOM' ? (
             <section className="rounded-sm border border-[#111B20]/15 bg-white p-6 sm:p-8 space-y-6 dark:border-[#75838A]/30 dark:bg-[#172329]">
               <div className="space-y-2">
-                <p className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-[#0F766E] dark:text-[#66D6CB]">
-                  {isLive ? 'Live Session Active · Waiting Room' : 'Pre-Live Readiness & Waiting Room'}
+                <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+                  {isLive ? 'Live session active · Waiting room' : 'Pre-live readiness & waiting room'}
                 </p>
-                <h3 className="font-display text-2xl font-bold uppercase tracking-wide text-[#111B20] sm:text-3xl dark:text-[#E8E8DE]">
+                <h3 className="type-section-title text-[#111B20] dark:text-[#E8E8DE]">
                   {snapshot.quiz.title}
                 </h3>
-                <p className="text-sm text-[#3E4D54] max-w-2xl leading-relaxed dark:text-[#A6B1B6]">
+                <p className="type-body type-prose text-[#3E4D54] dark:text-[#A6B1B6]">
                   {snapshot.quiz.shortDescription ||
                     'Host-controlled synchronized live quiz. Use the Host Control Panel to start the session and release Question 1 to all connected participant devices.'}
                 </p>
@@ -340,35 +340,35 @@ export function LiveControlRoom({
 
               <div className="grid grid-cols-2 gap-px rounded-sm border border-[#111B20]/15 bg-[#111B20]/12 sm:grid-cols-4 text-xs dark:border-[#75838A]/30 dark:bg-[#75838A]/25">
                 <div className="bg-[#F4F5EF] p-4 dark:bg-[#111B20]">
-                  <span className="font-mono text-[10px] tracking-[0.12em] uppercase text-[#5A6870] dark:text-[#75838A] block">
-                    Questions Prepared
+                  <span className="text-xs font-medium text-[#5A6870] dark:text-[#93A0A6] block">
+                    Questions prepared
                   </span>
-                  <span className="mt-1 block font-mono text-xl font-bold tabular-nums text-[#111B20] dark:text-[#E8E8DE]">
+                  <span className="mt-1 block type-stat text-2xl text-[#111B20] dark:text-[#E8E8DE]">
                     {totalQuestions}
                   </span>
                 </div>
                 <div className="bg-[#F4F5EF] p-4 dark:bg-[#111B20]">
-                  <span className="font-mono text-[10px] tracking-[0.12em] uppercase text-[#5A6870] dark:text-[#75838A] block">
+                  <span className="text-xs font-medium text-[#5A6870] dark:text-[#93A0A6] block">
                     Registered
                   </span>
-                  <span className="mt-1 block font-mono text-xl font-bold tabular-nums text-[#111B20] dark:text-[#E8E8DE]">
+                  <span className="mt-1 block type-stat text-2xl text-[#111B20] dark:text-[#E8E8DE]">
                     {snapshot.registeredParticipantCount}
                   </span>
                 </div>
                 <div className="bg-[#F4F5EF] p-4 dark:bg-[#111B20]">
-                  <span className="font-mono text-[10px] tracking-[0.12em] uppercase text-[#5A6870] dark:text-[#75838A] block">
-                    Connected Now
+                  <span className="text-xs font-medium text-[#5A6870] dark:text-[#93A0A6] block">
+                    Connected now
                   </span>
-                  <span className="mt-1 block font-mono text-xl font-bold tabular-nums text-[#0F766E] dark:text-[#66D6CB]">
+                  <span className="mt-1 block type-stat text-2xl text-[#0F766E] dark:text-[#66D6CB]">
                     {snapshot.connectedParticipantCount}
                   </span>
                 </div>
                 <div className="bg-[#F4F5EF] p-4 dark:bg-[#111B20]">
-                  <span className="font-mono text-[10px] tracking-[0.12em] uppercase text-[#5A6870] dark:text-[#75838A] block">
-                    Readiness Checks
+                  <span className="text-xs font-medium text-[#5A6870] dark:text-[#93A0A6] block">
+                    Readiness checks
                   </span>
                   <span
-                    className={`mt-1 block font-mono text-xl font-bold tabular-nums ${
+                    className={`mt-1 block type-stat text-2xl ${
                       readiness.isLaunchable
                         ? 'text-[#3F6212] dark:text-[#B9D96B]'
                         : 'text-amber-600 dark:text-amber-400'
@@ -401,17 +401,17 @@ export function LiveControlRoom({
             </section>
           ) : liveState.stage === 'SESSION_ENDED' ? (
             <section className="rounded-sm border border-[#111B20]/15 bg-white p-6 sm:p-8 space-y-5 dark:border-[#75838A]/30 dark:bg-[#172329]">
-              <div className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.12em] uppercase text-[#3F6212] dark:text-[#B9D96B]">
+              <div className="flex items-center gap-2 type-eyebrow text-[#3F6212] dark:text-[#B9D96B]">
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                <span>Live Quiz Completed · Final Rankings Calculated</span>
+                <span>Live quiz completed · Final rankings calculated</span>
               </div>
-              <h3 className="font-display text-2xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                Final Results Submitted for Administrator Approval
+              <h3 className="type-section-title text-[#111B20] dark:text-[#E8E8DE]">
+                Final results submitted for administrator approval
               </h3>
-              <p className="text-sm text-[#3E4D54] leading-relaxed dark:text-[#A6B1B6]">
+              <p className="type-body type-prose text-[#3E4D54] dark:text-[#A6B1B6]">
                 All responses are locked and final scores have been computed with deterministic
                 tie-breakers. Approval status:{' '}
-                <strong className="font-mono text-[#111B20] dark:text-[#E8E8DE]">
+                <strong className="font-mono text-sm text-[#111B20] dark:text-[#E8E8DE]">
                   {snapshot.quiz.resultApprovalStatus.replace(/_/g, ' ')}
                 </strong>
                 .
@@ -435,18 +435,18 @@ export function LiveControlRoom({
                       setExportingCsv(false);
                     }
                   }}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-sm border border-[#0F766E]/45 bg-[#F4F5EF] px-5 text-xs font-bold tracking-[0.1em] uppercase text-[#0F766E] hover:bg-[#0F766E]/10 disabled:opacity-60 transition-colors dark:border-[#66D6CB]/50 dark:bg-[#111B20] dark:text-[#66D6CB] dark:hover:bg-[#66D6CB]/10"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-sm border border-[#0F766E]/45 bg-[#F4F5EF] px-5 text-sm font-semibold text-[#0F766E] hover:bg-[#0F766E]/10 disabled:opacity-60 transition-colors dark:border-[#66D6CB]/50 dark:bg-[#111B20] dark:text-[#66D6CB] dark:hover:bg-[#66D6CB]/10"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
-                  {exportingCsv ? 'Exporting CSV...' : 'Export Rank-Wise CSV'}
+                  {exportingCsv ? 'Exporting CSV...' : 'Export rank-wise CSV'}
                 </button>
                 {onViewResults && (
                   <button
                     type="button"
                     onClick={onViewResults}
-                    className="inline-flex min-h-[46px] items-center gap-2 rounded-sm border border-[#111B20]/25 bg-white px-5 text-xs font-semibold tracking-[0.1em] uppercase text-[#111B20] hover:border-[#111B20] transition-colors dark:border-[#75838A]/40 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#E8E8DE]"
+                    className="inline-flex min-h-[46px] items-center gap-2 rounded-sm border border-[#111B20]/25 bg-white px-5 text-sm font-semibold text-[#111B20] hover:border-[#111B20] transition-colors dark:border-[#75838A]/40 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#E8E8DE]"
                   >
-                    View Rank-Wise Result Table
+                    View rank-wise result table
                   </button>
                 )}
               </div>
@@ -476,7 +476,7 @@ export function LiveControlRoom({
                   )}
                 </div>
 
-                <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
+                <div className="flex items-center gap-3 text-xs tabular-nums">
                   <span
                     className={
                       liveState.responsesLocked
@@ -485,25 +485,27 @@ export function LiveControlRoom({
                     }
                   >
                     {liveState.answerRevealed
-                      ? 'ANSWER REVEALED'
+                      ? 'Answer revealed'
                       : liveState.responsesLocked
-                        ? 'RESPONSES LOCKED'
+                        ? 'Responses locked'
                         : liveState.timerStatus === 'PAUSED'
-                          ? 'TIMER PAUSED'
-                          : 'ACCEPTING RESPONSES'}
+                          ? 'Timer paused'
+                          : 'Accepting responses'}
                   </span>
-                  <span aria-hidden="true" className="text-[#5A6870] dark:text-[#75838A]">
+                  <span aria-hidden="true" className="text-[#5A6870] dark:text-[#93A0A6]">
                     |
                   </span>
-                  <span className="font-bold text-[#111B20] dark:text-[#E8E8DE] text-sm">
+                  <span className="font-mono font-semibold text-[#111B20] dark:text-[#E8E8DE] text-sm tabular-nums">
                     {formatSecondsClock(remainingMs)}
                   </span>
                 </div>
               </div>
 
               <h3
-                className={`font-display font-bold leading-snug text-[#111B20] dark:text-[#E8E8DE] ${
-                  projectionMode ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'
+                className={`text-[#111B20] dark:text-[#E8E8DE] ${
+                  projectionMode
+                    ? 'font-sans text-xl sm:text-2xl font-semibold leading-relaxed'
+                    : 'type-quiz-question'
                 }`}
               >
                 {currentQuestion.stem}
@@ -557,18 +559,20 @@ export function LiveControlRoom({
                             {String.fromCharCode(65 + idx)}
                           </span>
                           <span
-                            className={`font-medium text-[#111B20] dark:text-[#E8E8DE] leading-snug ${
-                              projectionMode ? 'text-lg' : 'text-sm sm:text-base'
+                            className={`text-[#111B20] dark:text-[#E8E8DE] ${
+                              projectionMode
+                                ? 'font-sans text-base sm:text-lg font-medium leading-relaxed'
+                                : 'type-quiz-option'
                             }`}
                           >
                             {optText}
                           </span>
                         </div>
                         <div className="text-right font-mono text-xs tabular-nums shrink-0">
-                          <span className="font-bold text-[#111B20] dark:text-[#E8E8DE]">
+                          <span className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                             {count}
                           </span>
-                          <span className="block text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                          <span className="block text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                             {pct}%
                           </span>
                         </div>
@@ -576,7 +580,7 @@ export function LiveControlRoom({
                       {isCorrect && (
                         <p className="relative mt-2 flex items-center gap-1 text-xs font-semibold text-[#3F6212] dark:text-[#B9D96B]">
                           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          Correct Answer
+                          Correct answer
                         </p>
                       )}
                     </div>
@@ -585,11 +589,11 @@ export function LiveControlRoom({
               </div>
 
               {liveState.answerRevealed && liveState.explanationVisible && (
-                <div className="rounded-sm border border-[#0F766E]/35 bg-[#F4F5EF] p-4 space-y-1 dark:border-[#66D6CB]/35 dark:bg-[#111B20]">
-                  <p className="font-mono text-[11px] font-semibold tracking-[0.12em] uppercase text-[#0F766E] dark:text-[#66D6CB]">
-                    Clinical Explanation
+                <div className="rounded-sm border border-[#0F766E]/35 bg-[#F4F5EF] p-4 space-y-1.5 dark:border-[#66D6CB]/35 dark:bg-[#111B20]">
+                  <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+                    Clinical explanation
                   </p>
-                  <p className="text-sm leading-relaxed text-[#111B20] dark:text-[#E8E8DE]">
+                  <p className="type-body text-[#111B20] dark:text-[#E8E8DE]">
                     {currentQuestion.explanation || 'No explanation provided for this question.'}
                   </p>
                 </div>
@@ -606,11 +610,11 @@ export function LiveControlRoom({
               className="rounded-sm border border-[#111B20]/20 bg-white shadow-sm dark:border-[#66D6CB]/35 dark:bg-[#172329] overflow-hidden"
             >
               <div className="border-b border-[#111B20]/15 bg-[#EAECE4] px-5 py-3.5 dark:border-[#75838A]/30 dark:bg-[#0C1317]">
-                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#0F766E] dark:text-[#66D6CB]">
-                  Unified Command Console
+                <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+                  Unified command console
                 </p>
-                <h3 className="font-display text-lg font-extrabold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                  Host Control Panel
+                <h3 className="type-card-title text-xl text-[#111B20] dark:text-[#E8E8DE]">
+                  Host control panel
                 </h3>
               </div>
 
@@ -618,10 +622,10 @@ export function LiveControlRoom({
                 {/* GROUP A: QUESTION NAVIGATION (PROMINENT) */}
                 <div className="rounded-sm border border-[#111B20]/15 bg-[#F4F5EF] p-4 space-y-3 dark:border-[#75838A]/35 dark:bg-[#111B20]">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-[#0F766E] dark:text-[#66D6CB]">
-                      A. Question Navigation
+                    <span className="text-xs font-bold text-[#0F766E] dark:text-[#66D6CB]">
+                      A. Question navigation
                     </span>
-                    <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A] tabular-nums">
+                    <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6] tabular-nums">
                       {liveState.currentQuestionIndex >= 0
                         ? `Q${liveState.currentQuestionIndex + 1} / ${totalQuestions}`
                         : `0 / ${totalQuestions}`}
@@ -629,12 +633,12 @@ export function LiveControlRoom({
                   </div>
 
                   {isEnded ? (
-                    <p className="text-xs text-[#5A6870] dark:text-[#75838A]">
+                    <p className="text-xs text-[#5A6870] dark:text-[#93A0A6]">
                       Examination concluded. Question navigation is closed.
                     </p>
                   ) : isWaitingToStart ? (
                     <p className="text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
-                      Start the examination under Session Controls below to unlock question release.
+                      Start the examination under Session controls below to unlock question release.
                     </p>
                   ) : liveState.currentQuestionIndex < 0 ? (
                     <button
@@ -647,7 +651,7 @@ export function LiveControlRoom({
                           'Question 1 released to all connected participants.'
                         )
                       }
-                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-xs font-extrabold tracking-[0.1em] uppercase text-[#111B20] hover:brightness-105 disabled:opacity-45 transition-all"
+                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-sm font-semibold text-[#111B20] hover:brightness-105 disabled:opacity-45 transition-all"
                     >
                       <Play className="h-4 w-4" aria-hidden="true" />
                       Release Question 1 (Q1)
@@ -666,7 +670,7 @@ export function LiveControlRoom({
                                 `Returned to Question ${liveState.currentQuestionIndex}.`
                               )
                             }
-                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-sm border border-[#111B20]/25 bg-white px-3 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:border-[#0F766E] hover:text-[#0F766E] disabled:opacity-40 transition-colors dark:border-[#75838A]/45 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:text-[#66D6CB]"
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-sm border border-[#111B20]/25 bg-white px-3 text-sm font-semibold text-[#111B20] hover:border-[#0F766E] hover:text-[#0F766E] disabled:opacity-40 transition-colors dark:border-[#75838A]/45 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:text-[#66D6CB]"
                           >
                             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                             Previous Q
@@ -685,12 +689,12 @@ export function LiveControlRoom({
                           }
                           className={`${
                             snapshot.quiz.config.allowRevisiting ? '' : 'col-span-2'
-                          } inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-sm bg-[#B9D96B] px-3 text-xs font-extrabold tracking-wider uppercase text-[#111B20] hover:brightness-105 disabled:opacity-40 transition-all`}
+                          } inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-sm bg-[#B9D96B] px-3 text-sm font-semibold text-[#111B20] hover:brightness-105 disabled:opacity-40 transition-all`}
                         >
                           <span>
                             {hasNextQuestion
                               ? `Next (Q${liveState.currentQuestionIndex + 2})`
-                              : 'Final Question'}
+                              : 'Final question'}
                           </span>
                           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -743,8 +747,8 @@ export function LiveControlRoom({
 
                 {/* GROUP B: DISPLAY & TOOLS (Leaderboard, Explanation, Stage View, Timer) */}
                 <div className="rounded-sm border border-[#111B20]/15 bg-[#F4F5EF] p-4 space-y-3.5 dark:border-[#75838A]/35 dark:bg-[#111B20]">
-                  <span className="block font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-[#0F766E] dark:text-[#66D6CB]">
-                    B. Display &amp; Tools
+                  <span className="block text-xs font-bold text-[#0F766E] dark:text-[#66D6CB]">
+                    B. Display &amp; tools
                   </span>
 
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
@@ -756,14 +760,14 @@ export function LiveControlRoom({
                           display: !liveState.displayLeaderboard,
                         })
                       }
-                      className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-sm px-3 text-xs font-bold tracking-wider uppercase transition-colors ${
+                      className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-sm px-3 text-xs font-semibold transition-colors ${
                         liveState.displayLeaderboard
                           ? 'border border-[#0F766E] bg-[#0F766E] text-white dark:border-[#66D6CB] dark:bg-[#66D6CB] dark:text-[#111B20]'
                           : 'bg-[#B9D96B] text-[#111B20] hover:brightness-105'
                       }`}
                     >
                       <Trophy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      {liveState.displayLeaderboard ? 'Hide Leaderboard' : 'Display Leaderboard'}
+                      {liveState.displayLeaderboard ? 'Hide leaderboard' : 'Display leaderboard'}
                     </button>
 
                     <button
@@ -772,10 +776,10 @@ export function LiveControlRoom({
                       aria-label={
                         projectionMode ? 'Exit stage projection view' : 'Expand stage projection view'
                       }
-                      className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-sm border border-[#111B20]/25 bg-white px-3 text-xs font-semibold tracking-wider uppercase text-[#111B20] hover:border-[#0F766E] hover:text-[#0F766E] transition-colors dark:border-[#75838A]/45 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:text-[#66D6CB]"
+                      className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-sm border border-[#111B20]/25 bg-white px-3 text-xs font-semibold text-[#111B20] hover:border-[#0F766E] hover:text-[#0F766E] transition-colors dark:border-[#75838A]/45 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:text-[#66D6CB]"
                     >
                       <Maximize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      Stage View
+                      Stage view
                     </button>
                   </div>
 
@@ -822,11 +826,11 @@ export function LiveControlRoom({
                   {!isEnded && (
                     <div className="border-t border-[#111B20]/12 pt-3 space-y-2.5 dark:border-[#75838A]/25">
                       <div className="flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-[0.1em] uppercase text-[#3E4D54] dark:text-[#A6B1B6]">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3E4D54] dark:text-[#A6B1B6]">
                           <Timer className="h-3.5 w-3.5 text-[#0F766E] dark:text-[#66D6CB]" aria-hidden="true" />
-                          Question Timer
+                          Question timer
                         </span>
-                        <span className="font-mono text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB]">
+                        <span className="font-mono text-[11px] font-semibold text-[#0F766E] dark:text-[#66D6CB]">
                           {liveState.timerStatus}
                         </span>
                       </div>
@@ -841,7 +845,7 @@ export function LiveControlRoom({
                           onChange={(e) => setTimeLimitDraft(e.target.value)}
                           className="w-24 min-h-[38px] rounded-sm border border-[#111B20]/20 bg-white px-2.5 font-mono text-xs text-[#111B20] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/35 dark:bg-[#172329] dark:text-[#E8E8DE] dark:focus:border-[#66D6CB]"
                         />
-                        <span className="font-mono text-xs text-[#5A6870] dark:text-[#75838A]">
+                        <span className="font-mono text-xs text-[#5A6870] dark:text-[#93A0A6]">
                           sec
                         </span>
                         <button
@@ -902,8 +906,8 @@ export function LiveControlRoom({
 
                 {/* GROUP C: SESSION CONTROLS (Start, Pause, Resume, End) */}
                 <div className="rounded-sm border border-[#111B20]/15 bg-[#F4F5EF] p-4 space-y-3 dark:border-[#75838A]/35 dark:bg-[#111B20]">
-                  <span className="block font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-[#0F766E] dark:text-[#66D6CB]">
-                    C. Session Controls
+                  <span className="block text-xs font-bold text-[#0F766E] dark:text-[#66D6CB]">
+                    C. Session controls
                   </span>
 
                   {isWaitingToStart && (
@@ -917,10 +921,10 @@ export function LiveControlRoom({
                           'Examination started! Connected participants are synced — release Question 1 when ready.'
                         )
                       }
-                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-xs font-extrabold tracking-[0.12em] uppercase text-[#111B20] hover:brightness-105 disabled:opacity-45 transition-all"
+                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-sm font-semibold text-[#111B20] hover:brightness-105 disabled:opacity-45 transition-all"
                     >
                       <Play className="h-4 w-4" aria-hidden="true" />
-                      Start Examination
+                      Start examination
                     </button>
                   )}
 
@@ -933,10 +937,10 @@ export function LiveControlRoom({
                           onClick={() =>
                             void sendAction('PAUSE_SESSION', {}, 'Examination session paused.')
                           }
-                          className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-sm border border-amber-600/40 bg-amber-50 px-3 text-xs font-bold uppercase tracking-wider text-amber-900 hover:bg-amber-100 transition-colors dark:border-amber-400/40 dark:bg-amber-950/35 dark:text-amber-200 dark:hover:bg-amber-950/55"
+                          className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-sm border border-amber-600/40 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors dark:border-amber-400/40 dark:bg-amber-950/35 dark:text-amber-200 dark:hover:bg-amber-950/55"
                         >
                           <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                          Pause Exam
+                          Pause exam
                         </button>
                       )}
 
@@ -947,10 +951,10 @@ export function LiveControlRoom({
                           onClick={() =>
                             void sendAction('RESUME_SESSION', {}, 'Examination session resumed.')
                           }
-                          className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-sm bg-[#B9D96B] px-3 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all"
+                          className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-sm bg-[#B9D96B] px-3 text-xs font-semibold text-[#111B20] hover:brightness-105 transition-all"
                         >
                           <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                          Resume Exam
+                          Resume exam
                         </button>
                       )}
 
@@ -958,17 +962,17 @@ export function LiveControlRoom({
                         type="button"
                         disabled={busyAction !== null}
                         onClick={() => setConfirmEndOpen(true)}
-                        className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-sm border border-rose-600/45 bg-rose-50 px-3 text-xs font-bold uppercase tracking-wider text-rose-800 hover:bg-rose-100 transition-colors dark:border-rose-500/45 dark:bg-rose-950/35 dark:text-rose-200 dark:hover:bg-rose-950/55"
+                        className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-sm border border-rose-600/45 bg-rose-50 px-3 text-xs font-semibold text-rose-800 hover:bg-rose-100 transition-colors dark:border-rose-500/45 dark:bg-rose-950/35 dark:text-rose-200 dark:hover:bg-rose-950/55"
                       >
                         <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                        End Exam
+                        End exam
                       </button>
                     </div>
                   )}
 
                   {isEnded && (
-                    <p className="font-mono text-xs text-[#3F6212] dark:text-[#B9D96B]">
-                      Session Completed &amp; Finalized
+                    <p className="text-xs font-semibold text-[#3F6212] dark:text-[#B9D96B]">
+                      Session completed &amp; finalized
                     </p>
                   )}
                 </div>
@@ -978,15 +982,15 @@ export function LiveControlRoom({
             {/* QUESTION QUEUE */}
             <section className="rounded-sm border border-[#111B20]/15 bg-white p-5 space-y-3 dark:border-[#75838A]/30 dark:bg-[#172329]">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-base font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                  Question Queue ({totalQuestions})
+                <h3 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                  Question queue ({totalQuestions})
                 </h3>
-                <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
-                  {snapshot.quiz.config.allowRevisiting ? 'Revisit Permitted' : 'No Revisit'}
+                <span className="text-xs text-[#5A6870] dark:text-[#93A0A6]">
+                  {snapshot.quiz.config.allowRevisiting ? 'Revisit permitted' : 'No revisit'}
                 </span>
               </div>
               {totalQuestions === 0 ? (
-                <p className="text-xs text-[#5A6870] dark:text-[#75838A]">
+                <p className="text-xs text-[#5A6870] dark:text-[#93A0A6]">
                   Add questions in the MCQ Question Editor tab before launching.
                 </p>
               ) : (
@@ -1012,7 +1016,7 @@ export function LiveControlRoom({
                             </span>
                             {q.stem}
                           </p>
-                          <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                          <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                             {q.timerSeconds}s · +{q.marks}m
                             {isCurrent
                               ? ' · Active'
@@ -1056,17 +1060,17 @@ export function LiveControlRoom({
             {/* LIVE INTEGRITY MONITOR */}
             <section className="rounded-sm border border-[#111B20]/15 bg-white p-5 space-y-3 dark:border-[#75838A]/30 dark:bg-[#172329]">
               <div className="flex items-center justify-between">
-                <h3 className="inline-flex items-center gap-1.5 font-display text-base font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
+                <h3 className="inline-flex items-center gap-1.5 type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
                   <ShieldAlert className="h-4 w-4 text-[#0F766E] dark:text-[#66D6CB]" aria-hidden="true" />
-                  Live Integrity Monitor
+                  Live integrity monitor
                 </h3>
-                <span className="inline-flex items-center gap-1 font-mono text-xs text-[#5A6870] dark:text-[#75838A]">
+                <span className="inline-flex items-center gap-1 font-mono text-xs text-[#5A6870] dark:text-[#93A0A6] tabular-nums">
                   <Users className="h-3.5 w-3.5" aria-hidden="true" />
                   {snapshot.integritySummaries.length}
                 </span>
               </div>
               {snapshot.integritySummaries.length === 0 ? (
-                <p className="text-xs text-[#5A6870] dark:text-[#75838A]">
+                <p className="text-xs text-[#5A6870] dark:text-[#93A0A6]">
                   Integrity signals appear here once participants join the live room.
                 </p>
               ) : (
@@ -1080,12 +1084,12 @@ export function LiveControlRoom({
                         <p className="truncate font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                           {item.participantName}
                         </p>
-                        <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                        <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                           {item.totalEvents} events ·{' '}
                           <span
                             className={
                               item.riskLevel === 'CRITICAL'
-                                ? 'font-bold text-rose-600 dark:text-rose-400'
+                                ? 'font-semibold text-rose-600 dark:text-rose-400'
                                 : item.riskLevel === 'SUSPICIOUS' || item.riskLevel === 'WARNING'
                                   ? 'font-semibold text-amber-600 dark:text-amber-400'
                                   : 'text-[#3F6212] dark:text-[#B9D96B]'
@@ -1098,7 +1102,7 @@ export function LiveControlRoom({
                       <button
                         type="button"
                         onClick={() => onInspectIntegrity(item.sessionId)}
-                        className="shrink-0 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#0F766E] underline hover:no-underline dark:text-[#66D6CB]"
+                        className="shrink-0 text-xs font-semibold text-[#0F766E] underline hover:no-underline dark:text-[#66D6CB]"
                       >
                         Review
                       </button>
@@ -1122,9 +1126,9 @@ export function LiveControlRoom({
           <div className="w-full max-w-md rounded-sm border border-[#111B20]/20 bg-white p-6 space-y-4 shadow-2xl dark:border-[#75838A]/40 dark:bg-[#172329]">
             <h3
               id="end-live-quiz-title"
-              className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]"
+              className="type-card-title text-[#111B20] dark:text-[#E8E8DE]"
             >
-              End Live Quiz &amp; Finalize Rankings?
+              End live quiz &amp; finalize rankings?
             </h3>
             <p className="text-sm text-[#3E4D54] leading-relaxed dark:text-[#A6B1B6]">
               This will lock all participant responses, compute final rankings with configured
@@ -1135,7 +1139,7 @@ export function LiveControlRoom({
               <button
                 type="button"
                 onClick={() => setConfirmEndOpen(false)}
-                className="min-h-[42px] rounded-sm border border-[#111B20]/25 bg-[#F4F5EF] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
+                className="min-h-[42px] rounded-sm border border-[#111B20]/25 bg-[#F4F5EF] px-4 text-sm font-semibold text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
               >
                 Cancel
               </button>
@@ -1149,9 +1153,9 @@ export function LiveControlRoom({
                     'Live quiz ended. Final scores calculated and submitted to Administrator for approval.'
                   )
                 }
-                className="min-h-[42px] rounded-sm bg-rose-600 px-5 text-xs font-bold uppercase tracking-wider text-white hover:bg-rose-500 disabled:opacity-50"
+                className="min-h-[42px] rounded-sm bg-rose-600 px-5 text-sm font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
               >
-                {busyAction === 'END_LIVE_QUIZ' ? 'Finalizing...' : 'Confirm End Quiz'}
+                {busyAction === 'END_LIVE_QUIZ' ? 'Finalizing...' : 'Confirm end quiz'}
               </button>
             </div>
           </div>

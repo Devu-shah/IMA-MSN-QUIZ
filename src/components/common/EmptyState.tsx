@@ -10,18 +10,18 @@ interface EmptyStateProps {
 export function EmptyState({ title, description, actionLabel, onAction }: EmptyStateProps) {
   return (
     <div className="border border-dashed border-[#111B20]/25 bg-white px-6 py-12 text-center dark:border-[#75838A]/35 dark:bg-[#172329]">
-      <h3 className="font-display text-xl font-bold tracking-wide text-[#111B20] dark:text-[#E8E8DE] uppercase">
+      <h3 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
         {title}
       </h3>
-      <p className="mx-auto mt-1.5 max-w-md text-sm text-[#5A6870] dark:text-[#75838A]">
+      <p className="mx-auto mt-2 max-w-md type-body text-[#5A6870] dark:text-[#93A0A6]">
         {description}
       </p>
       {actionLabel && onAction && (
-        <div className="mt-5">
+        <div className="mt-6">
           <button
             type="button"
             onClick={onAction}
-            className="inline-flex min-h-[44px] items-center justify-center bg-[#B9D96B] px-5 py-2 text-xs font-bold tracking-[0.12em] uppercase text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-sm bg-[#B9D96B] px-6 py-2.5 text-sm font-bold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
           >
             {actionLabel}
           </button>

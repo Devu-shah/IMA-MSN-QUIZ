@@ -329,44 +329,44 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
   // POST-SUBMISSION CONFIRMATION SCREEN
   if (submittedSummary) {
     return (
-      <div className="min-h-screen bg-[#F4F5EF] dark:bg-[#111B20] text-[#111B20] dark:text-[#E8E8DE] flex items-center justify-center p-4 transition-colors">
-        <div className="w-full max-w-lg rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/40 bg-white dark:bg-[#172329] p-6 sm:p-8 space-y-5 text-center shadow-sm">
+      <div className="min-h-screen bg-[#F4F5EF] dark:bg-[#111B20] text-[#111B20] dark:text-[#E8E8DE] flex items-center justify-center p-4 sm:p-6 transition-colors">
+        <div className="w-full max-w-lg rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/40 bg-white dark:bg-[#172329] p-6 sm:p-8 space-y-6 text-center shadow-sm">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sm border border-[#3F6212]/40 dark:border-[#B9D96B]/60 bg-[#B9D96B]/20 dark:bg-[#B9D96B]/15 text-[#3F6212] dark:text-[#B9D96B]">
             <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
           </div>
-          <div className="space-y-1.5">
-            <h1 className="font-display text-3xl font-extrabold uppercase text-[#111B20] dark:text-[#E8E8DE]">
-              Examination Submitted
+          <div className="space-y-2">
+            <h1 className="type-page-title text-[#111B20] dark:text-[#E8E8DE]">
+              Examination submitted
             </h1>
-            <p className="text-sm text-[#3E4D54] dark:text-[#E8E8DE]/75">
+            <p className="type-body text-[#3E4D54] dark:text-[#E8E8DE]/80">
               {submittedSummary.autoSubmitted
                 ? 'Time reached zero and your examination responses were automatically submitted and locked on the server.'
                 : 'Your responses have been securely recorded and locked on the server.'}
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 rounded-sm border border-[#111B20]/12 dark:border-[#75838A]/30 bg-[#F4F5EF] dark:bg-[#111B20] p-4 text-left text-xs">
+          <div className="grid grid-cols-2 gap-4 rounded-sm border border-[#111B20]/12 dark:border-[#75838A]/30 bg-[#F4F5EF] dark:bg-[#111B20] p-4 text-left">
             <div>
-              <span className="text-[#5A6870] dark:text-[#75838A] block">Participant ID</span>
-              <span className="font-mono font-semibold text-[#0F766E] dark:text-[#66D6CB]">
+              <span className="type-meta text-[#5A6870] dark:text-[#93A0A6] block">Participant ID</span>
+              <span className="font-mono text-sm font-semibold text-[#0F766E] dark:text-[#66D6CB]">
                 {session.participantId}
               </span>
             </div>
             <div>
-              <span className="text-[#5A6870] dark:text-[#75838A] block">Questions Answered</span>
-              <span className="font-mono font-semibold text-[#3F6212] dark:text-[#B9D96B] tabular-nums">
+              <span className="type-meta text-[#5A6870] dark:text-[#93A0A6] block">Questions answered</span>
+              <span className="font-mono text-sm font-semibold text-[#3F6212] dark:text-[#B9D96B] tabular-nums">
                 {submittedSummary.answeredCount} / {submittedSummary.totalQuestions}
               </span>
             </div>
             <div className="col-span-2">
-              <span className="text-[#5A6870] dark:text-[#75838A] block">Server Submission Timestamp</span>
-              <span className="font-mono text-[#111B20] dark:text-[#E8E8DE] tabular-nums">
+              <span className="type-meta text-[#5A6870] dark:text-[#93A0A6] block">Server submission timestamp</span>
+              <span className="font-mono text-xs text-[#111B20] dark:text-[#E8E8DE] tabular-nums">
                 {new Date(submittedSummary.submittedAt).toLocaleString()}
               </span>
             </div>
           </div>
 
-          <p className="text-xs leading-relaxed text-[#5A6870] dark:text-[#E8E8DE]/70">
+          <p className="type-secondary leading-relaxed text-[#5A6870] dark:text-[#E8E8DE]/75">
             Scores and answer explanations are not disclosed during or immediately after submission.
             Final results will appear in your Participant Portal once verified and approved by the
             IMA MSN National Council 2026 Administrator.
@@ -375,7 +375,7 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
           <button
             type="button"
             onClick={onExitExam}
-            className="w-full min-h-[48px] rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105"
+            className="w-full min-h-[48px] rounded-sm bg-[#B9D96B] px-5 text-sm font-bold text-[#111B20] hover:brightness-105 transition-all"
           >
             Return to Participant Portal
           </button>
@@ -413,23 +413,23 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
 
       {/* Distraction-Free Top Exam Bar */}
       <header className="sticky top-0 z-30 border-b border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#EAECE4] dark:bg-[#0C1317]">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-2.5">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
-            <p className="truncate font-display text-lg font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]">
+            <p className="truncate font-display text-lg sm:text-xl font-semibold leading-tight text-[#111B20] dark:text-[#E8E8DE]">
               {quiz.title}
             </p>
-            <p className="font-mono text-[11px] text-[#0F766E] dark:text-[#66D6CB] truncate">
+            <p className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB] truncate tabular-nums">
               {session.participantId} · Q{currentIdx + 1}/{questions.length}
             </p>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-3.5 shrink-0">
             <div className="text-right">
-              <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
-                Time Left
+              <p className="font-sans text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
+                Time left
               </p>
               <p
-                className={`font-mono text-base font-bold tabular-nums ${
+                className={`font-mono text-lg font-semibold leading-tight tabular-nums ${
                   remainingTotalMs < 60_000
                     ? 'text-rose-600 dark:text-rose-400'
                     : 'text-[#111B20] dark:text-[#E8E8DE]'
@@ -441,9 +441,9 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
             <button
               type="button"
               onClick={() => setConfirmSubmitOpen(true)}
-              className="min-h-[40px] rounded-sm bg-[#B9D96B] px-4 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 whitespace-nowrap"
+              className="min-h-[42px] rounded-sm bg-[#B9D96B] px-4 text-sm font-bold text-[#111B20] hover:brightness-105 whitespace-nowrap"
             >
-              Submit Exam
+              Submit exam
             </button>
           </div>
         </div>
@@ -451,7 +451,7 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
         {/* Security Status Strip */}
         <div
           aria-live="polite"
-          className="border-t border-[#111B20]/10 dark:border-[#75838A]/20 bg-[#F4F5EF] dark:bg-[#111B20] px-4 py-1.5 text-[11px] text-[#5A6870] dark:text-[#75838A]"
+          className="border-t border-[#111B20]/10 dark:border-[#75838A]/20 bg-[#F4F5EF] dark:bg-[#111B20] px-4 py-1.5 text-xs text-[#5A6870] dark:text-[#93A0A6]"
         >
           <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
@@ -576,7 +576,7 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
                 <button
                   type="button"
                   onClick={() => void integrity.requestFullscreen()}
-                  className="min-h-[34px] rounded-sm bg-[#B9D96B] px-3 text-xs font-bold uppercase text-[#111B20]"
+                  className="min-h-[34px] rounded-sm bg-[#B9D96B] px-3 text-xs font-bold text-[#111B20]"
                 >
                   Return to Fullscreen
                 </button>
@@ -604,7 +604,7 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
         {errorMsg && (
           <div
             role="alert"
-            className="rounded-sm border border-rose-500/45 bg-rose-50 dark:border-rose-400/50 dark:bg-rose-950/50 px-4 py-3 text-xs font-medium text-rose-800 dark:text-rose-200"
+            className="rounded-sm border border-rose-500/45 bg-rose-50 dark:border-rose-400/50 dark:bg-rose-950/50 px-4 py-3 text-sm font-medium text-rose-800 dark:text-rose-200"
           >
             {errorMsg}
           </div>
@@ -612,18 +612,18 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
 
         {/* Active Question Card */}
         {currentQuestion && (
-          <section className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-5 sm:p-6 space-y-5 shadow-sm">
-            <div className="flex items-center justify-between gap-2 border-b border-[#111B20]/12 dark:border-[#75838A]/25 pb-3 text-xs">
-              <span className="font-mono font-bold uppercase text-[#0F766E] dark:text-[#66D6CB] tabular-nums">
+          <section className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-6 sm:p-8 space-y-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#111B20]/12 dark:border-[#75838A]/25 pb-3.5 text-xs">
+              <span className="font-mono font-semibold text-[#0F766E] dark:text-[#66D6CB] tabular-nums">
                 Question {currentIdx + 1} of {questions.length}
               </span>
-              <div className="flex items-center gap-3 font-mono tabular-nums text-[#3E4D54] dark:text-[#E8E8DE]/80">
+              <div className="flex items-center gap-4 font-mono tabular-nums text-[#3E4D54] dark:text-[#E8E8DE]/85">
                 <span className="font-semibold text-[#3F6212] dark:text-[#B9D96B]">+{currentQuestion.marks} marks</span>
-                <span>Q Timer: {formatClock(questionRemainingMs)}</span>
+                <span>Q timer: {formatClock(questionRemainingMs)}</span>
               </div>
             </div>
 
-            <h2 className="text-base font-medium leading-relaxed text-[#111B20] dark:text-[#E8E8DE] sm:text-lg">
+            <h2 className="type-quiz-question text-[#111B20] dark:text-[#E8E8DE]">
               {currentQuestion.stem}
             </h2>
 
@@ -650,14 +650,14 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
                     aria-checked={isSelected}
                     disabled={quizStatus === 'PAUSED'}
                     onClick={() => void handleSelectOption(idx)}
-                    className={`flex w-full min-h-[56px] items-center gap-3.5 rounded-sm border px-4 py-3.5 text-left text-sm sm:text-base transition-colors focus-visible:outline-2 focus-visible:outline-[#0F766E] dark:focus-visible:outline-[#66D6CB] ${
+                    className={`type-quiz-option flex w-full min-h-[58px] items-center gap-3.5 rounded-sm border px-4 py-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#0F766E] dark:focus-visible:outline-[#66D6CB] ${
                       isSelected
                         ? 'border-[#0F766E] dark:border-[#66D6CB] bg-[#0F766E]/10 dark:bg-[#66D6CB]/15 text-[#111B20] dark:text-[#E8E8DE] font-semibold'
                         : 'border-[#111B20]/15 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB]/70'
                     }`}
                   >
                     <span
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-sm font-mono text-xs font-bold ${
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-sm font-mono text-xs font-semibold ${
                         isSelected
                           ? 'bg-[#0F766E] dark:bg-[#66D6CB] text-white dark:text-[#111B20]'
                           : 'border border-[#111B20]/20 dark:border-[#75838A]/45 bg-white dark:bg-[#172329] text-[#0F766E] dark:text-[#66D6CB]'
@@ -665,13 +665,13 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
                     >
                       {String.fromCharCode(65 + idx)}
                     </span>
-                    <span className="flex-1 leading-snug">{optionText}</span>
+                    <span className="flex-1 leading-relaxed">{optionText}</span>
                   </button>
                 );
               })}
             </div>
 
-            <div className="flex items-center justify-between pt-2 text-xs text-[#5A6870] dark:text-[#75838A]">
+            <div className="flex items-center justify-between pt-2 text-xs text-[#5A6870] dark:text-[#93A0A6]">
               <span>
                 {savingQuestionId === currentQuestion.id
                   ? 'Saving selection...'
@@ -690,10 +690,10 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
         {quiz.config.mode === 'INDIVIDUAL' && allowRevisitingEffective && (
           <section
             aria-label="Question navigator"
-            className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-4 space-y-2.5 shadow-sm"
+            className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-5 space-y-3 shadow-sm"
           >
-            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
-              Question Navigator
+            <p className="font-sans text-xs font-semibold text-[#5A6870] dark:text-[#93A0A6]">
+              Question navigator
             </p>
             <div className="flex flex-wrap gap-2">
               {questions.map((q, idx) => {
@@ -705,7 +705,7 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
                     type="button"
                     onClick={() => setCurrentIdx(idx)}
                     aria-label={`Go to question ${idx + 1}${answered ? ' (answered)' : ''}`}
-                    className={`min-h-[40px] min-w-[40px] rounded-sm font-mono text-xs font-bold tabular-nums transition-colors ${
+                    className={`min-h-[40px] min-w-[40px] rounded-sm font-mono text-xs font-semibold tabular-nums transition-colors ${
                       active
                         ? 'bg-[#B9D96B] text-[#111B20]'
                         : answered
@@ -726,7 +726,7 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
       <footer className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#EAECE4]/95 dark:bg-[#0C1317]/95 backdrop-blur-sm px-4 py-3">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
           {quiz.config.mode === 'SYNCHRONIZED' ? (
-            <p className="text-xs font-medium text-[#5A6870] dark:text-[#75838A]">
+            <p className="type-secondary text-[#5A6870] dark:text-[#93A0A6]">
               Synchronized live mode — question progression is controlled by the Quiz Master.
             </p>
           ) : (
@@ -738,26 +738,26 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
                   if (!allowRevisitingEffective) return;
                   setCurrentIdx((i) => Math.max(0, i - 1));
                 }}
-                className="min-h-[48px] flex-1 max-w-[160px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/45 bg-white dark:bg-[#172329] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-40"
+                className="min-h-[48px] flex-1 max-w-[160px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/45 bg-white dark:bg-[#172329] px-4 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-40"
               >
-                {allowRevisitingEffective ? 'Previous' : 'Forward Only'}
+                {allowRevisitingEffective ? 'Previous' : 'Forward only'}
               </button>
 
               {currentIdx < questions.length - 1 ? (
                 <button
                   type="button"
                   onClick={() => setCurrentIdx((i) => Math.min(questions.length - 1, i + 1))}
-                  className="min-h-[48px] flex-1 max-w-[200px] rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105"
+                  className="min-h-[48px] flex-1 max-w-[200px] rounded-sm bg-[#B9D96B] px-5 text-sm font-bold text-[#111B20] hover:brightness-105"
                 >
-                  Next Question
+                  Next question
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setConfirmSubmitOpen(true)}
-                  className="min-h-[48px] flex-1 max-w-[200px] rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105"
+                  className="min-h-[48px] flex-1 max-w-[200px] rounded-sm bg-[#B9D96B] px-5 text-sm font-bold text-[#111B20] hover:brightness-105"
                 >
-                  Review &amp; Submit
+                  Review &amp; submit
                 </button>
               )}
             </>
@@ -776,13 +776,13 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
           <div className="w-full max-w-md rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/45 bg-white dark:bg-[#172329] p-6 space-y-4 shadow-2xl">
             <h2
               id="confirm-submit-title"
-              className="font-display text-2xl font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]"
+              className="type-card-title text-[#111B20] dark:text-[#E8E8DE]"
             >
-              Submit Examination?
+              Submit examination?
             </h2>
-            <p className="text-sm text-[#3E4D54] dark:text-[#E8E8DE]/80">
+            <p className="type-body text-[#3E4D54] dark:text-[#E8E8DE]/80">
               You have answered{' '}
-              <strong className="font-mono text-[#3F6212] dark:text-[#B9D96B]">
+              <strong className="font-mono font-semibold text-[#3F6212] dark:text-[#B9D96B] tabular-nums">
                 {answeredCount} of {questions.length}
               </strong>{' '}
               questions. Once submitted, responses are locked and cannot be modified.
@@ -792,17 +792,17 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
                 type="button"
                 disabled={submitting}
                 onClick={() => setConfirmSubmitOpen(false)}
-                className="min-h-[44px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/45 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE]"
+                className="min-h-[44px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/45 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE]"
               >
-                Continue Exam
+                Continue exam
               </button>
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleSubmitExam(false)}
-                className="min-h-[44px] rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 disabled:opacity-60"
+                className="min-h-[44px] rounded-sm bg-[#B9D96B] px-5 text-sm font-bold text-[#111B20] hover:brightness-105 disabled:opacity-60"
               >
-                {submitting ? 'Submitting...' : 'Confirm Final Submission'}
+                {submitting ? 'Submitting...' : 'Confirm submission'}
               </button>
             </div>
           </div>

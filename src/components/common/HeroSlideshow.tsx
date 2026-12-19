@@ -66,7 +66,11 @@ const HERO_SLIDES: SlideItem[] = [
 
 const SLIDE_INTERVAL_MS = 4800;
 
-export function HeroSlideshow() {
+interface HeroSlideshowProps {
+  variant?: 'card' | 'background';
+}
+
+export function HeroSlideshow({ variant = 'card' }: HeroSlideshowProps = {}) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
@@ -87,6 +91,97 @@ export function HeroSlideshow() {
   const goNext = () => {
     setIndex((prev) => (prev + 1) % HERO_SLIDES.length);
   };
+
+  if (variant === 'background') {
+    return (
+      <div
+        className="absolute inset-0 overflow-hidden bg-[#091014]"
+        aria-roledescription="carousel"
+        aria-label="IMA MSN Championship Photography Slideshow"
+      >
+        <AnimatePresence mode="sync" initial={false}>
+          <motion.div
+            key={current.id}
+            initial={{ opacity: 0, scale: 1.05 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{
+              opacity: { duration: 0.9, ease: [0.16, 1, 0.3, 1] },
+              scale: { duration: 5.2, ease: 'linear' },
+            }}
+            className="absolute inset-0"
+          >
+            <img
+              src={current.src}
+              alt={current.alt}
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover brightness-[0.68] contrast-[1.06] saturate-[0.9]"
+            />
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Darkened multi-stop contrast scrim so hero headline & stats stay effortlessly readable */}
+        <div
+          className="pointer-events-none absolute inset-0 bg-[#091014]/55"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#091014]/88 via-[#0B1216]/72 to-[#091014]/52"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#091014]/85 via-transparent to-[#091014]/45"
+          aria-hidden="true"
+        />
+
+        {/* Minimal bottom-right slideshow indicator & controls */}
+        <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-6 z-20 flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-1.5 mr-1">
+            {HERO_SLIDES.map((slide, i) => (
+              <button
+                key={slide.id}
+                type="button"
+                aria-label={`Show slide ${i + 1}: ${slide.kicker}`}
+                onClick={() => setIndex(i)}
+                className={`h-1.5 rounded-full transition-all ${
+                  i === index
+                    ? 'w-6 bg-[#B9D96B]'
+                    : 'w-2 bg-white/40 hover:bg-white/70'
+                }`}
+              />
+            ))}
+          </div>
+          <span className="hidden md:inline font-mono text-[11px] text-[#E8E8DE]/75 tabular-nums mr-1">
+            0{index + 1}/0{HERO_SLIDES.length}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            aria-label={paused ? 'Play background slideshow' : 'Pause background slideshow'}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-white/20 bg-[#091014]/70 text-[#E8E8DE] backdrop-blur-sm hover:border-[#B9D96B] hover:text-[#B9D96B] transition-colors"
+          >
+            {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={goPrev}
+            aria-label="Previous background slide"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-white/20 bg-[#091014]/70 text-[#E8E8DE] backdrop-blur-sm hover:border-[#66D6CB] hover:text-[#66D6CB] transition-colors"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={goNext}
+            aria-label="Next background slide"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-white/20 bg-[#091014]/70 text-[#E8E8DE] backdrop-blur-sm hover:border-[#66D6CB] hover:text-[#66D6CB] transition-colors"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -125,8 +220,8 @@ export function HeroSlideshow() {
 
       {/* Top exhibition frame bar */}
       <div className="relative z-10 flex items-center justify-between px-5 pt-4 sm:px-6 sm:pt-5">
-        <span className="font-mono text-[11px] font-semibold tracking-[0.16em] uppercase text-[#B9D96B] tabular-nums">
-          0{index + 1} / 0{HERO_SLIDES.length} · {current.kicker}
+        <span className="text-xs font-semibold text-[#B9D96B] tabular-nums">
+          <span className="font-mono">0{index + 1}/0{HERO_SLIDES.length}</span> · {current.kicker}
         </span>
 
         <div className="flex items-center gap-1.5">
@@ -168,13 +263,13 @@ export function HeroSlideshow() {
             transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
             className="space-y-1.5 max-w-xl"
           >
-            <p className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-[#66D6CB]">
+            <p className="text-xs font-semibold text-[#66D6CB]">
               {current.kicker}
             </p>
-            <h3 className="font-display text-2xl font-bold tracking-tight uppercase text-[#E8E8DE] sm:text-3xl">
+            <h3 className="type-section-title text-[#E8E8DE]">
               {current.title}
             </h3>
-            <p className="text-xs leading-relaxed text-[#E8E8DE]/80 sm:text-sm">{current.caption}</p>
+            <p className="text-sm leading-relaxed text-[#E8E8DE]/85 max-w-[60ch]">{current.caption}</p>
           </motion.div>
         </AnimatePresence>
 

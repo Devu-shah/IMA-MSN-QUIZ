@@ -8,7 +8,7 @@ interface MaskedHeadingLineProps {
 }
 
 /**
- * Masked upward text reveal for condensed championship display headlines.
+ * Masked upward text reveal for display headlines.
  */
 export function MaskedHeadingLine({
   children,
@@ -30,7 +30,7 @@ export function MaskedHeadingLine({
 }
 
 interface EditorialSectionHeaderProps {
-  identifier: string; // e.g. "01 / THE ARENA"
+  identifier: string; // e.g. "01 · The Arena"
   title: string;
   subtitle?: string;
   tone?: 'dark' | 'ivory';
@@ -48,13 +48,13 @@ export function EditorialSectionHeader({
 
   return (
     <div
-      className={`flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-end sm:justify-between ${
+      className={`flex flex-col gap-6 border-b pb-6 sm:flex-row sm:items-end sm:justify-between ${
         isIvory
           ? 'border-[#111B20]/20'
           : 'border-[#111B20]/15 dark:border-[#75838A]/25'
       }`}
     >
-      <div className="space-y-2 max-w-2xl">
+      <div className="space-y-3 max-w-2xl">
         <motion.div
           initial={{ opacity: 0, x: -16 }}
           whileInView={{ opacity: 1, x: 0 }}
@@ -63,8 +63,8 @@ export function EditorialSectionHeader({
           className="flex items-center gap-3"
         >
           <span
-            className={`font-mono text-xs font-bold tracking-[0.2em] uppercase ${
-              isIvory ? 'text-[#111B20]' : 'text-[#0F766E] dark:text-[#66D6CB]'
+            className={`type-eyebrow ${
+              isIvory ? 'text-[#0F766E]' : 'text-[#0F766E] dark:text-[#66D6CB]'
             }`}
           >
             {identifier}
@@ -72,7 +72,7 @@ export function EditorialSectionHeader({
           <span
             aria-hidden="true"
             className={`h-[1px] w-10 ${
-              isIvory ? 'bg-[#111B20]/30' : 'bg-[#0F766E]/45 dark:bg-[#66D6CB]/50'
+              isIvory ? 'bg-[#111B20]/25' : 'bg-[#0F766E]/40 dark:bg-[#66D6CB]/45'
             }`}
           />
         </motion.div>
@@ -82,7 +82,7 @@ export function EditorialSectionHeader({
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.3 }}
           transition={{ duration: 0.5, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
-          className={`font-display text-4xl font-extrabold tracking-tight uppercase sm:text-5xl ${
+          className={`type-section-title ${
             isIvory ? 'text-[#111B20]' : 'text-[#111B20] dark:text-[#E8E8DE]'
           }`}
         >
@@ -91,8 +91,8 @@ export function EditorialSectionHeader({
 
         {subtitle && (
           <p
-            className={`text-sm leading-relaxed ${
-              isIvory ? 'text-[#111B20]/75' : 'text-[#3E4D54] dark:text-[#E8E8DE]/75'
+            className={`type-body type-prose ${
+              isIvory ? 'text-[#111B20]/75' : 'text-[#3E4D54] dark:text-[#E8E8DE]/78'
             }`}
           >
             {subtitle}
@@ -141,7 +141,7 @@ export function ExpandingImageReveal({
         />
       </div>
       {caption && (
-        <figcaption className="border-t border-[#111B20]/15 bg-white px-4 py-2.5 font-mono text-[11px] tracking-wider uppercase text-[#111B20]/80 dark:border-[#75838A]/25 dark:bg-[#111B20] dark:text-[#E8E8DE]/80">
+        <figcaption className="border-t border-[#111B20]/15 bg-white px-4 py-3 text-xs font-medium text-[#3E4D54] dark:border-[#75838A]/25 dark:bg-[#111B20] dark:text-[#E8E8DE]/80">
           {caption}
         </figcaption>
       )}

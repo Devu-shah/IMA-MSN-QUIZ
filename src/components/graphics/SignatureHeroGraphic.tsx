@@ -7,7 +7,7 @@ import heroInstrumentImg from '../../assets/images/hero_neural_instrument_179749
  * Pre-rendered studio neural/optical 3D acrylic instrument embedded inside
  * animated calibrated SVG orbital rings with desktop pointer parallax.
  */
-export function SignatureHeroGraphic() {
+export function SignatureHeroGraphic({ darkSurface = false }: { darkSurface?: boolean } = {}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const prefersReducedMotion = useReducedMotion();
   const [tilt, setTilt] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -32,11 +32,19 @@ export function SignatureHeroGraphic() {
       aria-hidden="true"
     >
       {/* Subtle architectural telemetry coordinates */}
-      <div className="pointer-events-none absolute -top-2 left-2 font-mono text-[10px] tracking-[0.18em] text-[#5A6870] dark:text-[#75838A] uppercase">
-        SYNAPSE // OPTIC UNIT 01
+      <div
+        className={`pointer-events-none absolute -top-2 left-2 font-mono text-[11px] tracking-[0.06em] ${
+          darkSurface ? 'text-[#E8E8DE]/72' : 'text-[#5A6870] dark:text-[#93A0A6]'
+        }`}
+      >
+        Synapse · Optic Unit 01
       </div>
-      <div className="pointer-events-none absolute -bottom-2 right-2 font-mono text-[10px] tracking-[0.18em] text-[#0F766E] dark:text-[#66D6CB]/80 uppercase">
-        360° CALIBRATED STAGE
+      <div
+        className={`pointer-events-none absolute -bottom-2 right-2 font-mono text-[11px] tracking-[0.06em] ${
+          darkSurface ? 'text-[#66D6CB]' : 'text-[#0F766E] dark:text-[#66D6CB]/85'
+        }`}
+      >
+        360° calibrated stage
       </div>
 
       {/* Outer translucent SVG orbital ring + calibration ticks */}
@@ -113,9 +121,19 @@ export function SignatureHeroGraphic() {
       </motion.div>
 
       {/* Subtle vertical specimen crosshair */}
-      <div className="pointer-events-none absolute bottom-5 left-4 flex items-center gap-2 border border-[#111B20]/20 bg-white/95 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase text-[#111B20] shadow-sm dark:border-[#75838A]/30 dark:bg-[#111B20]/90 dark:text-[#E8E8DE]">
-        <span className="h-1.5 w-1.5 bg-[#3F6212] dark:bg-[#B9D96B]" />
-        <span>Live Sync Ready</span>
+      <div
+        className={`pointer-events-none absolute bottom-5 left-4 flex items-center gap-2 border px-3 py-1.5 text-xs font-semibold shadow-sm backdrop-blur-sm ${
+          darkSurface
+            ? 'border-white/25 bg-[#091014]/82 text-[#F4F5EF]'
+            : 'border-[#111B20]/20 bg-white/95 text-[#111B20] dark:border-[#75838A]/30 dark:bg-[#111B20]/90 dark:text-[#E8E8DE]'
+        }`}
+      >
+        <span
+          className={`h-1.5 w-1.5 rounded-full ${
+            darkSurface ? 'bg-[#B9D96B]' : 'bg-[#3F6212] dark:bg-[#B9D96B]'
+          }`}
+        />
+        <span>Live sync ready</span>
       </div>
     </div>
   );

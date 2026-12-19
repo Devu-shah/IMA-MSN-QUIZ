@@ -50,10 +50,10 @@ export function ParticipantProfileModal({ open, onClose }: ParticipantProfileMod
   }
 
   const inputClass =
-    'min-h-[44px] w-full rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3 text-sm text-[#111B20] placeholder-[#5A6870] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/45 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:placeholder-[#75838A] dark:focus:border-[#66D6CB]';
+    'min-h-[46px] w-full rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3.5 text-sm font-medium text-[#111B20] placeholder-[#5A6870] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/45 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:placeholder-[#93A0A6] dark:focus:border-[#66D6CB]';
 
   const labelClass =
-    'block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#75838A] mb-1.5';
+    'block text-sm font-semibold text-[#111B20]/90 dark:text-[#E8E8DE]/90 mb-1.5';
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -98,17 +98,17 @@ export function ParticipantProfileModal({ open, onClose }: ParticipantProfileMod
         onClick={(e) => e.stopPropagation()}
         className="my-6 w-full max-w-xl rounded-sm border border-[#111B20]/20 bg-white text-[#111B20] shadow-2xl dark:border-[#75838A]/45 dark:bg-[#172329] dark:text-[#E8E8DE]"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[#111B20]/15 bg-[#EAECE4] px-6 py-4 dark:border-[#75838A]/25 dark:bg-[#0C1317]">
+        <div className="flex items-start justify-between gap-3 border-b border-[#111B20]/15 bg-[#EAECE4] px-6 py-5 dark:border-[#75838A]/25 dark:bg-[#0C1317]">
           <div>
-            <p className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0F766E] dark:text-[#66D6CB]">
-              <UserCheck className="h-3.5 w-3.5 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
-              <span>Participant Verification &amp; Profile</span>
+            <p className="inline-flex items-center gap-1.5 type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+              <UserCheck className="h-4 w-4 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
+              <span>Participant verification &amp; profile</span>
             </p>
             <h2
               id="participant-profile-modal-title"
-              className="mt-1 font-display text-2xl font-extrabold uppercase text-[#111B20] dark:text-[#E8E8DE]"
+              className="mt-1 type-card-title text-[#111B20] dark:text-[#E8E8DE]"
             >
-              Edit Participant Profile
+              Edit participant profile
             </h2>
           </div>
           <button
@@ -116,25 +116,25 @@ export function ParticipantProfileModal({ open, onClose }: ParticipantProfileMod
             onClick={onClose}
             disabled={saving}
             aria-label="Close participant profile modal"
-            className="rounded-sm p-2 text-[#5A6870] hover:bg-[#111B20]/5 hover:text-[#111B20] dark:text-[#75838A] dark:hover:bg-[#111B20] dark:hover:text-[#E8E8DE]"
+            className="rounded-sm p-2 text-[#5A6870] hover:bg-[#111B20]/5 hover:text-[#111B20] dark:text-[#93A0A6] dark:hover:bg-[#111B20] dark:hover:text-[#E8E8DE]"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="grid grid-cols-1 gap-3 rounded-sm border border-[#111B20]/15 bg-[#F4F5EF] p-3.5 text-xs sm:grid-cols-2 dark:border-[#75838A]/30 dark:bg-[#111B20]">
+        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+          <div className="grid grid-cols-1 gap-4 rounded-sm border border-[#111B20]/15 bg-[#F4F5EF] p-4 text-sm sm:grid-cols-2 dark:border-[#75838A]/30 dark:bg-[#111B20]">
             <div>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A] block">
+              <span className="text-xs font-medium text-[#5A6870] dark:text-[#93A0A6] block">
                 Participant ID
               </span>
-              <span className="font-mono font-bold text-[#0F766E] dark:text-[#66D6CB] tabular-nums">
+              <span className="font-mono text-sm font-semibold text-[#0F766E] dark:text-[#66D6CB] tabular-nums">
                 {participantProfile?.participantId ?? user.participantId ?? 'Pending assignment'}
               </span>
             </div>
             <div>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A] block">
-                Account Email
+              <span className="text-xs font-medium text-[#5A6870] dark:text-[#93A0A6] block">
+                Account email
               </span>
               <span className="font-medium text-[#111B20] dark:text-[#E8E8DE] truncate block">
                 {user.email}
@@ -257,14 +257,14 @@ export function ParticipantProfileModal({ open, onClose }: ParticipantProfileMod
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="min-h-[44px] rounded-sm border border-[#111B20]/25 bg-transparent px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] hover:bg-[#EAECE4] dark:border-[#75838A]/45 dark:text-[#E8E8DE] dark:hover:bg-[#111B20]"
+              className="min-h-[44px] rounded-sm border border-[#111B20]/25 bg-transparent px-4 text-sm font-semibold text-[#111B20] hover:bg-[#EAECE4] dark:border-[#75838A]/45 dark:text-[#E8E8DE] dark:hover:bg-[#111B20]"
             >
               Close
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[44px] rounded-sm bg-[#B9D96B] px-5 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105 disabled:opacity-60 transition-all"
+              className="min-h-[44px] rounded-sm bg-[#B9D96B] px-5 text-sm font-bold text-[#111B20] hover:brightness-105 disabled:opacity-60 transition-all"
             >
               {saving ? 'Saving Profile...' : 'Save Profile'}
             </button>

@@ -97,19 +97,19 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
 
   return (
     <Wrapper className={wrapperClass}>
-      <div className="space-y-2">
-        <p className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-[#0F766E] dark:text-[#66D6CB]">
-          Firebase Spark Architecture &amp; Security Documentation
+      <div className="space-y-3">
+        <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+          Firebase Spark architecture &amp; security documentation
         </p>
-        <h1 className="font-display text-3xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE] sm:text-4xl">
-          Firebase Configuration, Database Schema &amp; Security Rules
+        <h1 className="type-page-title text-[#111B20] dark:text-[#E8E8DE]">
+          Firebase configuration, database schema &amp; security rules
         </h1>
-        <p className="text-sm text-[#3E4D54] dark:text-[#A6B1B6] max-w-3xl leading-relaxed">
+        <p className="type-body type-prose text-[#3E4D54] dark:text-[#A6B1B6]">
           Administrator reference specification for the 100% free Firebase Spark deployment: Firebase
-          Hosting (<code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">dist/</code>), Firebase Authentication
+          Hosting (<code className="font-mono text-sm text-[#0F766E] dark:text-[#66D6CB]">dist/</code>), Firebase Authentication
           (Google &amp; Email/Password), Cloud Firestore (
-          <code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">{clientStatus.databaseId}</code>), real-time{' '}
-          <code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">onSnapshot()</code> synchronization, and
+          <code className="font-mono text-sm text-[#0F766E] dark:text-[#66D6CB]">{clientStatus.databaseId}</code>), real-time{' '}
+          <code className="font-mono text-sm text-[#0F766E] dark:text-[#66D6CB]">onSnapshot()</code> synchronization, and
           Security Rules enforcement — with zero Cloud Functions, Cloud Run, or paid servers.
         </p>
       </div>
@@ -117,7 +117,7 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
       {/* Live Connection Readiness Summary */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 shadow-sm">
-          <div className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#5A6870] dark:text-[#93A0A6]">
             {clientStatus.isConfigured ? (
               <CheckCircle2 className="h-4 w-4 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
             ) : (
@@ -125,10 +125,10 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
             )}
             <span>Firebase Web SDK</span>
           </div>
-          <p className="mt-2 font-display text-lg font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]">
-            {clientStatus.isConfigured ? 'Configured' : 'Pending Credentials'}
+          <p className="mt-2 type-sub-title font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+            {clientStatus.isConfigured ? 'Configured' : 'Pending credentials'}
           </p>
-          <p className="mt-1 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
+          <p className="mt-1.5 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
             {clientStatus.isConfigured
               ? `Project: ${clientStatus.projectId} (${clientStatus.databaseId})`
               : `Missing ${clientStatus.missingKeys.length} required fields.`}
@@ -136,7 +136,7 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
         </div>
 
         <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 shadow-sm">
-          <div className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#5A6870] dark:text-[#93A0A6]">
             {platformStatus?.firebaseServerConfigured ? (
               <CheckCircle2 className="h-4 w-4 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
             ) : (
@@ -144,10 +144,10 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
             )}
             <span>Cloud Firestore Persistence</span>
           </div>
-          <p className="mt-2 font-display text-lg font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]">
-            {platformStatus?.firebaseServerConfigured ? 'Spark Plan Active' : 'Connecting'}
+          <p className="mt-2 type-sub-title font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+            {platformStatus?.firebaseServerConfigured ? 'Spark plan active' : 'Connecting'}
           </p>
-          <p className="mt-1 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
+          <p className="mt-1.5 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
             Active mode:{' '}
             {platformStatus?.persistenceMode === 'FIRESTORE'
               ? `Direct Spark SDK (${platformStatus.databaseId || '(default)'})`
@@ -156,7 +156,7 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
         </div>
 
         <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 shadow-sm">
-          <div className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#5A6870] dark:text-[#93A0A6]">
             {BRANDING_CONFIG.MSN_LOGO_URL ? (
               <CheckCircle2 className="h-4 w-4 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
             ) : (
@@ -164,10 +164,10 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
             )}
             <span>MSN Navbar Logo URL</span>
           </div>
-          <p className="mt-2 font-display text-lg font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]">
-            {BRANDING_CONFIG.MSN_LOGO_URL ? 'Custom URL Set' : 'Bundled Institutional Logo'}
+          <p className="mt-2 type-sub-title font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+            {BRANDING_CONFIG.MSN_LOGO_URL ? 'Custom URL set' : 'Bundled institutional logo'}
           </p>
-          <p className="mt-1 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
+          <p className="mt-1.5 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
             Configurable in one file:{' '}
             <code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">src/config/branding.ts</code> or{' '}
             <code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">VITE_MSN_LOGO_URL</code>.
@@ -178,10 +178,10 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
       {/* Remaining Firebase Console Setup Checklist */}
       <section className="rounded-sm border border-[#0F766E]/30 dark:border-[#66D6CB]/35 bg-white dark:bg-[#172329] p-6 space-y-4 shadow-sm">
         <div>
-          <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-            Firebase Spark Console Checklist (One-Time Project Setup)
+          <h2 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+            Firebase Spark console checklist (one-time setup)
           </h2>
-          <p className="mt-1 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
+          <p className="mt-1.5 type-secondary text-[#3E4D54] dark:text-[#A6B1B6]">
             Verify these settings in Firebase Console whenever deploying or testing Google Sign-In,
             Email/Password Auth, and Firestore Security Rules on the free Spark tier:
           </p>
@@ -221,17 +221,17 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
       {/* Client Environment Fields Table */}
       <section className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] overflow-hidden shadow-sm">
         <div className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 px-6 py-4">
-          <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-            Client Environment Variables (.env.example)
+          <h2 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+            Client environment variables (.env.example)
           </h2>
-          <p className="mt-1 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
+          <p className="mt-1 type-secondary text-[#3E4D54] dark:text-[#A6B1B6]">
             Zero private server secrets required. Public Firebase Web SDK configuration loads from{' '}
-            <code className="font-mono text-[#0F766E] dark:text-[#66D6CB]">firebase-applet-config.json</code> or Vite build variables.
+            <code className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">firebase-applet-config.json</code> or Vite build variables.
           </p>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] text-xs font-semibold text-[#5A6870] dark:text-[#93A0A6]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Variable Name</th>
                 <th className="px-4 py-3 font-semibold">Scope</th>
@@ -264,17 +264,17 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
         <div className="flex items-center gap-2.5 border-b border-[#111B20]/12 dark:border-[#75838A]/25 px-6 py-4">
           <Database className="h-4 w-4 text-[#0F766E] dark:text-[#66D6CB]" aria-hidden="true" />
           <div>
-            <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-              Cloud Firestore Schema &amp; Security Rules (firestore.rules)
+            <h2 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+              Cloud Firestore schema &amp; security rules (firestore.rules)
             </h2>
-            <p className="text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
-              16 isolated collections with strict RBAC, rule-enforced question deadlines, and separated answer_keys.
+            <p className="type-secondary text-[#3E4D54] dark:text-[#A6B1B6]">
+              Isolated collections with strict RBAC, rule-enforced question deadlines, and separated answer keys.
             </p>
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] text-xs font-semibold text-[#5A6870] dark:text-[#93A0A6]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Collection</th>
                 <th className="px-4 py-3 font-semibold">Access Control Rule</th>
@@ -298,8 +298,8 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
 
       {/* Cost Optimization & Free Spark Plan Architecture */}
       <section className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-6 space-y-3 shadow-sm">
-        <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-          100% Free Firebase Spark Plan Architecture
+        <h2 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+          100% free Firebase Spark plan architecture
         </h2>
         <ul className="list-disc pl-5 space-y-2 text-sm text-[#3E4D54] dark:text-[#A6B1B6]">
           <li>
@@ -331,8 +331,8 @@ export function DocsPage({ embedded = false }: DocsPageProps) {
       <section className="rounded-sm border border-amber-500/40 bg-amber-50 dark:border-amber-400/35 dark:bg-amber-950/20 p-6 space-y-3">
         <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
           <ShieldAlert className="h-5 w-5" aria-hidden="true" />
-          <h2 className="font-display text-xl font-bold uppercase tracking-wide">
-            Security Modes, Retention &amp; Technical Limitations
+          <h2 className="type-card-title">
+            Security modes, retention &amp; technical limitations
           </h2>
         </div>
         <div className="space-y-2.5 text-sm text-amber-950/90 dark:text-amber-100/90 leading-relaxed">

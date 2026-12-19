@@ -141,11 +141,84 @@ export async function getPublicPlatformStatus(
   }
 }
 
+const inflightUserSyncs = new Map<string, Promise<SyncedUserResult>>();
+
+function isTransientFirestoreSyncError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = String((err as { code?: unknown }).code ?? '').toLowerCase();
+  const msg = String(err instanceof Error ? err.message : err).toLowerCase();
+  return (
+    code === 'permission-denied' ||
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    code === 'aborted' ||
+    code === 'internal' ||
+    msg.includes('missing or insufficient permissions') ||
+    msg.includes('client is offline') ||
+    msg.includes('network')
+  );
+}
+
+async function waitForTokenAndRetry<T>(
+  fbUser: FirebaseUser,
+  operation: () => Promise<T>,
+  maxAttempts = 3
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      if (attempt > 0) {
+        await fbUser.getIdToken(true).catch(() => {});
+        await new Promise((resolve) => setTimeout(resolve, 250 * Math.pow(2, attempt - 1)));
+      } else {
+        await fbUser.getIdToken(false).catch(() => {});
+      }
+      return await operation();
+    } catch (err) {
+      lastError = err;
+      if (!isTransientFirestoreSyncError(err) || attempt === maxAttempts - 1) {
+        throw err;
+      }
+    }
+  }
+  throw lastError;
+}
+
 /**
  * Resolves or provisions the Firestore `users/{uid}` and `participants/{uid}` documents
- * immediately after Firebase Auth sign-in or signup.
+ * immediately after Firebase Auth sign-in or signup. Coalesces concurrent calls per UID
+ * and warms up the Firebase ID token to eliminate first-login race conditions.
  */
 export async function syncAuthenticatedUser(
+  fbUser: FirebaseUser,
+  registrationProfile?: RegistrationProfileInput
+): Promise<SyncedUserResult> {
+  const uid = fbUser.uid;
+  const hasRegInput = Boolean(
+    registrationProfile &&
+      Object.values(registrationProfile).some((v) => typeof v === 'string' && v.trim().length > 0)
+  );
+
+  // Deduplicate concurrent auth-state + manual-login syncs when no new registration payload is supplied
+  if (!hasRegInput) {
+    const existing = inflightUserSyncs.get(uid);
+    if (existing) return existing;
+  }
+
+  const run = syncAuthenticatedUserInternal(fbUser, registrationProfile);
+  if (!hasRegInput) {
+    inflightUserSyncs.set(uid, run);
+  }
+  try {
+    return await run;
+  } finally {
+    if (inflightUserSyncs.get(uid) === run) {
+      inflightUserSyncs.delete(uid);
+    }
+  }
+}
+
+async function syncAuthenticatedUserInternal(
   fbUser: FirebaseUser,
   registrationProfile?: RegistrationProfileInput
 ): Promise<SyncedUserResult> {
@@ -162,10 +235,10 @@ export async function syncAuthenticatedUser(
 
   let user: UserRecord | null = null;
   try {
-    const byUidSnap = await getDoc(doc(db, 'users', uid));
-    if (byUidSnap.exists()) {
-      user = byUidSnap.data() as UserRecord;
-    }
+    user = await waitForTokenAndRetry(fbUser, async () => {
+      const byUidSnap = await getDoc(doc(db, 'users', uid));
+      return byUidSnap.exists() ? (byUidSnap.data() as UserRecord) : null;
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, `users/${uid}`);
   }
@@ -320,7 +393,7 @@ export async function syncAuthenticatedUser(
   let participantProfile: ParticipantProfile | null = null;
   if (user && user.role === 'PARTICIPANT') {
     try {
-      const pSnap = await getDoc(doc(db, 'participants', uid));
+      const pSnap = await waitForTokenAndRetry(fbUser, () => getDoc(doc(db, 'participants', uid)));
       if (pSnap.exists()) {
         participantProfile = pSnap.data() as ParticipantProfile;
       } else {

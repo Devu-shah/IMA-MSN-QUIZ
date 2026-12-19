@@ -36,30 +36,39 @@ test('computePolicyContentHash produces deterministic SHA-256 hashes sensitive t
   assert.equal(hashA1.length, 64);
 });
 
-test('Participant dashboard guided tour covers 8 sections and skips missing targets safely', () => {
-  assert.equal(CURRENT_DASHBOARD_TOUR_VERSION, '2026-v1');
+test('Participant dashboard guided tour covers 8 sections top-to-bottom and skips missing targets safely', () => {
+  assert.equal(CURRENT_DASHBOARD_TOUR_VERSION, '2026-v2');
   assert.equal(DASHBOARD_TOUR_STEPS.length, 8);
   assert.deepEqual(
     DASHBOARD_TOUR_STEPS.map((s) => s.id),
-    ['welcome', 'overview', 'upcoming', 'eligibility', 'registrations', 'instructions', 'results', 'profile']
+    [
+      'profile',
+      'welcome',
+      'overview',
+      'registrations',
+      'upcoming',
+      'eligibility',
+      'instructions',
+      'results',
+    ]
   );
 
-  // Skip step index 2 ('upcoming') and step index 3 ('eligibility') when DOM targets are absent
+  // Skip step index 4 ('upcoming') and step index 5 ('eligibility') when DOM targets are absent
   const nextVisible = resolveNextAvailableStepIndex(
     DASHBOARD_TOUR_STEPS,
-    2,
+    4,
     1,
     (sel) => sel !== '[data-tour="upcoming-exams"]' && sel !== '[data-tour="open-eligibility"]'
   );
-  assert.equal(nextVisible, 4);
+  assert.equal(nextVisible, 6);
 
   const prevVisible = resolveNextAvailableStepIndex(
     DASHBOARD_TOUR_STEPS,
-    3,
+    5,
     -1,
     (sel) => sel !== '[data-tour="open-eligibility"]'
   );
-  assert.equal(prevVisible, 2);
+  assert.equal(prevVisible, 4);
 
   const noneLeft = resolveNextAvailableStepIndex(DASHBOARD_TOUR_STEPS, 0, 1, () => false);
   assert.equal(noneLeft, null);

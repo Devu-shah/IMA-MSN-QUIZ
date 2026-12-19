@@ -149,25 +149,25 @@ export function DynamicLeaderboardView({
           <div className="flex items-center gap-4">
             <ChampionshipPodiumEmblem className="hidden sm:block h-14 w-auto shrink-0" />
             <div className="space-y-1">
-              <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#3F6212] dark:text-[#B9D96B]">
-                <Trophy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Live Standings · Verified Live Rankings</span>
+              <div className="flex items-center gap-2 type-eyebrow text-[#3F6212] dark:text-[#B9D96B]">
+                <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Live standings · Verified rankings</span>
               </div>
               <h2
-                className={`font-display font-extrabold tracking-tight uppercase text-[#111B20] dark:text-[#E8E8DE] ${
+                className={`font-display font-semibold tracking-[-0.015em] text-[#111B20] dark:text-[#E8E8DE] ${
                   projectionMode ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-3xl'
                 }`}
               >
                 {quizTitle}
               </h2>
               {subtitle && (
-                <p className="text-xs text-[#3E4D54] dark:text-[#E8E8DE]/75">{subtitle}</p>
+                <p className="type-secondary text-[#3E4D54] dark:text-[#E8E8DE]/78">{subtitle}</p>
               )}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
-            <span className="font-mono tabular-nums text-[#5A6870] dark:text-[#75838A]">
+            <span className="font-mono tabular-nums text-[#5A6870] dark:text-[#93A0A6]">
               Ranked: <strong className="text-[#111B20] dark:text-[#E8E8DE]">{entries.length}</strong>
               {leaderboardVersion > 0 && ` · Rev ${leaderboardVersion}`}
             </span>
@@ -210,7 +210,7 @@ export function DynamicLeaderboardView({
       {isHostView && entries.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#111B20]/12 bg-[#F4F5EF] px-5 py-2.5 text-xs text-[#3E4D54] dark:border-[#75838A]/25 dark:bg-[#172329] dark:text-[#E8E8DE]/85">
           <div className="flex flex-wrap items-center gap-4">
-            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB]">
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
               Columns:
             </span>
@@ -243,7 +243,7 @@ export function DynamicLeaderboardView({
             </label>
           </div>
 
-          <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+          <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
             Auto-syncing as validated answers score
           </span>
         </div>
@@ -272,10 +272,10 @@ export function DynamicLeaderboardView({
 
       {entries.length === 0 ? (
         <div className="px-6 py-14 text-center space-y-2">
-          <p className="font-display text-2xl font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]">
-            No Validated Participant Scores Yet
+          <p className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+            No validated participant scores yet
           </p>
-          <p className="mx-auto max-w-md text-xs text-[#5A6870] dark:text-[#E8E8DE]/70">
+          <p className="mx-auto max-w-md type-secondary text-[#5A6870] dark:text-[#E8E8DE]/75">
             As soon as participants submit answers to live questions, validated scores calculate and
             rankings synchronize here automatically.
           </p>
@@ -315,30 +315,30 @@ export function DynamicLeaderboardView({
                       #{entry.rank}
                     </span>
                     <span
-                      className={`font-display font-extrabold tabular-nums text-[#111B20] dark:text-[#E8E8DE] ${
-                        projectionMode ? 'text-3xl' : 'text-2xl'
+                      className={`type-stat text-[#111B20] dark:text-[#E8E8DE] ${
+                        projectionMode ? 'text-4xl' : 'text-3xl'
                       }`}
                     >
                       <AnimatedScoreNumber
                         value={entry.totalScore}
                         shouldCountUp={shouldCountUpThisRender}
                       />
-                      <span className="ml-1 font-mono text-[11px] font-normal text-[#5A6870] dark:text-[#75838A]">
+                      <span className="ml-1 font-sans text-xs font-medium text-[#5A6870] dark:text-[#93A0A6]">
                         pts
                       </span>
                     </span>
                   </div>
                   <p
-                    className={`font-display font-bold uppercase text-[#111B20] dark:text-[#E8E8DE] truncate ${
+                    className={`font-sans font-bold text-[#111B20] dark:text-[#E8E8DE] truncate ${
                       projectionMode ? 'text-2xl' : 'text-lg'
                     }`}
                   >
                     {entry.participantName}
                   </p>
-                  <p className="text-xs text-[#3E4D54] dark:text-[#E8E8DE]/75 truncate">
+                  <p className="text-sm text-[#3E4D54] dark:text-[#E8E8DE]/78 truncate">
                     {entry.college} · {entry.batchYear}
                   </p>
-                  <p className="font-mono text-[11px] tabular-nums text-[#5A6870] dark:text-[#75838A]">
+                  <p className="font-mono text-xs tabular-nums text-[#5A6870] dark:text-[#93A0A6]">
                     {entry.correctCount} correct · {(entry.totalResponseTimeMs / 1000).toFixed(1)}s
                   </p>
                 </motion.div>
@@ -349,9 +349,9 @@ export function DynamicLeaderboardView({
           {/* Full Ranking Table */}
           <div className="overflow-x-auto rounded-sm border border-[#111B20]/15 bg-[#F4F5EF] dark:border-[#75838A]/35 dark:bg-[#0C1317]">
             <table
-              className={`w-full text-left ${projectionMode ? 'text-sm sm:text-base' : 'text-xs sm:text-sm'}`}
+              className={`w-full text-left ${projectionMode ? 'text-base' : 'text-sm'}`}
             >
-              <thead className="border-b border-[#111B20]/15 bg-[#EAECE4] font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:border-[#75838A]/30 dark:bg-[#172329] dark:text-[#75838A]">
+              <thead className="border-b border-[#111B20]/15 bg-[#EAECE4] text-xs font-semibold text-[#5A6870] dark:border-[#75838A]/30 dark:bg-[#172329] dark:text-[#93A0A6]">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Rank</th>
                   <th className="px-4 py-3 font-semibold">Participant</th>
@@ -393,23 +393,23 @@ export function DynamicLeaderboardView({
                         <div className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                           {row.participantName}
                           {isMe && (
-                            <span className="ml-1.5 font-mono text-[11px] font-bold text-[#0F766E] dark:text-[#66D6CB]">
-                              (YOU)
+                            <span className="ml-1.5 font-mono text-[11px] font-semibold text-[#0F766E] dark:text-[#66D6CB]">
+                              (You)
                             </span>
                           )}
                         </div>
-                        <div className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                        <div className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                           {row.participantId}
                         </div>
                       </td>
                       {showCollege && (
-                        <td className="px-4 py-3 text-[#3E4D54] dark:text-[#E8E8DE]/75">
+                        <td className="px-4 py-3 text-[#3E4D54] dark:text-[#E8E8DE]/80">
                           {row.college} · {row.batchYear}
                         </td>
                       )}
                       <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-[#3F6212] dark:text-[#B9D96B]">
                         {row.totalScore}
-                        <span className="font-normal text-[#5A6870] dark:text-[#75838A]">
+                        <span className="font-normal text-[#5A6870] dark:text-[#93A0A6]">
                           /{row.maxPossibleScore}
                         </span>
                       </td>
@@ -418,7 +418,7 @@ export function DynamicLeaderboardView({
                           <span className="text-[#3F6212] font-semibold dark:text-[#B9D96B]">
                             {row.correctCount}
                           </span>
-                          <span className="text-[#5A6870] dark:text-[#75838A]"> / </span>
+                          <span className="text-[#5A6870] dark:text-[#93A0A6]"> / </span>
                           <span className="text-rose-600 dark:text-rose-400">
                             {row.incorrectCount}
                           </span>
@@ -438,7 +438,7 @@ export function DynamicLeaderboardView({
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between text-xs text-[#5A6870] dark:text-[#75838A] pt-1">
+            <div className="flex items-center justify-between text-xs text-[#5A6870] dark:text-[#93A0A6] pt-1">
               <span className="font-mono tabular-nums">
                 Page {safePage + 1} of {totalPages} ({entries.length} participants)
               </span>
@@ -447,7 +447,7 @@ export function DynamicLeaderboardView({
                   type="button"
                   disabled={safePage === 0}
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3 font-semibold text-[#111B20] hover:border-[#0F766E] disabled:opacity-40 whitespace-nowrap dark:border-[#75838A]/45 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3 text-sm font-semibold text-[#111B20] hover:border-[#0F766E] disabled:opacity-40 whitespace-nowrap dark:border-[#75838A]/45 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   Previous
@@ -456,7 +456,7 @@ export function DynamicLeaderboardView({
                   type="button"
                   disabled={safePage >= totalPages - 1}
                   onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3 font-semibold text-[#111B20] hover:border-[#0F766E] disabled:opacity-40 whitespace-nowrap dark:border-[#75838A]/45 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3 text-sm font-semibold text-[#111B20] hover:border-[#0F766E] disabled:opacity-40 whitespace-nowrap dark:border-[#75838A]/45 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
                 >
                   Next
                   <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />

@@ -47,6 +47,14 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
             { label: 'My Quizzes', route: '/participant' },
           ];
 
+  const drawerNavItems: Array<{ label: string; route: AppRoute }> = isParticipant
+    ? [
+        { label: 'Arena', route: '/' },
+        { label: 'My Quizzes', route: '/participant' },
+        { label: 'Previous Quizzes', route: '/previous-quizzes' },
+      ]
+    : navItems;
+
   const handleNav = (route: AppRoute) => {
     setDrawerOpen(false);
     onNavigate(route);
@@ -66,8 +74,8 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-[#111B20]/15 bg-[#F4F5EF]/94 backdrop-blur-md dark:border-[#75838A]/25 dark:bg-[#111B20]/94 transition-colors duration-200">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:gap-8 lg:px-8">
+      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-[#111B20]/15 bg-[#F4F5EF]/94 backdrop-blur-md dark:border-[#75838A]/25 dark:bg-[#111B20]/94 transition-colors duration-200">
+        <div className="mx-auto flex h-16 w-full min-w-0 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:gap-6 lg:px-8">
           {/* Zone 1: Official IMA MSN Brand Lockup */}
           <a
             href="/"
@@ -75,10 +83,10 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
               e.preventDefault();
               handleNav('/');
             }}
-            className="group flex items-center gap-3 whitespace-nowrap shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F766E] dark:focus-visible:outline-[#66D6CB]"
+            className="group flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3 md:flex-initial rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F766E] dark:focus-visible:outline-[#66D6CB]"
           >
             {hasLogoUrl ? (
-              <span className="relative flex h-9 w-9 items-center justify-center border border-[#0F766E]/35 bg-white p-0.5 transition-transform duration-200 group-hover:scale-105 dark:border-[#66D6CB]/45 dark:bg-[#E8E8DE]">
+              <span className="relative flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center border border-[#0F766E]/35 bg-white p-0.5 transition-transform duration-200 group-hover:scale-105 dark:border-[#66D6CB]/45 dark:bg-[#E8E8DE]">
                 <img
                   src={logoSrc}
                   alt="IMA MSN Official Logo"
@@ -96,16 +104,24 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
             ) : (
               <span
                 aria-label="MSN logo placeholder"
-                className="flex h-9 w-9 items-center justify-center border border-[#0F766E]/45 bg-[#EAECE4] font-mono text-[11px] font-bold text-[#0F766E] select-none dark:border-[#66D6CB]/50 dark:bg-[#17242B] dark:text-[#66D6CB]"
+                className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center border border-[#0F766E]/45 bg-[#EAECE4] font-mono text-[11px] font-bold text-[#0F766E] select-none dark:border-[#66D6CB]/50 dark:bg-[#17242B] dark:text-[#66D6CB]"
               >
                 MSN
               </span>
             )}
-            <div className="leading-tight">
-              <span className="block font-display text-lg font-bold tracking-wide text-[#111B20] uppercase sm:text-xl dark:text-[#E8E8DE]">
-                {BRANDING_CONFIG.eventTitle}
+            <div className="min-w-0 leading-[1.15] xl:hidden">
+              <span className="block truncate font-display text-[14px] font-semibold uppercase tracking-[0.03em] text-[#111B20] sm:text-[15px] dark:text-[#E8E8DE]">
+                IMA MSN
               </span>
-              <span className="hidden sm:block font-mono text-[10px] tracking-[0.18em] text-[#5A6870] uppercase dark:text-[#75838A]">
+              <span className="block truncate text-[9.5px] font-semibold uppercase tracking-[0.02em] text-[#5A6870] sm:text-[11px] sm:tracking-[0.05em] dark:text-[#93A0A6]">
+                NATIONAL COUNCIL 2026
+              </span>
+            </div>
+            <div className="hidden min-w-0 leading-tight xl:block">
+              <span className="block truncate font-display text-[17px] font-semibold uppercase tracking-[0.02em] text-[#111B20] dark:text-[#E8E8DE]">
+                IMA MSN NATIONAL COUNCIL 2026
+              </span>
+              <span className="block truncate text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
                 National Quiz Championship
               </span>
             </div>
@@ -114,7 +130,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
           {/* Zone 2: Desktop Primary Navigation Links */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-8 text-xs font-semibold tracking-[0.12em] uppercase text-[#5A6870] dark:text-[#75838A]"
+            className="hidden md:flex shrink-0 items-center gap-4 lg:gap-7 text-sm font-semibold text-[#5A6870] dark:text-[#93A0A6]"
           >
             {navItems.map((item) => {
               const active = currentRoute === item.route;
@@ -146,14 +162,14 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
             })}
           </nav>
 
-          {/* Zone 3: Theme Toggle + Primary Action + Mobile Hamburger */}
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          {/* Zone 3: Theme Toggle + Primary Action + Hamburger Menu */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={themeToggleLabel}
               title={themeToggleLabel}
-              className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-sm border border-[#111B20]/20 bg-white text-[#111B20] hover:border-[#0F766E] hover:text-[#0F766E] transition-colors shrink-0 dark:border-[#75838A]/40 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:text-[#66D6CB]"
+              className="inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-sm border border-[#111B20]/20 bg-white text-[#111B20] hover:border-[#0F766E] hover:text-[#0F766E] transition-colors dark:border-[#75838A]/40 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:text-[#66D6CB]"
             >
               {isDark ? (
                 <Sun className="h-4 w-4 text-[#B9D96B]" aria-hidden="true" />
@@ -163,19 +179,19 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
             </button>
 
             {user ? (
-              <div className="hidden md:flex items-center gap-4">
+              <div className="hidden md:flex min-w-0 items-center gap-2.5 lg:gap-3.5">
                 <button
                   type="button"
                   data-tour={isParticipant ? 'participant-profile' : undefined}
                   onClick={handleUserIdentityClick}
                   title={isParticipant ? 'Edit participant profile & MSN ID' : `Open ${user.role.replace('_', ' ')} dashboard`}
-                  className={`group text-right leading-tight transition-colors ${
+                  className={`group min-w-0 text-right leading-tight transition-colors ${
                     isParticipant
-                      ? 'rounded-sm border border-transparent px-2.5 py-1 hover:border-[#0F766E]/35 hover:bg-white dark:hover:border-[#66D6CB]/40 dark:hover:bg-[#172329]'
+                      ? 'rounded-sm border border-transparent px-2 py-1 hover:border-[#0F766E]/35 hover:bg-white dark:hover:border-[#66D6CB]/40 dark:hover:bg-[#172329]'
                       : 'hover:opacity-85'
                   }`}
                 >
-                  <span className="flex items-center justify-end gap-1.5 text-xs font-semibold text-[#111B20] max-w-[185px] dark:text-[#E8E8DE]">
+                  <span className="flex max-w-[130px] items-center justify-end gap-1.5 text-sm font-semibold text-[#111B20] lg:max-w-[170px] dark:text-[#E8E8DE]">
                     <span className="truncate">{displayName}</span>
                     {isParticipant && (
                       <Pencil
@@ -184,8 +200,8 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                       />
                     )}
                   </span>
-                  <span className="block font-mono text-[10px] tracking-[0.14em] uppercase text-[#3F6212] dark:text-[#B9D96B]">
-                    {isParticipant ? 'PARTICIPANT · EDIT PROFILE' : user.role.replace('_', ' ')}
+                  <span className="block truncate text-[11px] font-semibold text-[#3F6212] dark:text-[#B9D96B]">
+                    {isParticipant ? 'Participant · Edit' : user.role.replace('_', ' ')}
                   </span>
                 </button>
                 <button
@@ -194,7 +210,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                     logout();
                     handleNav('/login');
                   }}
-                  className="inline-flex min-h-[38px] items-center justify-center rounded-sm border border-[#111B20]/25 bg-transparent px-4 text-xs font-semibold tracking-wider uppercase text-[#111B20] hover:border-[#0F766E] hover:text-[#0F766E] transition-colors whitespace-nowrap shrink-0 dark:border-[#75838A]/40 dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:text-[#66D6CB]"
+                  className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-sm border border-[#111B20]/25 bg-transparent px-3 lg:px-4 text-sm font-semibold text-[#111B20] hover:border-[#0F766E] hover:text-[#0F766E] transition-colors whitespace-nowrap dark:border-[#75838A]/40 dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:text-[#66D6CB]"
                 >
                   Sign Out
                 </button>
@@ -203,11 +219,11 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
               <button
                 type="button"
                 onClick={() => handleNav('/login')}
-                className="group hidden md:inline-flex min-h-[38px] items-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-xs font-bold tracking-[0.1em] uppercase text-[#111B20] hover:bg-[#66D6CB] active:scale-[0.98] transition-colors whitespace-nowrap shrink-0"
+                className="group hidden md:inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-sm font-bold text-[#111B20] hover:bg-[#66D6CB] active:scale-[0.98] transition-colors whitespace-nowrap"
               >
                 <span>Enter Portal</span>
                 <ArrowUpRight
-                  className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                  className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
                   aria-hidden="true"
                 />
               </button>
@@ -218,7 +234,9 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
               aria-expanded={drawerOpen}
-              className="inline-flex md:hidden min-h-[44px] min-w-[44px] items-center justify-center rounded-sm border border-[#111B20]/20 text-[#111B20] hover:border-[#0F766E] hover:text-[#0F766E] dark:border-[#75838A]/35 dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:text-[#66D6CB]"
+              className={`${
+                isParticipant ? 'inline-flex' : 'inline-flex md:hidden'
+              } h-[40px] w-[40px] sm:h-[42px] sm:w-[42px] shrink-0 items-center justify-center rounded-sm border border-[#111B20]/20 text-[#111B20] hover:border-[#0F766E] hover:text-[#0F766E] transition-colors dark:border-[#75838A]/35 dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:text-[#66D6CB]`}
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -226,11 +244,11 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
         </div>
       </header>
 
-      {/* Mobile Navigation Drawer */}
+      {/* Navigation Drawer (mobile for all users; mobile + desktop for participants with Previous Quizzes) */}
       <AnimatePresence>
         {drawerOpen && (
           <div
-            className="fixed inset-0 z-50 md:hidden"
+            className={`fixed inset-0 z-50 ${isParticipant ? '' : 'md:hidden'}`}
             role="dialog"
             aria-modal="true"
             aria-label="Navigation menu"
@@ -251,7 +269,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
               className="fixed inset-y-0 right-0 flex w-72 max-w-[85vw] flex-col border-l border-[#111B20]/20 bg-[#F4F5EF] text-[#111B20] shadow-2xl dark:border-[#75838A]/30 dark:bg-[#111B20] dark:text-[#E8E8DE]"
             >
               <div className="flex items-center justify-between border-b border-[#111B20]/15 px-4 py-3.5 dark:border-[#75838A]/25">
-                <span className="font-display text-lg font-bold tracking-wider uppercase text-[#111B20] dark:text-[#E8E8DE]">
+                <span className="font-display text-lg font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                   {BRANDING_CONFIG.shortTitle}
                 </span>
                 <button
@@ -275,7 +293,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                       {displayName}
                     </span>
                     {isParticipant && (
-                      <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB]">
+                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#0F766E] dark:text-[#66D6CB]">
                         <Pencil className="h-3 w-3" aria-hidden="true" />
                         Edit
                       </span>
@@ -287,17 +305,17 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                 </button>
               )}
 
-              <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5" aria-label="Mobile navigation">
-                {navItems.map((item) => {
+              <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5" aria-label="Drawer navigation">
+                {drawerNavItems.map((item) => {
                   const active = currentRoute === item.route;
                   return (
                     <button
                       key={item.route}
                       type="button"
                       onClick={() => handleNav(item.route)}
-                      className={`flex w-full min-h-[46px] items-center px-3.5 text-left text-xs font-semibold tracking-wider uppercase transition-colors ${
+                      className={`flex w-full min-h-[46px] items-center rounded-sm px-3.5 text-left text-sm font-semibold transition-colors ${
                         active
-                          ? 'border-l-2 border-[#0F766E] bg-white text-[#0F766E] dark:border-[#66D6CB] dark:bg-[#172329] dark:text-[#66D6CB]'
+                          ? 'bg-white text-[#0F766E] dark:bg-[#172329] dark:text-[#66D6CB]'
                           : 'text-[#111B20]/80 hover:bg-white/80 hover:text-[#111B20] dark:text-[#E8E8DE]/80 dark:hover:bg-[#172329]/70 dark:hover:text-[#E8E8DE]'
                       }`}
                     >
@@ -311,7 +329,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                 <button
                   type="button"
                   onClick={toggleTheme}
-                  className="flex w-full min-h-[42px] items-center justify-between rounded-sm border border-[#111B20]/20 bg-white px-3.5 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:border-[#75838A]/40 dark:bg-[#172329] dark:text-[#E8E8DE]"
+                  className="flex w-full min-h-[44px] items-center justify-between rounded-sm border border-[#111B20]/20 bg-white px-4 text-sm font-semibold text-[#111B20] dark:border-[#75838A]/40 dark:bg-[#172329] dark:text-[#E8E8DE]"
                 >
                   <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
                   {isDark ? (
@@ -328,7 +346,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                       logout();
                       handleNav('/login');
                     }}
-                    className="w-full min-h-[44px] rounded-sm border border-[#111B20]/25 px-4 text-xs font-semibold tracking-wider uppercase text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
+                    className="w-full min-h-[44px] rounded-sm border border-[#111B20]/25 px-4 text-sm font-semibold text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
                   >
                     Sign Out
                   </button>
@@ -336,7 +354,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                   <button
                     type="button"
                     onClick={() => handleNav('/login')}
-                    className="w-full min-h-[44px] rounded-sm bg-[#B9D96B] px-4 text-xs font-bold tracking-[0.1em] uppercase text-[#111B20]"
+                    className="w-full min-h-[44px] rounded-sm bg-[#B9D96B] px-4 text-sm font-bold text-[#111B20]"
                   >
                     Enter Quiz Arena
                   </button>

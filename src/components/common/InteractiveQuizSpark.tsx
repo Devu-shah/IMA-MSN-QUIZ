@@ -133,12 +133,12 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
       <div className="relative z-10 space-y-6">
         {/* Top bar */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#111B20]/12 pb-5 dark:border-[#75838A]/25">
-          <div className="space-y-1">
-            <p className="font-mono text-[11px] font-semibold tracking-[0.16em] uppercase text-[#0F766E] dark:text-[#66D6CB]">
-              Clinical Buzzer Warm-Up · Interactive Format Preview
+          <div className="space-y-1.5">
+            <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+              Clinical buzzer warm-up · Interactive preview
             </p>
-            <h3 className="font-display text-2xl font-bold tracking-tight uppercase text-[#111B20] dark:text-[#E8E8DE] sm:text-3xl">
-              Test Your Split-Second Recall
+            <h3 className="type-section-title text-[#111B20] dark:text-[#E8E8DE]">
+              Test your split-second recall
             </h3>
           </div>
 
@@ -204,13 +204,13 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
               </div>
 
               <div className="space-y-2">
-                <p className="font-mono text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB] uppercase tracking-[0.18em]">
-                  Warm-Up Complete
+                <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+                  Warm-up complete
                 </p>
-                <h4 className="font-display text-3xl font-extrabold uppercase text-[#111B20] dark:text-[#E8E8DE] sm:text-4xl">
-                  You Scored {score} Out Of {WARMUP_QUESTIONS.length}
+                <h4 className="type-page-title text-[#111B20] dark:text-[#E8E8DE]">
+                  You scored {score} out of {WARMUP_QUESTIONS.length}
                 </h4>
-                <p className="mx-auto max-w-lg text-sm leading-relaxed text-[#3E4D54] dark:text-[#E8E8DE]/75">
+                <p className="mx-auto max-w-lg type-body text-[#3E4D54] dark:text-[#E8E8DE]/80">
                   {score === WARMUP_QUESTIONS.length
                     ? 'Clean sweep. Enter the official IMA MSN National Council 2026 arena to register for live rounds.'
                     : 'Official championship rounds pair server-synced clocks with clinical vignettes and college-wide rankings.'}
@@ -221,7 +221,7 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                 <button
                   type="button"
                   onClick={onEnterArena}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-sm bg-[#B9D96B] px-6 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-sm bg-[#B9D96B] px-6 text-sm font-bold text-[#111B20] hover:brightness-105 transition-all"
                 >
                   <span>{actionLabel}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -229,7 +229,7 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-5 text-xs font-semibold uppercase tracking-wider text-[#111B20] hover:border-[#0F766E] transition-colors dark:border-[#75838A]/45 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-5 text-sm font-semibold text-[#111B20] hover:border-[#0F766E] transition-colors dark:border-[#75838A]/45 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
                 >
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
                   Replay Warm-Up
@@ -246,15 +246,15 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
               className="space-y-5"
             >
               <div className="flex items-center justify-between text-xs border-b border-[#111B20]/10 pb-3 dark:border-[#75838A]/15">
-                <span className="font-mono text-[#0F766E] dark:text-[#66D6CB] tracking-wide">
+                <span className="font-semibold text-[#0F766E] dark:text-[#66D6CB]">
                   {current.specialty}
                 </span>
-                <span className="font-mono text-[#5A6870] dark:text-[#75838A] tabular-nums">
-                  Case 0{qIndex + 1} / 0{WARMUP_QUESTIONS.length}
+                <span className="font-mono text-[#5A6870] dark:text-[#93A0A6] tabular-nums">
+                  Case 0{qIndex + 1}/0{WARMUP_QUESTIONS.length}
                 </span>
               </div>
 
-              <p className="text-base font-medium leading-relaxed text-[#111B20] dark:text-[#E8E8DE] sm:text-lg max-w-4xl">
+              <p className="type-quiz-question text-[#111B20] dark:text-[#E8E8DE] max-w-4xl">
                 {current.stem}
               </p>
 
@@ -270,18 +270,18 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                       whileHover={answered ? undefined : { y: -1 }}
                       whileTap={answered ? undefined : { scale: 0.99 }}
                       onClick={() => handleSelectOption(idx)}
-                      className={`flex min-h-[54px] items-center gap-3 rounded-sm border px-4 py-3 text-left text-xs sm:text-sm font-medium transition-colors ${
+                      className={`flex min-h-[58px] items-center gap-3.5 rounded-sm border px-4 py-3.5 text-left type-quiz-option transition-colors ${
                         answered && isRight
                           ? 'border-[#3F6212] bg-[#B9D96B]/25 text-[#111B20] font-semibold dark:border-[#B9D96B] dark:bg-[#B9D96B]/15 dark:text-[#E8E8DE]'
                           : isPickedWrong
                             ? 'border-rose-500 bg-rose-50 text-rose-900 font-semibold dark:border-rose-400 dark:bg-rose-500/15 dark:text-rose-100'
                             : answered
-                              ? 'border-[#111B20]/10 bg-[#EAECE4] text-[#5A6870] dark:border-[#75838A]/20 dark:bg-[#111B20]/50 dark:text-[#75838A]'
+                              ? 'border-[#111B20]/10 bg-[#EAECE4] text-[#5A6870] dark:border-[#75838A]/20 dark:bg-[#111B20]/50 dark:text-[#93A0A6]'
                               : 'border-[#111B20]/18 bg-[#F4F5EF] text-[#111B20] hover:border-[#0F766E] hover:bg-[#EAECE4] dark:border-[#75838A]/35 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:bg-[#111B20]/80'
                       }`}
                     >
                       <span
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-sm font-mono text-xs font-bold ${
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-sm font-mono text-xs font-semibold ${
                           answered && isRight
                             ? 'bg-[#B9D96B] text-[#111B20]'
                             : isPickedWrong
@@ -291,7 +291,7 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                       >
                         {String.fromCharCode(65 + idx)}
                       </span>
-                      <span className="flex-1 leading-snug">{opt}</span>
+                      <span className="flex-1">{opt}</span>
                     </motion.button>
                   );
                 })}
@@ -332,15 +332,15 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
                     <button
                       type="button"
                       onClick={handleNext}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:brightness-105 transition-all"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-4 text-sm font-bold text-[#111B20] hover:brightness-105 transition-all"
                     >
                       <span>
                         {qIndex + 1 < WARMUP_QUESTIONS.length ? 'Next Case' : 'See Summary'}
                       </span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
-                  <p className="text-xs leading-relaxed text-[#3E4D54] dark:text-[#E8E8DE]/80">
+                  <p className="type-secondary text-[#3E4D54] dark:text-[#E8E8DE]/85 type-prose">
                     {current.pearl}
                   </p>
                 </motion.div>

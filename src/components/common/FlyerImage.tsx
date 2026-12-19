@@ -46,17 +46,17 @@ export function FlyerImage({ flyer, title, category, className = 'aspect-[16/9]'
           activeUrl && !imageReady && stage !== 'placeholder' ? 'skeleton-shimmer' : ''
         }`}
       >
-        <div className="flex items-center justify-between gap-2 font-mono text-[11px] font-semibold tracking-[0.16em] text-[#0F766E] dark:text-[#66D6CB] uppercase">
+        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB]">
           <span>
             IMA MSN 2026{category ? ` · ${category}` : ''}
           </span>
-          <span className="text-[#5A6870] dark:text-[#75838A]">EXAM</span>
+          <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">Exam</span>
         </div>
         <div>
-          <p className="font-display text-xl font-bold tracking-wide text-[#111B20] dark:text-[#E8E8DE] uppercase line-clamp-2">
+          <p className="font-display text-xl font-semibold leading-snug text-[#111B20] dark:text-[#E8E8DE] line-clamp-2">
             {title || 'Examination Event'}
           </p>
-          <p className="mt-1 font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+          <p className="mt-1.5 text-xs text-[#5A6870] dark:text-[#93A0A6]">
             {flyer?.originalUrl
               ? stage === 'placeholder'
                 ? 'External flyer link unavailable — verify sharing permissions.'

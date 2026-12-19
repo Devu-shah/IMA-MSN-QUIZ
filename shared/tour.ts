@@ -4,18 +4,18 @@
 // skipping, and responsive desktop/mobile popover bounds calculation.
 // ============================================================================
 
-export const CURRENT_DASHBOARD_TOUR_VERSION = '2026-v1';
+export const CURRENT_DASHBOARD_TOUR_VERSION = '2026-v2';
 
 export interface DashboardTourStep {
   id:
+    | 'profile'
     | 'welcome'
     | 'overview'
+    | 'registrations'
     | 'upcoming'
     | 'eligibility'
-    | 'registrations'
     | 'instructions'
-    | 'results'
-    | 'profile';
+    | 'results';
   title: string;
   sectionLabel: string;
   description: string;
@@ -24,68 +24,68 @@ export interface DashboardTourStep {
 
 export const DASHBOARD_TOUR_STEPS: DashboardTourStep[] = [
   {
+    id: 'profile',
+    title: 'Participant Profile & Verification',
+    sectionLabel: '01 / Top Navigation',
+    description:
+      'Click your name in the top navigation bar anytime to update your medical college, batch year, state, contact number, and MSN ID for eligibility verification.',
+    selector: '[data-tour="participant-profile"]',
+  },
+  {
     id: 'welcome',
     title: 'Welcome to IMA MSN Quiz Platform',
-    sectionLabel: '01 / Getting Started',
+    sectionLabel: '02 / Getting Started',
     description:
-      'Welcome to the official IMA MSN National Council 2026 Quiz Arena. This brief walkthrough highlights where to check eligibility, enroll with integrity consent, review exam rules, and track approved results.',
+      'Welcome to the official IMA MSN National Council 2026 Quiz Arena. This brief walkthrough moves top to bottom across every section of your dashboard.',
     selector: '[data-tour="welcome-banner"]',
   },
   {
     id: 'overview',
     title: 'Dashboard Overview & Live Counters',
-    sectionLabel: '02 / Overview Metrics',
+    sectionLabel: '03 / Overview Metrics',
     description:
-      'Track your institutional Participant ID alongside live counts for upcoming scheduled quizzes, your active registrations, and completed examinations at a glance.',
+      'Track your institutional Participant ID alongside live counts for your active registrations, upcoming scheduled quizzes, and completed examinations at a glance.',
     selector: '[data-tour="dashboard-overview"]',
+  },
+  {
+    id: 'registrations',
+    title: 'My Registrations & Quick Entry',
+    sectionLabel: '04 / Your Active Seats',
+    description:
+      'View every examination you have registered for in one place and jump straight into live waiting rooms or active exams when sessions open.',
+    selector: '[data-tour="my-registrations"]',
   },
   {
     id: 'upcoming',
     title: 'Upcoming Examinations',
-    sectionLabel: '03 / Quiz Schedule',
+    sectionLabel: '05 / Quiz Schedule',
     description:
       'Browse scheduled national, state, and intercollege quizzes, inspect seat capacity and registration deadlines, and open full event details from any card.',
     selector: '[data-tour="upcoming-exams"]',
   },
   {
     id: 'eligibility',
-    title: 'Open Examinations & Eligibility',
-    sectionLabel: '04 / Eligibility & Enrollment',
+    title: 'Eligibility & Seat Verification',
+    sectionLabel: '06 / Eligibility & Enrollment',
     description:
-      'Verify competition scope, medical college and batch-year eligibility rules, and registration status before confirming your seat with the mandatory integrity acknowledgment.',
+      'Verify live seat counts and competition eligibility rules here before confirming your seat with the mandatory integrity acknowledgment.',
     selector: '[data-tour="open-eligibility"]',
-  },
-  {
-    id: 'registrations',
-    title: 'My Registrations & Exam Entry',
-    sectionLabel: '05 / Your Active Seats',
-    description:
-      'View every examination you have registered for in one place, confirm consent verification status, and jump straight into live waiting rooms or active exams when sessions open.',
-    selector: '[data-tour="my-registrations"]',
   },
   {
     id: 'instructions',
     title: 'Examination Instructions & Fair-Play Rules',
-    sectionLabel: '06 / Integrity & Rules',
+    sectionLabel: '07 / Integrity & Rules',
     description:
-      'Review how server-authoritative timers, single-session protection, fullscreen/focus guidelines, and fair human review work before entering an exam.',
+      'Review how server-authoritative timers, single-session protection, fullscreen guidelines, and fair human review work before entering an exam.',
     selector: '[data-tour="exam-instructions"]',
   },
   {
     id: 'results',
-    title: 'Results & Approved Leaderboard',
-    sectionLabel: '07 / Official Archives',
+    title: 'Results & Previous Quizzes',
+    sectionLabel: '08 / Official Archives',
     description:
-      'Access completed examinations here. Official rankings, answer keys, and clinical explanations appear as soon as the Administrator approves and publishes results.',
+      'Access completed examinations, approved rankings, and answer explanations here — or open the full archive anytime via Previous Quizzes in the menu.',
     selector: '[data-tour="results-leaderboard"]',
-  },
-  {
-    id: 'profile',
-    title: 'Participant Profile & Verification',
-    sectionLabel: '08 / Student Profile',
-    description:
-      'Click your name in the top navigation bar anytime to update your medical college, batch year, state, contact number, and MSN ID for eligibility verification.',
-    selector: '[data-tour="participant-profile"]',
   },
 ];
 

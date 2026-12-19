@@ -31,15 +31,15 @@ export function AdminAuthGate() {
       <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] p-6 sm:p-8 shadow-sm">
         <div className="flex items-center gap-2.5 text-[#0F766E] dark:text-[#66D6CB]">
           <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-          <span className="font-mono text-xs font-semibold uppercase tracking-wider">
-            Administrator Console
+          <span className="type-eyebrow">
+            Administrator console
           </span>
         </div>
 
-        <h1 className="mt-3 font-display text-2xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-          Administrator Sign In
+        <h1 className="mt-3 type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+          Administrator sign in
         </h1>
-        <p className="mt-1.5 text-sm text-[#3E4D54] dark:text-[#A6B1B6]">
+        <p className="mt-1.5 text-sm leading-relaxed text-[#3E4D54] dark:text-[#A6B1B6]">
           Sign in with your authorized IMA MSN National Council 2026 Administrator credentials.
         </p>
 
@@ -56,9 +56,9 @@ export function AdminAuthGate() {
           <div>
             <label
               htmlFor="admin-email"
-              className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+              className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
             >
-              Institutional Email
+              Institutional email
             </label>
             <input
               id="admin-email"
@@ -68,14 +68,14 @@ export function AdminAuthGate() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@imamsn.org"
-              className="mt-1.5 w-full min-h-[44px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
+              className="mt-1.5 w-full min-h-[44px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#93A0A6] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
             />
           </div>
 
           <div>
             <label
               htmlFor="admin-password"
-              className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+              className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
             >
               Password
             </label>
@@ -94,9 +94,9 @@ export function AdminAuthGate() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full min-h-[44px] rounded-sm bg-[#B9D96B] px-4 text-xs font-extrabold uppercase tracking-[0.12em] text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
+            className="w-full min-h-[44px] rounded-sm bg-[#B9D96B] px-4 text-sm font-semibold text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
           >
-            {submitting ? 'Verifying...' : 'Sign In to Administrator Console'}
+            {submitting ? 'Verifying...' : 'Sign in to administrator console'}
           </button>
         </form>
       </div>

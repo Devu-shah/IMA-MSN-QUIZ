@@ -32,17 +32,17 @@ export function TabletNoticeBanner({ alwaysShowAdvisory = false }: { alwaysShowA
   return (
     <div
       role="note"
-      className="flex items-start justify-between gap-3 rounded-sm border border-amber-500/40 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-400/35 dark:bg-[#172329] dark:text-amber-200"
+      className="flex items-start justify-between gap-3 rounded-sm border border-amber-500/40 bg-amber-50 px-4 py-3.5 text-sm text-amber-900 dark:border-amber-400/35 dark:bg-[#172329] dark:text-amber-200"
     >
       <div className="flex items-start gap-3">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
-        <div className="space-y-0.5">
+        <div className="space-y-1">
           <p className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">
             {isTablet
               ? 'Tablet device detected — not certified for examinations'
               : 'Device compatibility policy'}
           </p>
-          <p className="leading-relaxed text-[#3E4D54] dark:text-[#E8E8DE]/75">
+          <p className="type-secondary text-[#3E4D54] dark:text-[#E8E8DE]/80">
             Examinations are intended for supported mobile phones and desktop browsers. Tablets are
             not certified in this phase because split-screen and floating multitasking windows can
             trigger integrity interruptions.

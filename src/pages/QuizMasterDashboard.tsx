@@ -205,10 +205,10 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
     return (
       <main className="mx-auto max-w-xl flex-1 px-4 py-12">
         <div className="rounded-sm border border-rose-500/40 bg-white dark:bg-[#172329] p-6 space-y-4 shadow-sm">
-          <h1 className="font-display text-2xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-            Quiz Master Access Required
+          <h1 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+            Quiz master access required
           </h1>
-          <p className="text-sm text-[#3E4D54] dark:text-[#A6B1B6]">
+          <p className="text-sm leading-relaxed text-[#3E4D54] dark:text-[#A6B1B6]">
             You are signed in as{' '}
             <strong className="text-[#111B20] dark:text-[#E8E8DE]">{user.fullName}</strong> (
             {user.role.replace('_', ' ')}). Continue to your assigned workspace or sign out to switch
@@ -219,9 +219,9 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
               <button
                 type="button"
                 onClick={() => onNavigate(getRouteForRole(user.role))}
-                className="min-h-[44px] rounded-sm bg-[#B9D96B] px-5 text-xs font-bold uppercase tracking-[0.12em] text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+                className="min-h-[44px] rounded-sm bg-[#B9D96B] px-5 text-sm font-semibold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
               >
-                Go to My Dashboard
+                Go to my dashboard
               </button>
             )}
             <button
@@ -230,9 +230,9 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                 logout();
                 onNavigate?.('/login');
               }}
-              className="min-h-[44px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB]"
+              className="min-h-[44px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB]"
             >
-              Sign Out
+              Sign out
             </button>
           </div>
         </div>
@@ -365,7 +365,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
   };
 
   const themedInput =
-    'mt-1 w-full rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none';
+    'mt-1 w-full rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#93A0A6] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none';
 
   return (
     <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 space-y-6">
@@ -380,22 +380,22 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
           className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[#0F766E] dark:bg-[#66D6CB]"
         />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <p className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-[#0F766E] dark:text-[#66D6CB]">
-              Quiz Master Console · {user.fullName}
+          <div className="space-y-1.5">
+            <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+              Quiz master console · {user.fullName}
             </p>
-            <h1 className="font-display text-3xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE] [text-wrap:balance] sm:text-4xl">
-              Assigned Examinations &amp; Question Authoring
+            <h1 className="type-page-title text-[#111B20] dark:text-[#E8E8DE]">
+              Assigned examinations &amp; question authoring
             </h1>
           </div>
           <button
             type="button"
             onClick={() => void Promise.all([loadAssignedQuizzes(), loadWorkspace()])}
             disabled={loading}
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#172329] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] hover:text-[#0F766E] dark:hover:text-[#66D6CB] transition-colors self-start sm:self-auto whitespace-nowrap"
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#172329] px-4 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] hover:text-[#0F766E] dark:hover:text-[#66D6CB] transition-colors self-start sm:self-auto whitespace-nowrap"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            Refresh Workspace
+            Refresh workspace
           </button>
         </div>
       </motion.section>
@@ -409,13 +409,13 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
           { label: 'Ready', val: summaryCounts.ready, text: 'text-[#3F6212] dark:text-[#B9D96B]' },
           { label: 'Live', val: summaryCounts.live, text: 'text-rose-600 dark:text-rose-400' },
           { label: 'Completed', val: summaryCounts.completed, text: 'text-[#0F766E] dark:text-[#66D6CB]' },
-          { label: 'Awaiting Approval', val: summaryCounts.awaitingApproval, text: 'text-amber-700 dark:text-amber-400' },
+          { label: 'Awaiting approval', val: summaryCounts.awaitingApproval, text: 'text-amber-700 dark:text-amber-400' },
         ].map((item) => (
           <div key={item.label} className="bg-white dark:bg-[#172329] p-4">
-            <p className="font-mono text-[10px] tracking-[0.12em] uppercase text-[#5A6870] dark:text-[#75838A]">
+            <p className="text-xs font-medium text-[#5A6870] dark:text-[#93A0A6]">
               {item.label}
             </p>
-            <p className={`mt-1.5 font-mono text-2xl font-bold tabular-nums ${item.text}`}>
+            <p className={`mt-1.5 type-stat text-2xl sm:text-[1.75rem] ${item.text}`}>
               {item.val}
             </p>
           </div>
@@ -435,7 +435,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
           <button
             type="button"
             onClick={() => setBanner(null)}
-            className="ml-4 font-mono uppercase tracking-wider underline hover:no-underline"
+            className="ml-4 font-semibold underline hover:no-underline"
           >
             Dismiss
           </button>
@@ -454,9 +454,9 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
             <div className="flex-1">
               <label
                 htmlFor="qm-quiz-select"
-                className="block font-mono text-[11px] font-semibold tracking-[0.12em] uppercase text-[#5A6870] dark:text-[#75838A]"
+                className="block text-xs font-semibold text-[#5A6870] dark:text-[#93A0A6]"
               >
-                Active Assigned Examination
+                Active assigned examination
               </label>
               <select
                 id="qm-quiz-select"
@@ -473,16 +473,16 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
             </div>
 
             {workspace && (
-              <div className="text-xs text-[#3E4D54] dark:text-[#A6B1B6] font-mono">
+              <div className="text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
                 Status:{' '}
-                <strong className="text-[#111B20] dark:text-[#E8E8DE]">{workspace.quiz.status}</strong>{' '}
+                <strong className="font-mono text-[#111B20] dark:text-[#E8E8DE]">{workspace.quiz.status}</strong>{' '}
                 · Readiness:{' '}
                 <strong
-                  className={
+                  className={`font-mono tabular-nums ${
                     workspace.readiness.isLaunchable
                       ? 'text-[#3F6212] dark:text-[#B9D96B]'
                       : 'text-amber-700 dark:text-amber-400'
-                  }
+                  }`}
                 >
                   {workspace.readiness.passedMandatory}/{workspace.readiness.totalMandatory} Mandatory
                 </strong>
@@ -493,11 +493,11 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
           {/* Sub-Navigation with Animated Indicator */}
           <div className="flex items-center gap-1 overflow-x-auto rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#EAECE4] dark:bg-[#0C1317] p-1.5">
             {[
-              { id: 'live' as const, label: 'Live Quiz Control Room' },
-              { id: 'questions' as const, label: 'MCQ Question Editor' },
-              { id: 'config' as const, label: 'Quiz Configuration' },
-              { id: 'bank' as const, label: 'Reusable Question Bank' },
-              { id: 'control' as const, label: 'Readiness & Final Results' },
+              { id: 'live' as const, label: 'Live control room' },
+              { id: 'questions' as const, label: 'MCQ question editor' },
+              { id: 'config' as const, label: 'Quiz configuration' },
+              { id: 'bank' as const, label: 'Reusable question bank' },
+              { id: 'control' as const, label: 'Readiness & final results' },
             ].map((t) => {
               const active = subTab === t.id;
               return (
@@ -506,7 +506,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setSubTab(t.id)}
-                  className={`relative min-h-[40px] whitespace-nowrap shrink-0 rounded-sm px-4 text-xs font-bold tracking-[0.08em] uppercase transition-colors ${
+                  className={`relative min-h-[40px] whitespace-nowrap shrink-0 rounded-sm px-4 text-sm font-semibold transition-colors ${
                     active
                       ? 'text-[#111B20]'
                       : 'text-[#3E4D54] dark:text-[#A6B1B6] hover:text-[#111B20] dark:hover:text-[#E8E8DE]'
@@ -547,7 +547,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                 <div className="sm:col-span-2">
                   <label
                     htmlFor="cfg-title"
-                    className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                    className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                   >
                     Examination Title
                   </label>
@@ -563,7 +563,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                 <div className="sm:col-span-2">
                   <label
                     htmlFor="cfg-inst"
-                    className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                    className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                   >
                     Participant Instructions
                   </label>
@@ -579,7 +579,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                 <div>
                   <label
                     htmlFor="cfg-mode"
-                    className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                    className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                   >
                     Examination Mode
                   </label>
@@ -602,7 +602,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                   <div>
                     <label
                       htmlFor="cfg-dur"
-                      className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                      className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                     >
                       Total Duration (min)
                     </label>
@@ -618,7 +618,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                   <div>
                     <label
                       htmlFor="cfg-qtimer"
-                      className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                      className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                     >
                       Default Q Timer (sec)
                     </label>
@@ -636,14 +636,14 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
 
               {/* Scoring Configuration */}
               <div className="border-t border-[#111B20]/12 dark:border-[#75838A]/25 pt-5 space-y-4">
-                <h3 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                  Trusted Server Scoring Policy
+                <h3 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                  Trusted server scoring policy
                 </h3>
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                   <div>
                     <label
                       htmlFor="cfg-marks"
-                      className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                      className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                     >
                       Default Correct Marks
                     </label>
@@ -660,7 +660,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                   <div>
                     <label
                       htmlFor="cfg-neg"
-                      className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                      className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                     >
                       Negative Deduction
                     </label>
@@ -678,7 +678,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                   <div>
                     <label
                       htmlFor="cfg-min"
-                      className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                      className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                     >
                       Min Score Limit
                     </label>
@@ -694,7 +694,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                   <div>
                     <label
                       htmlFor="cfg-max"
-                      className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                      className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                     >
                       Max Score Limit
                     </label>
@@ -734,8 +734,8 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
               {/* Navigation, Disclosure & Integrity Options */}
               <div className="border-t border-[#111B20]/12 dark:border-[#75838A]/25 pt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2.5 text-xs text-[#111B20] dark:text-[#E8E8DE]">
-                  <h4 className="font-display text-base font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                    Delivery &amp; Integrity Rules
+                  <h4 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                    Delivery &amp; integrity rules
                   </h4>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -818,13 +818,13 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                 </div>
 
                 <div className="space-y-3">
-                  <h4 className="font-display text-base font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                    Disclosure &amp; Results Visibility
+                  <h4 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                    Disclosure &amp; results visibility
                   </h4>
                   <div>
                     <label
                       htmlFor="cfg-disclosure"
-                      className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                      className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                     >
                       Answer Key Disclosure Policy
                     </label>
@@ -885,10 +885,10 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
               {/* Configurable Security Mode & Review Thresholds */}
               <div className="border-t border-[#111B20]/12 dark:border-[#75838A]/25 pt-5 space-y-4">
                 <div>
-                  <h3 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                    Security Mode &amp; Monitoring Policy
+                  <h3 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                    Security mode &amp; monitoring policy
                   </h3>
-                  <p className="text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
+                  <p className="text-xs leading-relaxed text-[#3E4D54] dark:text-[#A6B1B6]">
                     Select a preset security tier or fine-tune suspicious-activity thresholds and
                     telemetry rate limits.
                   </p>
@@ -926,11 +926,11 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-xs font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]">
+                            <span className="text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                               {preset.label}
                             </span>
                             {active && (
-                              <span className="font-mono text-[10px] font-bold uppercase text-[#3F6212] dark:text-[#B9D96B]">
+                              <span className="text-xs font-semibold text-[#3F6212] dark:text-[#B9D96B]">
                                 Active
                               </span>
                             )}
@@ -948,7 +948,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                   <div>
                     <label
                       htmlFor="cfg-mod-thresh"
-                      className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                      className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                     >
                       Moderate Risk Threshold
                     </label>
@@ -965,7 +965,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                   <div>
                     <label
                       htmlFor="cfg-high-thresh"
-                      className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                      className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                     >
                       High Risk Threshold
                     </label>
@@ -982,7 +982,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                   <div>
                     <label
                       htmlFor="cfg-max-epm"
-                      className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                      className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                     >
                       Telemetry Limit / Min
                     </label>
@@ -1013,9 +1013,9 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                 <button
                   type="submit"
                   disabled={savingConfig}
-                  className="min-h-[44px] rounded-sm bg-[#B9D96B] px-6 text-xs font-bold uppercase tracking-[0.12em] text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
+                  className="min-h-[44px] rounded-sm bg-[#B9D96B] px-6 text-sm font-semibold text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
                 >
-                  {savingConfig ? 'Saving Configuration...' : 'Save Examination Configuration'}
+                  {savingConfig ? 'Saving configuration...' : 'Save examination configuration'}
                 </button>
               </div>
             </form>
@@ -1048,17 +1048,17 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <section className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 space-y-4 shadow-sm">
                   <div className="flex items-center justify-between border-b border-[#111B20]/12 dark:border-[#75838A]/25 pb-3">
-                    <h3 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                      Examination Readiness Checklist
+                    <h3 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                      Examination readiness checklist
                     </h3>
                     <span
-                      className={`font-mono text-xs font-semibold uppercase tracking-wider ${
+                      className={`text-xs font-semibold ${
                         workspace.readiness.isLaunchable
                           ? 'text-[#3F6212] dark:text-[#B9D96B]'
                           : 'text-amber-700 dark:text-amber-400'
                       }`}
                     >
-                      {workspace.readiness.isLaunchable ? 'Ready to Launch' : 'Incomplete'}
+                      {workspace.readiness.isLaunchable ? 'Ready to launch' : 'Incomplete'}
                     </span>
                   </div>
                   <div className="divide-y divide-[#111B20]/10 dark:divide-[#75838A]/20">
@@ -1083,7 +1083,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                           <p className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                             {item.label}{' '}
                             {!item.mandatory && (
-                              <span className="font-normal text-[#5A6870] dark:text-[#75838A]">
+                              <span className="font-normal text-[#5A6870] dark:text-[#93A0A6]">
                                 (Advisory)
                               </span>
                             )}
@@ -1097,8 +1097,8 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
 
                 <section className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 space-y-5 shadow-sm">
                   <div>
-                    <h3 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                      Examination Lifecycle Controls
+                    <h3 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                      Examination lifecycle controls
                     </h3>
                     <p className="mt-1 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
                       Current Status:{' '}
@@ -1133,7 +1133,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                             type="button"
                             disabled={!workspace.readiness.isLaunchable}
                             onClick={() => void handleExamControl('MARK_READY')}
-                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-40 transition-colors"
+                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-40 transition-colors"
                           >
                             Mark Ready
                           </button>
@@ -1141,7 +1141,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                             type="button"
                             disabled={!workspace.readiness.isLaunchable}
                             onClick={() => void handleExamControl('START')}
-                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-5 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-40 transition-colors"
+                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-5 text-xs font-bold text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-40 transition-colors"
                           >
                             <Play className="h-4 w-4" aria-hidden="true" />
                             Start Examination
@@ -1163,7 +1163,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                           <button
                             type="button"
                             onClick={() => void handleExamControl('SYNC_NEXT_QUESTION')}
-                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-4 text-xs font-bold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
                           >
                             <SkipForward className="h-4 w-4" aria-hidden="true" />
                             Next Sync Question (Current Q
@@ -1186,7 +1186,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                         <button
                           type="button"
                           onClick={() => void handleExamControl('RESUME')}
-                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-4 text-xs font-bold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
                         >
                           <Play className="h-4 w-4" aria-hidden="true" />
                           Resume Examination
@@ -1207,8 +1207,8 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                   <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#F4F5EF] dark:bg-[#111B20] p-4 space-y-3">
                     <div className="flex items-center gap-2 text-[#111B20] dark:text-[#E8E8DE]">
                       <ClipboardCheck className="h-4 w-4 text-[#0F766E] dark:text-[#66D6CB]" aria-hidden="true" />
-                      <h4 className="font-display text-base font-bold uppercase tracking-wide">
-                        Trusted Scoring, Rank-Wise Results &amp; CSV Export
+                      <h4 className="type-sub-title">
+                        Trusted scoring, rank-wise results &amp; CSV export
                       </h4>
                     </div>
                     <p className="text-xs text-[#3E4D54] dark:text-[#A6B1B6] leading-relaxed">
@@ -1227,20 +1227,20 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                           type="button"
                           disabled={preparingResults}
                           onClick={() => void handlePrepareResults()}
-                          className="min-h-[40px] rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
+                          className="min-h-[40px] rounded-sm bg-[#B9D96B] px-4 text-xs font-semibold text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
                         >
                           {preparingResults
-                            ? 'Generating Results...'
+                            ? 'Generating results...'
                             : workspace.report
-                              ? 'Regenerate Rank-Wise Results'
-                              : 'Generate Rank-Wise Results'}
+                              ? 'Regenerate rank-wise results'
+                              : 'Generate rank-wise results'}
                         </button>
                         {workspace.report && (
                           <button
                             type="button"
                             disabled={exportingCsv}
                             onClick={() => void handleExportResultsCsv()}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#0F766E]/45 dark:border-[#66D6CB]/50 bg-white dark:bg-[#172329] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB] hover:bg-[#0F766E]/10 dark:hover:bg-[#66D6CB]/10 disabled:opacity-60 transition-colors"
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#0F766E]/45 dark:border-[#66D6CB]/50 bg-white dark:bg-[#172329] px-3.5 text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB] hover:bg-[#0F766E]/10 dark:hover:bg-[#66D6CB]/10 disabled:opacity-60 transition-colors"
                           >
                             <Download className="h-3.5 w-3.5" aria-hidden="true" />
                             {exportingCsv ? 'Exporting...' : 'Export CSV'}
@@ -1295,9 +1295,9 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                   <section className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] overflow-hidden shadow-sm">
                     <div className="flex flex-col gap-3 border-b border-[#111B20]/12 dark:border-[#75838A]/25 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <h3 className="inline-flex items-center gap-2 font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
+                        <h3 className="inline-flex items-center gap-2 type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
                           <Trophy className="h-4 w-4 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
-                          Rank-Wise Result Sheet
+                          Rank-wise result sheet
                         </h3>
                         <p className="mt-0.5 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
                           {report
@@ -1337,67 +1337,67 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                             type="button"
                             disabled={exportingCsv}
                             onClick={() => void handleExportResultsCsv()}
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-sm bg-[#66D6CB] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#B9D96B] disabled:opacity-60 transition-colors"
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-sm bg-[#66D6CB] px-4 text-xs font-semibold text-[#111B20] hover:bg-[#B9D96B] disabled:opacity-60 transition-colors"
                           >
                             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                            {exportingCsv ? 'Exporting CSV...' : 'Export Rank-Wise CSV'}
+                            {exportingCsv ? 'Exporting CSV...' : 'Export rank-wise CSV'}
                           </button>
                         </div>
                       )}
                     </div>
 
                     {!report ? (
-                      <div className="p-6 text-sm text-[#5A6870] dark:text-[#75838A]">
+                      <div className="p-6 text-sm text-[#5A6870] dark:text-[#93A0A6]">
                         No result report generated yet for this quiz.
                       </div>
                     ) : (
                       <>
                         <div className="grid grid-cols-2 gap-px border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#111B20]/12 dark:bg-[#75838A]/25 text-xs sm:grid-cols-6">
                           <div className="bg-[#F4F5EF] dark:bg-[#111B20] px-4 py-3">
-                            <span className="block font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                            <span className="block text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
                               Registered
                             </span>
-                            <span className="font-mono text-base font-bold tabular-nums text-[#111B20] dark:text-[#E8E8DE]">
+                            <span className="type-stat text-xl text-[#111B20] dark:text-[#E8E8DE]">
                               {activeRegs.length}
                             </span>
                           </div>
                           <div className="bg-[#F4F5EF] dark:bg-[#111B20] px-4 py-3">
-                            <span className="block font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                            <span className="block text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
                               Ranked
                             </span>
-                            <span className="font-mono text-base font-bold tabular-nums text-[#0F766E] dark:text-[#66D6CB]">
+                            <span className="type-stat text-xl text-[#0F766E] dark:text-[#66D6CB]">
                               {report.leaderboard.length}
                             </span>
                           </div>
                           <div className="bg-[#F4F5EF] dark:bg-[#111B20] px-4 py-3">
-                            <span className="block font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
-                              Not Attempted
+                            <span className="block text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
+                              Not attempted
                             </span>
-                            <span className="font-mono text-base font-bold tabular-nums text-[#3E4D54] dark:text-[#A6B1B6]">
+                            <span className="type-stat text-xl text-[#3E4D54] dark:text-[#A6B1B6]">
                               {unattemptedRegs.length}
                             </span>
                           </div>
                           <div className="bg-[#F4F5EF] dark:bg-[#111B20] px-4 py-3">
-                            <span className="block font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
-                              Average Score
+                            <span className="block text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
+                              Average score
                             </span>
-                            <span className="font-mono text-base font-bold tabular-nums text-[#111B20] dark:text-[#E8E8DE]">
+                            <span className="type-stat text-xl text-[#111B20] dark:text-[#E8E8DE]">
                               {report.averageScore}
                             </span>
                           </div>
                           <div className="bg-[#F4F5EF] dark:bg-[#111B20] px-4 py-3">
-                            <span className="block font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
-                              Highest Score
+                            <span className="block text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
+                              Highest score
                             </span>
-                            <span className="font-mono text-base font-bold tabular-nums text-[#3F6212] dark:text-[#B9D96B]">
+                            <span className="type-stat text-xl text-[#3F6212] dark:text-[#B9D96B]">
                               {report.highestScore}
                             </span>
                           </div>
                           <div className="bg-[#F4F5EF] dark:bg-[#111B20] px-4 py-3">
-                            <span className="block font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                            <span className="block text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
                               Flagged
                             </span>
-                            <span className="font-mono text-base font-bold tabular-nums text-amber-700 dark:text-amber-400">
+                            <span className="type-stat text-xl text-amber-700 dark:text-amber-400">
                               {report.flaggedSessionsCount}
                             </span>
                           </div>
@@ -1405,13 +1405,13 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
 
                         {report.leaderboard.length === 0 &&
                         (resultsViewFilter === 'RANKED' || unattemptedRegs.length === 0) ? (
-                          <div className="p-6 text-sm text-[#5A6870] dark:text-[#75838A]">
+                          <div className="p-6 text-sm text-[#5A6870] dark:text-[#93A0A6]">
                             No ranked participant submissions recorded for this examination yet.
                           </div>
                         ) : (
                           <div className="overflow-x-auto">
                             <table className="w-full text-left text-xs">
-                              <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                              <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] text-xs text-[#5A6870] dark:text-[#93A0A6]">
                                 <tr>
                                   <th className="px-4 py-3 font-semibold">Rank</th>
                                   <th className="px-4 py-3 font-semibold">Participant</th>
@@ -1455,14 +1455,14 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                                         <span className="font-semibold text-[#111B20] dark:text-[#E8E8DE] block">
                                           {entry.participantName}
                                         </span>
-                                        <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                                        <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                                           {entry.participantId}
                                           {reg?.email ? ` · ${reg.email}` : ''}
                                         </span>
                                       </td>
                                       <td className="px-4 py-3 text-[#3E4D54] dark:text-[#A6B1B6]">
                                         <span>{entry.college}</span>
-                                        <span className="block text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                                        <span className="block text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                                           Batch {entry.batchYear}
                                           {reg?.state ? ` · ${reg.state}` : ''}
                                         </span>
@@ -1476,7 +1476,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                                       <td className="px-4 py-3 text-right font-mono tabular-nums">
                                         <span className="text-[#3F6212] dark:text-[#B9D96B]">{entry.correctCount}</span> /{' '}
                                         <span className="text-rose-600 dark:text-rose-400">{entry.incorrectCount}</span> /{' '}
-                                        <span className="text-[#5A6870] dark:text-[#75838A]">{entry.unansweredCount}</span>
+                                        <span className="text-[#5A6870] dark:text-[#93A0A6]">{entry.unansweredCount}</span>
                                       </td>
                                       <td className="px-4 py-3 text-right font-mono tabular-nums text-[#3E4D54] dark:text-[#A6B1B6]">
                                         {(entry.totalResponseTimeMs / 1000).toFixed(1)}s
@@ -1490,23 +1490,23 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
 
                                 {resultsViewFilter === 'ALL' &&
                                   unattemptedRegs.map((reg) => (
-                                    <tr key={reg.id} className="bg-[#F4F5EF]/70 dark:bg-[#111B20]/40 text-[#5A6870] dark:text-[#75838A]">
+                                    <tr key={reg.id} className="bg-[#F4F5EF]/70 dark:bg-[#111B20]/40 text-[#5A6870] dark:text-[#93A0A6]">
                                       <td className="px-4 py-3 font-mono tabular-nums">—</td>
                                       <td className="px-4 py-3">
                                         <span className="font-semibold text-[#3E4D54] dark:text-[#A6B1B6] block">
                                           {reg.fullName}
                                         </span>
-                                        <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                                        <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                                           {reg.participantId} · {reg.email}
                                         </span>
                                       </td>
                                       <td className="px-4 py-3">
                                         <span>{reg.college}</span>
-                                        <span className="block text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                                        <span className="block text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                                           Batch {reg.batchYear} · {reg.state}
                                         </span>
                                       </td>
-                                      <td className="px-4 py-3 text-[#5A6870] dark:text-[#75838A]">Not Attempted</td>
+                                      <td className="px-4 py-3 text-[#5A6870] dark:text-[#93A0A6]">Not Attempted</td>
                                       <td className="px-4 py-3 text-right font-mono tabular-nums">
                                         0 / {report.leaderboard[0]?.maxPossibleScore ?? 0}
                                       </td>
@@ -1516,7 +1516,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                                       <td className="px-4 py-3 text-right font-mono tabular-nums">
                                         —
                                       </td>
-                                      <td className="px-4 py-3 text-[#5A6870] dark:text-[#75838A]">N/A</td>
+                                      <td className="px-4 py-3 text-[#5A6870] dark:text-[#93A0A6]">N/A</td>
                                     </tr>
                                   ))}
                               </tbody>
@@ -1532,18 +1532,18 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
               {/* Session Progress & Integrity Monitor Table */}
               <section className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] overflow-hidden shadow-sm">
                 <div className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 px-5 py-3.5">
-                  <h3 className="font-display text-base font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                    Participant Submissions &amp; Integrity Monitor ({workspace.integritySummaries.length})
+                  <h3 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                    Participant submissions &amp; integrity monitor ({workspace.integritySummaries.length})
                   </h3>
                 </div>
                 {workspace.integritySummaries.length === 0 ? (
-                  <div className="p-6 text-sm text-[#5A6870] dark:text-[#75838A]">
+                  <div className="p-6 text-sm text-[#5A6870] dark:text-[#93A0A6]">
                     No participant sessions have started for this examination yet.
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                      <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] text-xs text-[#5A6870] dark:text-[#93A0A6]">
                         <tr>
                           <th className="px-4 py-3 font-semibold">Participant</th>
                           <th className="px-4 py-3 font-semibold">College</th>
@@ -1561,7 +1561,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                               <span className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                                 {s.participantName}
                               </span>{' '}
-                              <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                              <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                                 ({s.participantId})
                               </span>
                             </td>

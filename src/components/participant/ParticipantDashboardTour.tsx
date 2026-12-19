@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Compass, X } from 'lucide-react';
 import {
   DASHBOARD_TOUR_STEPS,
   computePopoverPosition,
-  resolveNextAvailableStepIndex,
+  type DashboardTourStep,
 } from '../../../shared/tour';
 
 interface ParticipantDashboardTourProps {
@@ -20,11 +20,20 @@ interface RectBox {
   height: number;
 }
 
+function isElementVisible(el: HTMLElement | null): el is HTMLElement {
+  if (!el) return false;
+  const style = window.getComputedStyle(el);
+  if (style.display === 'none' || style.visibility === 'hidden') return false;
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
+}
+
 export function ParticipantDashboardTour({
   open,
   onComplete,
   onSkip,
 }: ParticipantDashboardTourProps) {
+  const [orderedSteps, setOrderedSteps] = useState<DashboardTourStep[]>([]);
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<RectBox | null>(null);
   const [viewport, setViewport] = useState(() => ({
@@ -32,22 +41,17 @@ export function ParticipantDashboardTour({
     height: typeof window !== 'undefined' ? window.innerHeight : 800,
   }));
 
-  const isTargetPresent = useCallback((selector: string): boolean => {
-    if (typeof document === 'undefined') return false;
-    return Boolean(document.querySelector(selector));
-  }, []);
-
   const syncStepGeometry = useCallback(
-    (idx: number, shouldScroll: boolean) => {
+    (steps: DashboardTourStep[], idx: number, shouldScroll: boolean) => {
       if (typeof window === 'undefined' || typeof document === 'undefined') return;
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       setViewport({ width: vw, height: vh });
 
-      const step = DASHBOARD_TOUR_STEPS[idx];
+      const step = steps[idx];
       if (!step) return;
       const el = document.querySelector(step.selector) as HTMLElement | null;
-      if (!el) {
+      if (!isElementVisible(el)) {
         setTargetRect(null);
         return;
       }
@@ -69,60 +73,70 @@ export function ParticipantDashboardTour({
     []
   );
 
+  // Measure and sort all visible targets strictly top-to-bottom on tour open
   useEffect(() => {
-    if (!open) return;
-    const firstValid = resolveNextAvailableStepIndex(
-      DASHBOARD_TOUR_STEPS,
-      0,
-      1,
-      isTargetPresent
-    );
-    if (firstValid === null) {
+    if (!open || typeof window === 'undefined' || typeof document === 'undefined') return;
+    const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    const scrollX = window.scrollX || document.documentElement.scrollLeft || 0;
+
+    const measured = DASHBOARD_TOUR_STEPS.map((step, originalIndex) => {
+      const el = document.querySelector(step.selector) as HTMLElement | null;
+      if (!isElementVisible(el)) return null;
+      const rect = el.getBoundingClientRect();
+      const inStickyHeader = Boolean(el.closest('header'));
+      return {
+        step,
+        originalIndex,
+        docTop: inStickyHeader ? -1000 : Math.round(rect.top + scrollY),
+        docLeft: Math.round(rect.left + scrollX),
+      };
+    }).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+    measured.sort((a, b) => {
+      // Treat items within 24px vertically as same visual band (left -> right)
+      if (Math.abs(a.docTop - b.docTop) > 24) return a.docTop - b.docTop;
+      return a.docLeft - b.docLeft;
+    });
+
+    const nextSteps = measured.map((m) => m.step);
+    if (nextSteps.length === 0) {
       void onComplete();
       return;
     }
-    setStepIndex(firstValid);
-  }, [open, isTargetPresent, onComplete]);
+
+    setOrderedSteps(nextSteps);
+    setStepIndex(0);
+  }, [open, onComplete]);
 
   useEffect(() => {
-    if (!open) return;
-    syncStepGeometry(stepIndex, true);
-    const timer = window.setTimeout(() => syncStepGeometry(stepIndex, false), 260);
-    const onResizeOrScroll = () => syncStepGeometry(stepIndex, false);
+    if (!open || orderedSteps.length === 0) return;
+    syncStepGeometry(orderedSteps, stepIndex, true);
+    const t1 = window.setTimeout(() => syncStepGeometry(orderedSteps, stepIndex, false), 260);
+    const t2 = window.setTimeout(() => syncStepGeometry(orderedSteps, stepIndex, false), 520);
+    const onResizeOrScroll = () => syncStepGeometry(orderedSteps, stepIndex, false);
     window.addEventListener('resize', onResizeOrScroll);
     window.addEventListener('scroll', onResizeOrScroll, true);
     return () => {
-      window.clearTimeout(timer);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
       window.removeEventListener('resize', onResizeOrScroll);
       window.removeEventListener('scroll', onResizeOrScroll, true);
     };
-  }, [open, stepIndex, syncStepGeometry]);
+  }, [open, orderedSteps, stepIndex, syncStepGeometry]);
 
   const handleNext = useCallback(() => {
-    const nextIdx = resolveNextAvailableStepIndex(
-      DASHBOARD_TOUR_STEPS,
-      stepIndex + 1,
-      1,
-      isTargetPresent
-    );
-    if (nextIdx === null) {
+    if (stepIndex + 1 >= orderedSteps.length) {
       void onComplete();
     } else {
-      setStepIndex(nextIdx);
+      setStepIndex((i) => i + 1);
     }
-  }, [isTargetPresent, onComplete, stepIndex]);
+  }, [onComplete, orderedSteps.length, stepIndex]);
 
   const handlePrev = useCallback(() => {
-    const prevIdx = resolveNextAvailableStepIndex(
-      DASHBOARD_TOUR_STEPS,
-      stepIndex - 1,
-      -1,
-      isTargetPresent
-    );
-    if (prevIdx !== null) {
-      setStepIndex(prevIdx);
+    if (stepIndex > 0) {
+      setStepIndex((i) => i - 1);
     }
-  }, [isTargetPresent, stepIndex]);
+  }, [stepIndex]);
 
   useEffect(() => {
     if (!open) return;
@@ -142,16 +156,12 @@ export function ParticipantDashboardTour({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleNext, handlePrev, onSkip, open]);
 
-  if (!open) return null;
-  const activeStep = DASHBOARD_TOUR_STEPS[stepIndex];
+  if (!open || orderedSteps.length === 0) return null;
+  const activeStep = orderedSteps[stepIndex];
   if (!activeStep) return null;
 
-  const isFirstAvailable =
-    resolveNextAvailableStepIndex(DASHBOARD_TOUR_STEPS, stepIndex - 1, -1, isTargetPresent) ===
-    null;
-  const isLastAvailable =
-    resolveNextAvailableStepIndex(DASHBOARD_TOUR_STEPS, stepIndex + 1, 1, isTargetPresent) ===
-    null;
+  const isFirstAvailable = stepIndex === 0;
+  const isLastAvailable = stepIndex === orderedSteps.length - 1;
 
   const isCompactMobile = viewport.width < 640;
   const pos = computePopoverPosition({
@@ -214,17 +224,18 @@ export function ParticipantDashboardTour({
         className="z-10 rounded-sm border border-[#0F766E]/60 dark:border-[#66D6CB]/70 bg-white dark:bg-[#111B20] p-5 text-[#111B20] dark:text-[#E8E8DE] shadow-2xl"
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB]">
             <Compass className="h-4 w-4 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
             <span>
-              Step {stepIndex + 1} of {DASHBOARD_TOUR_STEPS.length}
+              Step <span className="font-mono tabular-nums">{stepIndex + 1}</span> of{' '}
+              <span className="font-mono tabular-nums">{orderedSteps.length}</span>
             </span>
           </div>
           <button
             type="button"
             onClick={() => void onSkip()}
             aria-label="Skip guided tour"
-            className="rounded-sm p-1 text-[#5A6870] dark:text-[#75838A] hover:bg-[#F4F5EF] dark:hover:bg-[#172329] hover:text-[#111B20] dark:hover:text-[#E8E8DE]"
+            className="rounded-sm p-1 text-[#5A6870] dark:text-[#93A0A6] hover:bg-[#F4F5EF] dark:hover:bg-[#172329] hover:text-[#111B20] dark:hover:text-[#E8E8DE]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -232,11 +243,11 @@ export function ParticipantDashboardTour({
 
         <h3
           id="participant-tour-title"
-          className="mt-2 font-display text-xl font-bold uppercase text-[#111B20] dark:text-[#E8E8DE]"
+          className="mt-2 type-card-title text-[#111B20] dark:text-[#E8E8DE]"
         >
           {activeStep.title}
         </h3>
-        <p className="mt-2 text-xs leading-relaxed text-[#3E4D54] dark:text-[#E8E8DE]/85">
+        <p className="mt-2 type-secondary text-[#3E4D54] dark:text-[#E8E8DE]/85">
           {activeStep.description}
         </p>
 
@@ -244,7 +255,7 @@ export function ParticipantDashboardTour({
           <button
             type="button"
             onClick={() => void onSkip()}
-            className="min-h-[38px] rounded-sm px-2.5 text-xs font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#75838A] hover:text-[#111B20] dark:hover:text-[#E8E8DE]"
+            className="min-h-[38px] rounded-sm px-2.5 text-sm font-semibold text-[#5A6870] dark:text-[#93A0A6] hover:text-[#111B20] dark:hover:text-[#E8E8DE]"
           >
             Skip Tour
           </button>
@@ -254,19 +265,19 @@ export function ParticipantDashboardTour({
               <button
                 type="button"
                 onClick={handlePrev}
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/45 bg-[#F4F5EF] dark:bg-[#172329] px-3 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB]"
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/45 bg-[#F4F5EF] dark:bg-[#172329] px-3 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB]"
               >
-                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 <span>Previous</span>
               </button>
             )}
             <button
               type="button"
               onClick={handleNext}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-sm bg-[#B9D96B] px-4 text-xs font-extrabold uppercase tracking-wider text-[#111B20] hover:brightness-105"
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-sm bg-[#B9D96B] px-4 text-sm font-bold text-[#111B20] hover:brightness-105"
             >
               <span>{isLastAvailable ? 'Finish Tour' : 'Next'}</span>
-              {!isLastAvailable && <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
+              {!isLastAvailable && <ChevronRight className="h-4 w-4" aria-hidden="true" />}
             </button>
           </div>
         </div>

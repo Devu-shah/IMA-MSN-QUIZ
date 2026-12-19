@@ -61,10 +61,10 @@ export function NeuralAtlasIllustration({ className = '' }: { className?: string
         <circle key={i} cx={n.cx} cy={n.cy} r={n.r} fill={n.fill} />
       ))}
 
-      <text x="26" y="34" fill="var(--text-muted)" fontSize="9" fontFamily="JetBrains Mono, monospace" letterSpacing="2">
+      <text x="26" y="34" fill="var(--text-muted)" fontSize="9" fontFamily="IBM Plex Mono, monospace" letterSpacing="1.2">
         FIG. 01 — CORTICAL SYNAPSE ATLAS
       </text>
-      <text x="282" y="294" fill="var(--accent-teal)" fontSize="9" fontFamily="JetBrains Mono, monospace" letterSpacing="1.6">
+      <text x="282" y="294" fill="var(--accent-teal)" fontSize="9" fontFamily="IBM Plex Mono, monospace" letterSpacing="1.2">
         SCALE 1:2500
       </text>
     </svg>
@@ -115,7 +115,7 @@ export function HeartAtlasIllustration({
       />
       <circle cx="178" cy="124" r="4" fill="#B9D96B" />
       <circle cx="228" cy="198" r="3" fill="#0F766E" />
-      <text x="30" y="38" fill="#5A6870" fontSize="9" fontFamily="JetBrains Mono, monospace" letterSpacing="1.8">
+      <text x="30" y="38" fill="#5A6870" fontSize="9" fontFamily="IBM Plex Mono, monospace" letterSpacing="1.2">
         FIG. 02 — VASCULAR MORPHOLOGY
       </text>
     </svg>
@@ -159,7 +159,7 @@ export function MolecularAtlasIllustration({ className = '' }: { className?: str
       <circle cx="180" cy="46" r="4" fill="#B9D96B" />
       <circle cx="232" cy="136" r="4.5" fill="var(--accent-teal)" />
       <circle cx="180" cy="166" r="4" fill="var(--text-primary)" />
-      <text x="20" y="26" fill="var(--text-muted)" fontSize="9" fontFamily="JetBrains Mono, monospace" letterSpacing="1.8">
+      <text x="20" y="26" fill="var(--text-muted)" fontSize="9" fontFamily="IBM Plex Mono, monospace" letterSpacing="1.2">
         FIG. 03 — BIOCHEMICAL LATTICE
       </text>
     </svg>
@@ -179,13 +179,13 @@ export function ChampionshipPodiumEmblem({ className = '' }: { className?: strin
       <rect x="184" y="152" width="52" height="42" stroke="var(--text-muted)" strokeOpacity="0.7" strokeWidth="1.2" fill="var(--bg-surface)" />
 
       {/* Rank numerals */}
-      <text x="140" y="128" textAnchor="middle" fill="#65A30D" fontSize="22" fontWeight="700" fontFamily="Barlow Condensed, sans-serif">
+      <text x="140" y="128" textAnchor="middle" fill="#65A30D" fontSize="22" fontWeight="600" fontFamily="Lora, Georgia, serif">
         01
       </text>
-      <text x="70" y="164" textAnchor="middle" fill="var(--accent-teal)" fontSize="18" fontWeight="700" fontFamily="Barlow Condensed, sans-serif">
+      <text x="70" y="164" textAnchor="middle" fill="var(--accent-teal)" fontSize="18" fontWeight="600" fontFamily="Lora, Georgia, serif">
         02
       </text>
-      <text x="210" y="178" textAnchor="middle" fill="var(--text-muted)" fontSize="16" fontWeight="700" fontFamily="Barlow Condensed, sans-serif">
+      <text x="210" y="178" textAnchor="middle" fill="var(--text-muted)" fontSize="16" fontWeight="600" fontFamily="Lora, Georgia, serif">
         03
       </text>
 

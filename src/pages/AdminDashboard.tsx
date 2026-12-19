@@ -432,10 +432,10 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     return (
       <main className="mx-auto max-w-xl flex-1 px-4 py-12">
         <div className="rounded-sm border border-rose-500/40 bg-white dark:bg-[#172329] p-6 space-y-4 shadow-sm">
-          <h1 className="font-display text-2xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-            Administrator Access Required
+          <h1 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+            Administrator access required
           </h1>
-          <p className="text-sm text-[#3E4D54] dark:text-[#A6B1B6]">
+          <p className="text-sm leading-relaxed text-[#3E4D54] dark:text-[#A6B1B6]">
             You are currently signed in as{' '}
             <strong className="text-[#111B20] dark:text-[#E8E8DE]">{user.fullName}</strong> (
             {user.role.replace('_', ' ')}). Continue to your authorized workspace or sign out.
@@ -445,9 +445,9 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               <button
                 type="button"
                 onClick={() => onNavigate(getRouteForRole(user.role))}
-                className="min-h-[44px] rounded-sm bg-[#B9D96B] px-5 text-xs font-bold uppercase tracking-[0.12em] text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+                className="min-h-[44px] rounded-sm bg-[#B9D96B] px-5 text-sm font-semibold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
               >
-                Go to My Dashboard
+                Go to my dashboard
               </button>
             )}
             <button
@@ -456,9 +456,9 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                 logout();
                 onNavigate?.('/login');
               }}
-              className="min-h-[44px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB]"
+              className="min-h-[44px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB]"
             >
-              Sign Out
+              Sign out
             </button>
           </div>
         </div>
@@ -652,7 +652,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   ];
 
   const inputClass =
-    'mt-1 w-full min-h-[42px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#75838A] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none';
+    'mt-1 w-full min-h-[42px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-sm text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#93A0A6] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none';
 
   return (
     <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 space-y-6">
@@ -668,12 +668,12 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[#3F6212] dark:bg-[#B9D96B]"
         />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <p className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-[#3F6212] dark:text-[#B9D96B]">
-              Administrator Console · {user.fullName}
+          <div className="space-y-1.5">
+            <p className="type-eyebrow text-[#3F6212] dark:text-[#B9D96B]">
+              Administrator console · {user.fullName}
             </p>
-            <h1 className="font-display text-3xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE] [text-wrap:balance] sm:text-4xl">
-              National Council Examination Governance
+            <h1 className="type-page-title text-[#111B20] dark:text-[#E8E8DE]">
+              National council examination governance
             </h1>
           </div>
 
@@ -682,7 +682,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               type="button"
               onClick={() => void loadAllData()}
               disabled={loading}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#172329] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] hover:text-[#0F766E] dark:hover:text-[#66D6CB] transition-colors whitespace-nowrap"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#172329] px-3.5 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] hover:text-[#0F766E] dark:hover:text-[#66D6CB] transition-colors whitespace-nowrap"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
@@ -696,10 +696,10 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                 setEditingQuiz(null);
                 setEventModalOpen(true);
               }}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-[0.12em] text-[#111B20] hover:bg-[#66D6CB] transition-colors whitespace-nowrap"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-sm bg-[#B9D96B] px-4 text-sm font-semibold text-[#111B20] hover:bg-[#66D6CB] transition-colors whitespace-nowrap"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Create Quiz Event
+              Create quiz event
             </button>
           </div>
         </div>
@@ -718,7 +718,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           <button
             type="button"
             onClick={() => setBanner(null)}
-            className="ml-4 font-mono uppercase tracking-wider underline hover:no-underline"
+            className="ml-4 font-semibold underline hover:no-underline"
           >
             Dismiss
           </button>
@@ -735,7 +735,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               type="button"
               aria-pressed={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`relative min-h-[40px] whitespace-nowrap shrink-0 rounded-sm px-3.5 text-xs font-bold tracking-[0.08em] uppercase transition-colors ${
+              className={`relative min-h-[40px] whitespace-nowrap shrink-0 rounded-sm px-3.5 text-sm font-semibold transition-colors ${
                 active
                   ? 'text-[#111B20]'
                   : 'text-[#3E4D54] dark:text-[#A6B1B6] hover:text-[#111B20] dark:hover:text-[#E8E8DE]'
@@ -788,19 +788,19 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         <section className="space-y-6">
           <div className="grid grid-cols-2 gap-px rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#111B20]/15 dark:bg-[#75838A]/25 sm:grid-cols-4 lg:grid-cols-7">
             {[
-              { label: 'Total Quizzes', value: stats?.totalQuizzes ?? 0, text: 'text-[#111B20] dark:text-[#E8E8DE]' },
+              { label: 'Total quizzes', value: stats?.totalQuizzes ?? 0, text: 'text-[#111B20] dark:text-[#E8E8DE]' },
               { label: 'Upcoming', value: stats?.upcomingQuizzes ?? 0, text: 'text-[#0F766E] dark:text-[#66D6CB]' },
-              { label: 'Active Live', value: stats?.activeQuizzes ?? 0, text: 'text-rose-600 dark:text-rose-400' },
+              { label: 'Active live', value: stats?.activeQuizzes ?? 0, text: 'text-rose-600 dark:text-rose-400' },
               { label: 'Completed', value: stats?.completedQuizzes ?? 0, text: 'text-[#3F6212] dark:text-[#B9D96B]' },
               { label: 'Participants', value: stats?.registeredParticipants ?? 0, text: 'text-[#0F766E] dark:text-[#66D6CB]' },
               { label: 'Preparation', value: stats?.quizzesUnderPreparation ?? 0, text: 'text-[#3E4D54] dark:text-[#A6B1B6]' },
-              { label: 'Awaiting Approval', value: stats?.resultsAwaitingApproval ?? 0, text: 'text-amber-700 dark:text-amber-400' },
+              { label: 'Awaiting approval', value: stats?.resultsAwaitingApproval ?? 0, text: 'text-amber-700 dark:text-amber-400' },
             ].map((metric) => (
               <div key={metric.label} className="bg-white dark:bg-[#172329] p-4">
-                <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#5A6870] dark:text-[#75838A]">
+                <p className="text-xs font-medium text-[#5A6870] dark:text-[#93A0A6]">
                   {metric.label}
                 </p>
-                <p className={`mt-2 font-mono text-2xl font-bold tabular-nums ${metric.text}`}>
+                <p className={`mt-2 type-stat text-2xl sm:text-[1.75rem] ${metric.text}`}>
                   {metric.value}
                 </p>
               </div>
@@ -820,13 +820,13 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           ) : (
             <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] overflow-hidden shadow-sm">
               <div className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 px-5 py-3.5">
-                <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                  Recent Examination Events
+                <h2 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                  Recent examination events
                 </h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                  <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] text-xs text-[#5A6870] dark:text-[#93A0A6]">
                     <tr>
                       <th className="px-4 py-3 font-semibold">Event Title</th>
                       <th className="px-4 py-3 font-semibold">Status</th>
@@ -891,28 +891,28 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                   />
                   <div className="flex flex-1 flex-col justify-between p-5 space-y-4">
                     <div className="space-y-2">
-                      <div className="font-mono text-[11px] uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB]">
+                      <div className="text-xs font-medium text-[#0F766E] dark:text-[#66D6CB]">
                         <span>{quiz.status}</span>
-                        <span aria-hidden="true" className="text-[#5A6870] dark:text-[#75838A]"> · </span>
+                        <span aria-hidden="true" className="text-[#5A6870] dark:text-[#93A0A6]"> · </span>
                         <span className="text-[#3E4D54] dark:text-[#A6B1B6]">
                           {quiz.competitionScope.replace(/_/g, ' ')}
                         </span>
-                        <span aria-hidden="true" className="text-[#5A6870] dark:text-[#75838A]"> · </span>
-                        <span className="tabular-nums text-[#3F6212] dark:text-[#B9D96B]">
+                        <span aria-hidden="true" className="text-[#5A6870] dark:text-[#93A0A6]"> · </span>
+                        <span className="font-mono tabular-nums text-[#3F6212] dark:text-[#B9D96B]">
                           {quiz.durationMinutes} min
                         </span>
                       </div>
-                      <h3 className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
+                      <h3 className="type-card-title text-xl text-[#111B20] dark:text-[#E8E8DE]">
                         {quiz.title}
                       </h3>
                       {quiz.shortDescription && (
-                        <p className="text-sm text-[#3E4D54] dark:text-[#A6B1B6] line-clamp-2">
+                        <p className="text-sm leading-relaxed text-[#3E4D54] dark:text-[#A6B1B6] line-clamp-2">
                           {quiz.shortDescription}
                         </p>
                       )}
                       <div className="grid grid-cols-3 gap-2 pt-3 text-xs border-t border-[#111B20]/12 dark:border-[#75838A]/25">
                         <div>
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A] block">
+                          <span className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6] block">
                             Questions
                           </span>
                           <span className="font-mono font-semibold text-[#111B20] dark:text-[#E8E8DE] tabular-nums">
@@ -920,7 +920,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                           </span>
                         </div>
                         <div>
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A] block">
+                          <span className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6] block">
                             Registered
                           </span>
                           <span className="font-mono font-semibold text-[#111B20] dark:text-[#E8E8DE] tabular-nums">
@@ -928,8 +928,8 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                           </span>
                         </div>
                         <div>
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A] block">
-                            Quiz Masters
+                          <span className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6] block">
+                            Quiz masters
                           </span>
                           <span className="font-mono font-semibold text-[#0F766E] dark:text-[#66D6CB] tabular-nums">
                             {quiz.assignedQuizMasterIds.length}
@@ -957,7 +957,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                         <button
                           type="button"
                           onClick={() => void handleStatusChange(quiz, 'PUBLISHED', true)}
-                          className="min-h-[38px] rounded-sm bg-[#B9D96B] px-3 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+                          className="min-h-[38px] rounded-sm bg-[#B9D96B] px-3 text-xs font-semibold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
                         >
                           Publish
                         </button>
@@ -1005,18 +1005,18 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-5 self-start shadow-sm">
             <div className="flex items-center gap-2 text-[#0F766E] dark:text-[#66D6CB]">
               <UserPlus className="h-4 w-4" aria-hidden="true" />
-              <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                Create Quiz Master Account
+              <h2 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                Create quiz master account
               </h2>
             </div>
-            <p className="mt-1 text-xs text-[#5A6870] dark:text-[#75838A]">
+            <p className="mt-1 text-xs leading-relaxed text-[#5A6870] dark:text-[#93A0A6]">
               Quiz Masters can only access examinations explicitly assigned to them below.
             </p>
             <form onSubmit={handleCreateQuizMaster} className="mt-4 space-y-3">
               <div>
                 <label
                   htmlFor="qm-name"
-                  className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                  className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                 >
                   Full Name *
                 </label>
@@ -1032,7 +1032,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               <div>
                 <label
                   htmlFor="qm-email"
-                  className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                  className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                 >
                   Email Address *
                 </label>
@@ -1048,7 +1048,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               <div>
                 <label
                   htmlFor="qm-pass"
-                  className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                  className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                 >
                   Initial Password (min 8 chars) *
                 </label>
@@ -1065,7 +1065,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               <div>
                 <label
                   htmlFor="qm-org"
-                  className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                  className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                 >
                   Institution / Committee
                 </label>
@@ -1080,7 +1080,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               <div>
                 <label
                   htmlFor="qm-desig"
-                  className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5A6870] dark:text-[#A6B1B6]"
+                  className="block text-xs font-semibold text-[#5A6870] dark:text-[#A6B1B6]"
                 >
                   Designation
                 </label>
@@ -1095,9 +1095,9 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               <button
                 type="submit"
                 disabled={creatingQm}
-                className="w-full min-h-[44px] rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-[0.12em] text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
+                className="w-full min-h-[44px] rounded-sm bg-[#B9D96B] px-4 text-sm font-semibold text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
               >
-                {creatingQm ? 'Creating...' : 'Create Quiz Master'}
+                {creatingQm ? 'Creating...' : 'Create quiz master'}
               </button>
             </form>
           </div>
@@ -1105,12 +1105,12 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           <div className="lg:col-span-2 space-y-5">
             <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] overflow-hidden shadow-sm">
               <div className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 px-5 py-3.5">
-                <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                  Registered Quiz Masters ({quizMasters.length})
+                <h2 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                  Registered quiz masters ({quizMasters.length})
                 </h2>
               </div>
               {quizMasters.length === 0 ? (
-                <div className="p-6 text-sm text-[#5A6870] dark:text-[#75838A]">
+                <div className="p-6 text-sm text-[#5A6870] dark:text-[#93A0A6]">
                   No Quiz Masters have been added yet.
                 </div>
               ) : (
@@ -1124,12 +1124,12 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                         <p className="text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                           {qm.fullName}
                         </p>
-                        <p className="text-xs text-[#5A6870] dark:text-[#75838A]">
+                        <p className="text-xs text-[#5A6870] dark:text-[#93A0A6]">
                           {qm.email}
                           {qm.organization ? ` · ${qm.organization}` : ''}
                         </p>
                       </div>
-                      <span className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB]">
+                      <span className="font-mono text-xs text-[#0F766E] dark:text-[#66D6CB] tabular-nums">
                         Assigned to{' '}
                         {quizzes.filter((q) => q.assignedQuizMasterIds.includes(qm.id)).length}{' '}
                         quiz(zes)
@@ -1143,15 +1143,15 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             {/* Event Assignment Matrix */}
             <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] overflow-hidden shadow-sm">
               <div className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 px-5 py-3.5">
-                <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                  Event-to-Quiz Master Assignments
+                <h2 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                  Event-to-quiz master assignments
                 </h2>
-                <p className="text-xs text-[#5A6870] dark:text-[#75838A]">
+                <p className="text-xs text-[#5A6870] dark:text-[#93A0A6]">
                   Assign, reassign, or revoke Quiz Master access per examination event.
                 </p>
               </div>
               {quizzes.length === 0 || quizMasters.length === 0 ? (
-                <div className="p-6 text-sm text-[#5A6870] dark:text-[#75838A]">
+                <div className="p-6 text-sm text-[#5A6870] dark:text-[#93A0A6]">
                   Create at least one Quiz Event and one Quiz Master account to manage assignments.
                 </div>
               ) : (
@@ -1160,7 +1160,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                     <div key={quiz.id} className="p-5 space-y-2.5">
                       <p className="text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                         {quiz.title}{' '}
-                        <span className="font-mono text-xs font-normal text-[#5A6870] dark:text-[#75838A]">
+                        <span className="font-mono text-xs font-normal text-[#5A6870] dark:text-[#93A0A6]">
                           ({quiz.status})
                         </span>
                       </p>
@@ -1200,7 +1200,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
               <div className="relative flex-1 max-w-sm">
                 <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6870] dark:text-[#75838A]"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6870] dark:text-[#93A0A6]"
                   aria-hidden="true"
                 />
                 <input
@@ -1231,7 +1231,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               type="button"
               onClick={() => void handleExportCsv()}
               disabled={filteredRegistrations.length === 0}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-sm bg-[#66D6CB] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#B9D96B] disabled:opacity-50 transition-colors"
+              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-sm bg-[#66D6CB] px-4 text-sm font-semibold text-[#111B20] hover:bg-[#B9D96B] disabled:opacity-50 transition-colors"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
               Export CSV
@@ -1247,7 +1247,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] overflow-hidden shadow-sm">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                  <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] text-xs text-[#5A6870] dark:text-[#93A0A6]">
                     <tr>
                       <th className="px-4 py-3 font-semibold">Participant ID</th>
                       <th className="px-4 py-3 font-semibold">Full Name</th>
@@ -1271,11 +1271,11 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                           {reg.college} · {reg.batchYear}
                         </td>
                         <td className="px-4 py-3 text-[#3E4D54] dark:text-[#A6B1B6]">{reg.state}</td>
-                        <td className="px-4 py-3 text-[#5A6870] dark:text-[#75838A]">
+                        <td className="px-4 py-3 text-[#5A6870] dark:text-[#93A0A6]">
                           {reg.email} · {reg.mobileNumber}
                         </td>
                         <td className="px-4 py-3 text-[#111B20] dark:text-[#E8E8DE]">{reg.quizTitle}</td>
-                        <td className="px-4 py-3 font-mono text-[#5A6870] dark:text-[#75838A] whitespace-nowrap tabular-nums">
+                        <td className="px-4 py-3 font-mono text-[#5A6870] dark:text-[#93A0A6] whitespace-nowrap tabular-nums">
                           {new Date(reg.registeredAt).toLocaleDateString()}
                         </td>
                       </tr>
@@ -1285,7 +1285,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               </div>
               {regsHasMore && !regSearch.trim() && (
                 <div className="flex items-center justify-between border-t border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] px-4 py-3">
-                  <span className="text-xs text-[#5A6870] dark:text-[#75838A]">
+                  <span className="text-xs text-[#5A6870] dark:text-[#93A0A6]">
                     Showing {filteredRegistrations.length} registration
                     {filteredRegistrations.length === 1 ? '' : 's'}
                   </span>
@@ -1293,7 +1293,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                     type="button"
                     disabled={regsLoadingMore}
                     onClick={() => void loadRegistrationsPage({ reset: false })}
-                    className="min-h-[36px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-white dark:bg-[#172329] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-60"
+                    className="min-h-[36px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-white dark:bg-[#172329] px-4 text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-60"
                   >
                     {regsLoadingMore ? 'Loading more...' : 'Load More Registrations'}
                   </button>
@@ -1310,10 +1310,10 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-4 space-y-4 shadow-sm">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div>
-                <h2 className="font-display text-lg font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
-                  Quiz Integrity Monitor — Security Review Dashboard
+                <h2 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+                  Quiz integrity monitor — Security review dashboard
                 </h2>
-                <p className="text-xs text-[#5A6870] dark:text-[#75838A]">
+                <p className="text-xs leading-relaxed text-[#5A6870] dark:text-[#93A0A6]">
                   Treat recorded signals as structured evidence for Administrator review, never
                   automatic proof of misconduct.
                 </p>
@@ -1326,61 +1326,61 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                   exportIntegrityReportCsv(filteredIntegrity, selectedQuiz?.title);
                   setBanner({ type: 'success', text: 'Security oversight report exported to CSV.' });
                 }}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-sm border border-[#0F766E]/45 dark:border-[#66D6CB]/50 bg-[#F4F5EF] dark:bg-[#111B20] px-3.5 text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB] hover:bg-[#0F766E]/10 dark:hover:bg-[#66D6CB]/10 disabled:opacity-40 whitespace-nowrap self-start lg:self-auto"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-sm border border-[#0F766E]/45 dark:border-[#66D6CB]/50 bg-[#F4F5EF] dark:bg-[#111B20] px-3.5 text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB] hover:bg-[#0F766E]/10 dark:hover:bg-[#66D6CB]/10 disabled:opacity-40 whitespace-nowrap self-start lg:self-auto"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Export Security CSV
+                Export security CSV
               </button>
             </div>
 
             {/* Live Security & Attempt Metrics Strip */}
             <div className="grid grid-cols-2 gap-px rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#111B20]/15 dark:bg-[#75838A]/25 sm:grid-cols-3 lg:grid-cols-6">
               <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                <p className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
                   Registered
                 </p>
-                <p className="mt-1 font-mono text-lg font-bold text-[#111B20] dark:text-[#E8E8DE] tabular-nums">
+                <p className="mt-1 type-stat text-xl text-[#111B20] dark:text-[#E8E8DE]">
                   {integrityMetrics.registeredCount}
                 </p>
               </div>
               <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
-                  Active / In Progress
+                <p className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
+                  Active / in progress
                 </p>
-                <p className="mt-1 font-mono text-lg font-bold text-[#0F766E] dark:text-[#66D6CB] tabular-nums">
+                <p className="mt-1 type-stat text-xl text-[#0F766E] dark:text-[#66D6CB]">
                   {integrityMetrics.activeCount}
                 </p>
               </div>
               <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
-                  Submitted / Auto
+                <p className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
+                  Submitted / auto
                 </p>
-                <p className="mt-1 font-mono text-lg font-bold text-[#3F6212] dark:text-[#B9D96B] tabular-nums">
+                <p className="mt-1 type-stat text-xl text-[#3F6212] dark:text-[#B9D96B]">
                   {integrityMetrics.submittedCount} / {integrityMetrics.autoSubmittedCount}
                 </p>
               </div>
               <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
-                  Flagged / Review
+                <p className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
+                  Flagged / review
                 </p>
-                <p className="mt-1 font-mono text-lg font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                <p className="mt-1 type-stat text-xl text-amber-700 dark:text-amber-300">
                   {integrityMetrics.flaggedCount}
                 </p>
               </div>
               <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
-                  Low / Moderate
+                <p className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
+                  Low / moderate
                 </p>
-                <p className="mt-1 font-mono text-lg font-bold text-[#111B20] dark:text-[#E8E8DE] tabular-nums">
+                <p className="mt-1 type-stat text-xl text-[#111B20] dark:text-[#E8E8DE]">
                   <span className="text-[#3F6212] dark:text-[#B9D96B]">{integrityMetrics.lowCount}</span> /{' '}
                   <span className="text-amber-700 dark:text-amber-300">{integrityMetrics.moderateCount}</span>
                 </p>
               </div>
               <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
-                  High Risk
+                <p className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6]">
+                  High risk
                 </p>
-                <p className="mt-1 font-mono text-lg font-bold text-rose-600 dark:text-rose-400 tabular-nums">
+                <p className="mt-1 type-stat text-xl text-rose-600 dark:text-rose-400">
                   {integrityMetrics.highCount}
                 </p>
               </div>
@@ -1390,7 +1390,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="relative">
                 <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6870] dark:text-[#75838A]"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5A6870] dark:text-[#93A0A6]"
                   aria-hidden="true"
                 />
                 <input
@@ -1457,7 +1457,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] overflow-hidden shadow-sm">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                  <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] text-xs text-[#5A6870] dark:text-[#93A0A6]">
                     <tr>
                       <th className="px-4 py-3 font-semibold">Participant</th>
                       <th className="px-4 py-3 font-semibold">Quiz &amp; Status</th>
@@ -1490,13 +1490,13 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                             <p className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                               {row.participantName}
                             </p>
-                            <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                            <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                               {row.participantId} · {row.college}
                             </p>
                           </td>
                           <td className="px-4 py-3">
                             <p className="text-[#111B20] dark:text-[#E8E8DE]">{row.quizTitle}</p>
-                            <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                            <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                               {row.sessionStatus ?? 'SESSION'}
                             </p>
                           </td>
@@ -1522,14 +1522,14 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                           </td>
                           <td className={`px-4 py-3 font-mono tabular-nums ${riskColor}`}>
                             <div>{row.riskCategory}</div>
-                            <div className="text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                            <div className="text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                               Score: {row.riskScore} ({row.riskLevel})
                             </div>
                           </td>
                           <td className={`px-4 py-3 font-mono text-[11px] font-semibold ${reviewColor}`}>
                             <div>{row.reviewStatus.replace(/_/g, ' ')}</div>
                             {row.reviewedByName && (
-                              <div className="font-sans font-normal text-[#5A6870] dark:text-[#75838A]">
+                              <div className="font-sans font-normal text-[#5A6870] dark:text-[#93A0A6]">
                                 {row.reviewedByName}
                               </div>
                             )}
@@ -1571,11 +1571,11 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                 >
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between border-b border-[#111B20]/12 dark:border-[#75838A]/25 pb-4">
                     <div>
-                      <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                      <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                         Prepared by {report.preparedByName} ·{' '}
                         {new Date(report.preparedAt).toLocaleString()}
                       </p>
-                      <h3 className="font-display text-xl font-bold uppercase tracking-wide text-[#111B20] dark:text-[#E8E8DE]">
+                      <h3 className="type-card-title text-xl text-[#111B20] dark:text-[#E8E8DE]">
                         {report.quizTitle}
                       </h3>
                     </div>
@@ -1600,52 +1600,52 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                               })
                             );
                         }}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-sm border border-[#0F766E]/45 dark:border-[#66D6CB]/50 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#66D6CB] hover:bg-[#0F766E]/10 dark:hover:bg-[#66D6CB]/10 transition-colors"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-sm border border-[#0F766E]/45 dark:border-[#66D6CB]/50 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB] hover:bg-[#0F766E]/10 dark:hover:bg-[#66D6CB]/10 transition-colors"
                       >
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                        Export Rank-Wise CSV
+                        Export rank-wise CSV
                       </button>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-px rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/25 bg-[#111B20]/15 dark:bg-[#75838A]/25 sm:grid-cols-5 text-xs">
                     <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3">
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A] block">
+                      <span className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6] block">
                         Registered
                       </span>
-                      <span className="font-mono text-base font-bold tabular-nums text-[#111B20] dark:text-[#E8E8DE]">
+                      <span className="type-stat text-xl text-[#111B20] dark:text-[#E8E8DE]">
                         {report.totalRegistered}
                       </span>
                     </div>
                     <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3">
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A] block">
+                      <span className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6] block">
                         Submitted
                       </span>
-                      <span className="font-mono text-base font-bold tabular-nums text-[#0F766E] dark:text-[#66D6CB]">
+                      <span className="type-stat text-xl text-[#0F766E] dark:text-[#66D6CB]">
                         {report.totalSubmitted}
                       </span>
                     </div>
                     <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3">
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A] block">
-                        Average Score
+                      <span className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6] block">
+                        Average score
                       </span>
-                      <span className="font-mono text-base font-bold tabular-nums text-[#111B20] dark:text-[#E8E8DE]">
+                      <span className="type-stat text-xl text-[#111B20] dark:text-[#E8E8DE]">
                         {report.averageScore}
                       </span>
                     </div>
                     <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3">
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A] block">
-                        Highest Score
+                      <span className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6] block">
+                        Highest score
                       </span>
-                      <span className="font-mono text-base font-bold tabular-nums text-[#3F6212] dark:text-[#B9D96B]">
+                      <span className="type-stat text-xl text-[#3F6212] dark:text-[#B9D96B]">
                         {report.highestScore}
                       </span>
                     </div>
                     <div className="bg-[#F4F5EF] dark:bg-[#111B20] p-3">
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A] block">
-                        Flagged Sessions
+                      <span className="text-[11px] font-medium text-[#5A6870] dark:text-[#93A0A6] block">
+                        Flagged sessions
                       </span>
-                      <span className="font-mono text-base font-bold tabular-nums text-amber-700 dark:text-amber-400">
+                      <span className="type-stat text-xl text-amber-700 dark:text-amber-400">
                         {report.flaggedSessionsCount}
                       </span>
                     </div>
@@ -1654,7 +1654,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                   {report.leaderboard.length > 0 && (
                     <div className="overflow-x-auto rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/25">
                       <table className="w-full text-left text-xs">
-                        <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                        <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] text-xs text-[#5A6870] dark:text-[#93A0A6]">
                           <tr>
                             <th className="px-3 py-2.5 font-semibold">Rank</th>
                             <th className="px-3 py-2.5 font-semibold">Participant</th>
@@ -1672,7 +1672,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                               </td>
                               <td className="px-3 py-2 font-medium text-[#111B20] dark:text-[#E8E8DE]">
                                 {entry.participantName}{' '}
-                                <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                                <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                                   ({entry.participantId})
                                 </span>
                               </td>
@@ -1714,18 +1714,18 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                         <button
                           type="button"
                           onClick={() => void handleResultDecision(report.quizId, 'REJECT')}
-                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm border border-rose-500/40 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-xs font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/35"
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm border border-rose-500/40 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-xs font-semibold text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/35"
                         >
                           <XCircle className="h-4 w-4" aria-hidden="true" />
-                          Reject Results
+                          Reject results
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleResultDecision(report.quizId, 'APPROVE')}
-                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-4 text-xs font-bold uppercase tracking-wider text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+                          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-4 text-xs font-semibold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
                         >
                           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                          Approve &amp; Publish Results
+                          Approve &amp; publish results
                         </button>
                       </div>
                     </div>
@@ -1734,16 +1734,16 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               ))}
               {reportsHasMore && (
                 <div className="flex items-center justify-between rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#EAECE4] dark:bg-[#0C1317] px-4 py-3">
-                  <span className="text-xs text-[#5A6870] dark:text-[#75838A]">
+                  <span className="text-xs text-[#5A6870] dark:text-[#93A0A6]">
                     Showing {reports.length} report{reports.length === 1 ? '' : 's'}
                   </span>
                   <button
                     type="button"
                     disabled={reportsLoadingMore}
                     onClick={() => void loadReportsPage({ reset: false })}
-                    className="min-h-[36px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-white dark:bg-[#172329] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-60"
+                    className="min-h-[36px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-white dark:bg-[#172329] px-4 text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-60"
                   >
-                    {reportsLoadingMore ? 'Loading more...' : 'Load More Reports'}
+                    {reportsLoadingMore ? 'Loading more...' : 'Load more reports'}
                   </button>
                 </div>
               )}
@@ -1764,7 +1764,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] overflow-hidden shadow-sm">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] font-mono text-[11px] uppercase tracking-wider text-[#5A6870] dark:text-[#75838A]">
+                  <thead className="border-b border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] text-xs text-[#5A6870] dark:text-[#93A0A6]">
                     <tr>
                       <th className="px-4 py-3 font-semibold">Timestamp</th>
                       <th className="px-4 py-3 font-semibold">Action</th>
@@ -1775,7 +1775,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                   <tbody className="divide-y divide-[#111B20]/10 dark:divide-[#75838A]/20">
                     {auditLogs.map((log) => (
                       <tr key={log.id} className="hover:bg-[#F4F5EF] dark:hover:bg-[#111B20]/60">
-                        <td className="px-4 py-3 font-mono text-[11px] text-[#5A6870] dark:text-[#75838A] whitespace-nowrap tabular-nums">
+                        <td className="px-4 py-3 font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6] whitespace-nowrap tabular-nums">
                           {new Date(log.timestamp).toLocaleString()}
                         </td>
                         <td className="px-4 py-3 font-mono font-semibold text-[#0F766E] dark:text-[#66D6CB] whitespace-nowrap">
@@ -1783,7 +1783,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                         </td>
                         <td className="px-4 py-3 text-[#111B20] dark:text-[#E8E8DE] whitespace-nowrap">
                           {log.actorName}{' '}
-                          <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#75838A]">
+                          <span className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
                             ({log.actorId})
                           </span>
                         </td>
@@ -1795,16 +1795,16 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               </div>
               {auditHasMore && (
                 <div className="flex items-center justify-between border-t border-[#111B20]/12 dark:border-[#75838A]/25 bg-[#EAECE4] dark:bg-[#0C1317] px-4 py-3">
-                  <span className="text-xs text-[#5A6870] dark:text-[#75838A]">
+                  <span className="text-xs text-[#5A6870] dark:text-[#93A0A6]">
                     Showing {auditLogs.length} audit event{auditLogs.length === 1 ? '' : 's'}
                   </span>
                   <button
                     type="button"
                     disabled={auditLoadingMore}
                     onClick={() => void loadAuditLogsPage({ reset: false })}
-                    className="min-h-[36px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-white dark:bg-[#172329] px-4 text-xs font-semibold uppercase tracking-wider text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-60"
+                    className="min-h-[36px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-white dark:bg-[#172329] px-4 text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-60"
                   >
-                    {auditLoadingMore ? 'Loading more...' : 'Load More Audit Events'}
+                    {auditLoadingMore ? 'Loading more...' : 'Load more audit events'}
                   </button>
                 </div>
               )}

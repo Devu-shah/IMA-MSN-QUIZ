@@ -2,7 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type { UserRole } from '../../shared/types';
 
-export type AppRoute = '/' | '/login' | '/admin' | '/quiz-master' | '/participant' | '/docs';
+export type AppRoute =
+  | '/'
+  | '/login'
+  | '/admin'
+  | '/quiz-master'
+  | '/participant'
+  | '/previous-quizzes'
+  | '/docs';
 
 export function getRouteForRole(role: UserRole): AppRoute {
   switch (role) {
@@ -22,6 +29,7 @@ function normalizePath(pathname: string): AppRoute {
     clean === '/admin' ||
     clean === '/quiz-master' ||
     clean === '/participant' ||
+    clean === '/previous-quizzes' ||
     clean === '/docs'
   ) {
     return clean;

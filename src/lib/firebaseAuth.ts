@@ -104,6 +104,29 @@ export function mapFirebaseAuthError(err: unknown): {
         message:
           'An account already exists with this email using Email & Password. Sign in with your password below to link Google Sign-In.',
       };
+    case 'auth/network-request-failed':
+      return {
+        code,
+        message:
+          'Connection to the authentication service was interrupted. Please check your internet connection and try again.',
+      };
+    case 'auth/internal-error':
+      return {
+        code,
+        message:
+          'A temporary authentication error occurred. Please wait a moment and try signing in again.',
+      };
+    case 'auth/web-storage-unsupported':
+      return {
+        code,
+        message:
+          'Your browser blocked session storage needed for sign-in. Enable cookies/storage and reload.',
+      };
+    case 'auth/credential-already-in-use':
+      return {
+        code,
+        message: 'This Google account is already linked to another user profile.',
+      };
     default:
       return {
         code,
@@ -162,7 +185,18 @@ export async function signInWithEmailPasswordFirebase(
   pendingGoogleCredential?: OAuthCredential | null
 ): Promise<{ user: FirebaseUser; uid: string; email: string; displayName: string }> {
   const auth = getAuthOrThrow();
-  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  let cred;
+  try {
+    cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  } catch (firstErr) {
+    const firstCode = (firstErr as Partial<AuthError> | undefined)?.code;
+    if (firstCode === 'auth/network-request-failed' || firstCode === 'auth/internal-error') {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    } else {
+      throw firstErr;
+    }
+  }
   if (pendingGoogleCredential) {
     try {
       await linkWithCredential(cred.user, pendingGoogleCredential);

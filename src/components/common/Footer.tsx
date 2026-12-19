@@ -16,14 +16,14 @@ export function Footer({ onNavigate }: FooterProps) {
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-12 md:items-end">
           {/* Institutional Editorial Lockup */}
-          <div className="space-y-2 md:col-span-6">
-            <p className="font-mono text-[11px] font-semibold tracking-[0.2em] text-[#0F766E] dark:text-[#66D6CB] uppercase">
-              05 / Official Institutional Record
+          <div className="space-y-3 md:col-span-6">
+            <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+              Official Institutional Record
             </p>
-            <p className="font-display text-2xl font-bold tracking-wide text-[#111B20] dark:text-[#E8E8DE] uppercase sm:text-3xl">
+            <p className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
               {BRANDING_CONFIG.organizationFull}
             </p>
-            <p className="max-w-lg text-xs leading-relaxed text-[#5A6870] dark:text-[#75838A]">
+            <p className="max-w-lg text-sm leading-relaxed text-[#3E4D54] dark:text-[#93A0A6]">
               {BRANDING_CONFIG.eventTitle} — Official Quiz and Examination Platform.
             </p>
           </div>
@@ -36,14 +36,14 @@ export function Footer({ onNavigate }: FooterProps) {
             <button
               type="button"
               onClick={() => onNavigate('/')}
-              className="inline-flex min-h-[44px] items-center justify-start text-xs font-semibold tracking-wider uppercase text-[#0F766E] underline-offset-4 hover:text-[#111B20] hover:underline whitespace-nowrap shrink-0 transition-colors dark:text-[#66D6CB] dark:hover:text-[#E8E8DE]"
+              className="inline-flex min-h-[44px] items-center justify-start text-sm font-semibold text-[#0F766E] underline-offset-4 hover:text-[#111B20] hover:underline whitespace-nowrap shrink-0 transition-colors dark:text-[#66D6CB] dark:hover:text-[#E8E8DE]"
             >
               Championship Home
             </button>
             <button
               type="button"
               onClick={() => onNavigate(user ? getRouteForRole(user.role) : '/login')}
-              className="inline-flex min-h-[44px] items-center justify-start text-xs font-semibold tracking-wider uppercase text-[#0F766E] underline-offset-4 hover:text-[#111B20] hover:underline whitespace-nowrap shrink-0 transition-colors dark:text-[#66D6CB] dark:hover:text-[#E8E8DE]"
+              className="inline-flex min-h-[44px] items-center justify-start text-sm font-semibold text-[#0F766E] underline-offset-4 hover:text-[#111B20] hover:underline whitespace-nowrap shrink-0 transition-colors dark:text-[#66D6CB] dark:hover:text-[#E8E8DE]"
             >
               My Dashboard
             </button>
@@ -51,27 +51,27 @@ export function Footer({ onNavigate }: FooterProps) {
               href="https://ima-india.org/msn/"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] items-center justify-start gap-1 text-xs font-semibold tracking-wider uppercase text-[#3F6212] underline-offset-4 hover:text-[#111B20] hover:underline whitespace-nowrap shrink-0 transition-colors dark:text-[#B9D96B] dark:hover:text-[#E8E8DE]"
+              className="inline-flex min-h-[44px] items-center justify-start gap-1 text-sm font-semibold text-[#3F6212] underline-offset-4 hover:text-[#111B20] hover:underline whitespace-nowrap shrink-0 transition-colors dark:text-[#B9D96B] dark:hover:text-[#E8E8DE]"
             >
               <span>Become a member</span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
+              <ArrowUpRight className="h-4 w-4 text-[#3F6212] dark:text-[#B9D96B]" aria-hidden="true" />
             </a>
             <a
               href="https://ima-india.org/msn/"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] items-center justify-start gap-1 text-xs font-semibold tracking-wider uppercase text-[#0F766E] underline-offset-4 hover:text-[#111B20] hover:underline whitespace-nowrap shrink-0 transition-colors dark:text-[#66D6CB] dark:hover:text-[#E8E8DE]"
+              className="inline-flex min-h-[44px] items-center justify-start gap-1 text-sm font-semibold text-[#0F766E] underline-offset-4 hover:text-[#111B20] hover:underline whitespace-nowrap shrink-0 transition-colors dark:text-[#66D6CB] dark:hover:text-[#E8E8DE]"
             >
               <span>IMA MSN Website</span>
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#0F766E] dark:text-[#66D6CB]" aria-hidden="true" />
+              <ArrowUpRight className="h-4 w-4 text-[#0F766E] dark:text-[#66D6CB]" aria-hidden="true" />
             </a>
           </nav>
         </div>
 
-        <div className="mt-8 flex flex-col gap-2 border-t border-[#111B20]/12 pt-5 text-xs text-[#5A6870] sm:flex-row sm:items-center sm:justify-between dark:border-[#75838A]/20 dark:text-[#75838A]">
+        <div className="mt-8 flex flex-col gap-2 border-t border-[#111B20]/12 pt-6 text-sm text-[#5A6870] sm:flex-row sm:items-center sm:justify-between dark:border-[#75838A]/20 dark:text-[#93A0A6]">
           <p>© 2026 Indian Medical Association — Medical Students Network (IMA MSN).</p>
-          <p className="font-mono text-[11px] font-medium text-[#111B20]/80 dark:text-[#E8E8DE]/80">
-            Created by : Devansh Shah
+          <p className="text-xs font-medium text-[#111B20]/80 dark:text-[#E8E8DE]/80">
+            Created by Devansh Shah
           </p>
         </div>
       </div>

@@ -38,6 +38,8 @@ interface AuthContextValue {
     expectedRole?: UserRole;
     pendingGoogleCredential?: OAuthCredential | null;
   }) => Promise<PublicUser>;
+  beginManualAuth: () => void;
+  endManualAuth: () => void;
   syncFirebaseUser: (
     fbUser: FirebaseUser,
     registrationProfile?: FirebaseRegistrationProfileInput
@@ -78,9 +80,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [firebaseAuthReady, setFirebaseAuthReady] = useState(false);
 
-  const manualSyncInFlightRef = useRef(false);
+  const manualSyncDepthRef = useRef(0);
   const userRoleRef = useRef<UserRole | null>(null);
   userRoleRef.current = user?.role ?? null;
+
+  const beginManualAuth = useCallback(() => {
+    manualSyncDepthRef.current += 1;
+  }, []);
+
+  const endManualAuth = useCallback(() => {
+    manualSyncDepthRef.current = Math.max(0, manualSyncDepthRef.current - 1);
+  }, []);
 
   const refreshStatus = useCallback(async (isAdminOverride?: boolean) => {
     try {
@@ -106,7 +116,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let initialHandled = false;
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       setFirebaseAuthReady(true);
-      if (manualSyncInFlightRef.current) {
+      if (manualSyncDepthRef.current > 0) {
         if (!initialHandled) {
           initialHandled = true;
           void refreshStatus();
@@ -134,11 +144,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           initialHandled = true;
         }
         await refreshStatus(synced.user.role === 'ADMIN');
-      } catch {
-        setUser(null);
-        setParticipantProfile(null);
-        setNeedsProfileCompletion(false);
-        void signOutFirebaseClient();
+      } catch (err) {
+        const isAccountBlocked =
+          err instanceof Error &&
+          (err.message.toLowerCase().includes('banned') ||
+            err.message.toLowerCase().includes('deactivated'));
+        if (isAccountBlocked) {
+          setUser(null);
+          setParticipantProfile(null);
+          setNeedsProfileCompletion(false);
+          void signOutFirebaseClient();
+        }
         await refreshStatus(false);
       }
     });
@@ -148,7 +164,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const syncFirebaseUser = useCallback(
     async (fbUser: FirebaseUser, registrationProfile?: FirebaseRegistrationProfileInput) => {
-      manualSyncInFlightRef.current = true;
+      beginManualAuth();
       try {
         const synced = await syncAuthenticatedUser(fbUser, registrationProfile);
         setUser(synced.user);
@@ -157,10 +173,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await refreshStatus(synced.user.role === 'ADMIN');
         return synced;
       } finally {
-        manualSyncInFlightRef.current = false;
+        endManualAuth();
       }
     },
-    [refreshStatus]
+    [beginManualAuth, endManualAuth, refreshStatus]
   );
 
   const login = useCallback(
@@ -174,7 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error('Firebase Authentication is not configured in this environment.');
       }
 
-      manualSyncInFlightRef.current = true;
+      beginManualAuth();
       try {
         let fbRes;
         try {
@@ -205,10 +221,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         throw err;
       } finally {
-        manualSyncInFlightRef.current = false;
+        endManualAuth();
       }
     },
-    [refreshStatus]
+    [beginManualAuth, endManualAuth, refreshStatus]
   );
 
   const registerParticipant = useCallback(
@@ -226,7 +242,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error('Firebase Authentication is not configured in this environment.');
       }
 
-      manualSyncInFlightRef.current = true;
+      beginManualAuth();
       try {
         let fbRes;
         try {
@@ -258,10 +274,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           participantProfile: synced.participantProfile!,
         };
       } finally {
-        manualSyncInFlightRef.current = false;
+        endManualAuth();
       }
     },
-    [refreshStatus]
+    [beginManualAuth, endManualAuth, refreshStatus]
   );
 
   const updateParticipantProfile = useCallback(
@@ -326,6 +342,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         firebaseAuthReady,
         refreshStatus,
         login,
+        beginManualAuth,
+        endManualAuth,
         syncFirebaseUser,
         registerParticipant,
         updateParticipantProfile,

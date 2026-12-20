@@ -12,6 +12,12 @@ import {
   signInWithGooglePopup,
 } from '../lib/firebaseAuth';
 import trophyImg from '../assets/images/medical_trophy_stage_1797435865986.jpg';
+import { SearchableSelect } from '../components/common/SearchableSelect';
+import {
+  INDIAN_STATES,
+  findStateForCollege,
+  getCollegesForState,
+} from '../data/indianMedicalColleges';
 
 interface LoginPageProps {
   onNavigate: (route: AppRoute) => void;
@@ -153,6 +159,15 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
       return;
     }
 
+    if (!stateName.trim()) {
+      setError('Please select your State / UT from the dropdown.');
+      return;
+    }
+    if (!college.trim()) {
+      setError('Please select your Medical College from the dropdown.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await registerParticipant({
@@ -210,9 +225,9 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
       <div className="arena-grid-bg pointer-events-none absolute inset-0 opacity-40" aria-hidden="true" />
 
       <div className="relative mx-auto flex w-full max-w-5xl flex-col justify-center px-4 sm:px-6">
-        <div className="grid grid-cols-1 items-stretch overflow-hidden rounded-sm border border-[#111B20]/15 bg-white shadow-sm lg:grid-cols-12 dark:border-[#75838A]/35 dark:bg-[#172329]">
+        <div className="grid grid-cols-1 items-stretch rounded-sm border border-[#111B20]/15 bg-white shadow-sm lg:grid-cols-12 dark:border-[#75838A]/35 dark:bg-[#172329]">
           {/* Left Exhibition Stage Panel (photographic dark backdrop preserves high legibility) */}
-          <div className="relative hidden lg:flex lg:col-span-5 flex-col justify-between overflow-hidden bg-[#0C1317] p-8 border-r border-[#111B20]/15 dark:border-[#75838A]/25">
+          <div className="relative hidden lg:flex lg:col-span-5 flex-col justify-between overflow-hidden rounded-t-sm lg:rounded-t-none lg:rounded-l-sm bg-[#0C1317] p-8 border-r border-[#111B20]/15 dark:border-[#75838A]/25">
             <img
               src={trophyImg}
               alt="IMA MSN National Championship trophy on auditorium stage"
@@ -537,14 +552,24 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                       <label htmlFor="reg-state" className={LABEL_CLASS}>
                         State / UT *
                       </label>
-                      <input
+                      <SearchableSelect
                         id="reg-state"
-                        type="text"
-                        required
                         value={stateName}
-                        onChange={(e) => setStateName(e.target.value)}
-                        placeholder="e.g., Maharashtra"
-                        className={INPUT_CLASS}
+                        options={INDIAN_STATES}
+                        required
+                        className="mt-2"
+                        placeholder="Select State / UT"
+                        searchPlaceholder="Search state or UT..."
+                        emptyMessage="No matching state found."
+                        onChange={(selectedState) => {
+                          setStateName(selectedState);
+                          if (college) {
+                            const allowed = getCollegesForState(selectedState);
+                            if (!allowed.includes(college)) {
+                              setCollege('');
+                            }
+                          }
+                        }}
                       />
                     </div>
                   </div>
@@ -553,14 +578,33 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                     <label htmlFor="reg-college" className={LABEL_CLASS}>
                       Medical College *
                     </label>
-                    <input
+                    <SearchableSelect
                       id="reg-college"
-                      type="text"
-                      required
                       value={college}
-                      onChange={(e) => setCollege(e.target.value)}
-                      placeholder="Full Medical College Name"
-                      className={INPUT_CLASS}
+                      options={getCollegesForState(stateName)}
+                      required
+                      className="mt-2"
+                      placeholder={
+                        stateName
+                          ? `Select college in ${stateName}`
+                          : 'Select medical college'
+                      }
+                      searchPlaceholder="Search medical college name..."
+                      emptyMessage="No matching medical college found."
+                      helperText={
+                        stateName
+                          ? `Showing medical colleges in ${stateName}`
+                          : 'Showing all medical colleges across India. Select a State / UT above to filter.'
+                      }
+                      onChange={(selectedCollege) => {
+                        setCollege(selectedCollege);
+                        if (!stateName) {
+                          const inferredState = findStateForCollege(selectedCollege);
+                          if (inferredState) {
+                            setStateName(inferredState);
+                          }
+                        }
+                      }}
                     />
                   </div>
 

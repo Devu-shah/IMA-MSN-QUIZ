@@ -48,9 +48,10 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
           ];
 
   const drawerNavItems: Array<{ label: string; route: AppRoute }> = isParticipant
-    ? [
+      ? [
         { label: 'Arena', route: '/' },
         { label: 'My Quizzes', route: '/participant' },
+        { label: 'Upcoming Quizzes', route: '/upcoming-quizzes' },
         { label: 'Previous Quizzes', route: '/previous-quizzes' },
       ]
     : navItems;

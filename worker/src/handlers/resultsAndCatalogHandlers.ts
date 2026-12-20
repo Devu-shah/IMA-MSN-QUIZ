@@ -12,7 +12,11 @@ import {
 } from '../../../shared/integrityPolicy';
 import { createInitialLiveState } from '../../../shared/liveEngine';
 import { evaluateExamReadiness } from '../../../shared/readiness';
-import { buildRankedLeaderboard, evaluateSessionScore } from '../../../shared/scoring';
+import {
+  buildRankedLeaderboard,
+  computePercentileRanking,
+  evaluateSessionScore,
+} from '../../../shared/scoring';
 import type {
   EnrollmentConsentRecord,
   ExaminationConfig,
@@ -898,8 +902,17 @@ export async function handleGetParticipantResults(params: {
 }): Promise<{
   quizTitle: string;
   publishedAt: number;
+  totalParticipants: number;
+  percentile: number | null;
   myResult: QuizReportRecord['leaderboard'][number] | null;
-  leaderboard: Array<Omit<QuizReportRecord['leaderboard'][number], 'integrityRiskLevel'>>;
+  leaderboard: Array<{
+    rank: number;
+    participantId: string;
+    participantName: string;
+    college: string;
+    totalScore: number;
+    maxPossibleScore: number;
+  }>;
   answerReview: Array<{
     questionId: string;
     stem: string;
@@ -1000,12 +1013,31 @@ export async function handleGetParticipantResults(params: {
     });
   }
 
+  const totalParticipants = report.leaderboard.length;
+  const percentile =
+    quiz.config.showScoreAfterApproval && myEntry && totalParticipants > 0
+      ? computePercentileRanking(
+          myEntry.rank,
+          totalParticipants,
+          report.leaderboard.map((e) => e.rank)
+        )
+      : null;
+
   return {
     quizTitle: quiz.title,
     publishedAt: report.reviewedAt ?? report.preparedAt,
+    totalParticipants,
+    percentile,
     myResult: quiz.config.showScoreAfterApproval ? myEntry : null,
     leaderboard: quiz.config.leaderboardEnabled
-      ? report.leaderboard.map(({ integrityRiskLevel: _r, ...publicRow }) => publicRow)
+      ? report.leaderboard.slice(0, 3).map((row) => ({
+          rank: row.rank,
+          participantId: row.participantId,
+          participantName: row.participantName,
+          college: row.college,
+          totalScore: row.totalScore,
+          maxPossibleScore: row.maxPossibleScore,
+        }))
       : [],
     answerReview,
   };

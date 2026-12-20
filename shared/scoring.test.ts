@@ -4,6 +4,7 @@ import {
   scoreSingleResponse,
   evaluateSessionScore,
   buildRankedLeaderboard,
+  computePercentileRanking,
 } from './scoring';
 import type {
   AnswerKeyRecord,
@@ -216,3 +217,14 @@ test('buildRankedLeaderboard breaks ties by faster response time', () => {
   assert.equal(board[1].participantId, 'P1');
   assert.equal(board[1].rank, 2);
 });
+
+test('computePercentileRanking computes percentage strictly below rank to 2 decimals and handles ties', () => {
+  assert.equal(computePercentileRanking(1, 100), 99);
+  assert.equal(computePercentileRanking(100, 100), 0);
+  assert.equal(computePercentileRanking(2, 4), 50);
+  assert.equal(computePercentileRanking(1, 3), 66.67);
+  // Two people tied for rank 1 out of 10 -> strictly better than 8/10 = 80.00%
+  assert.equal(computePercentileRanking(1, 10, [1, 1, 3, 4, 5, 6, 7, 8, 9, 10]), 80);
+  assert.equal(computePercentileRanking(1, 0), 0);
+});
+

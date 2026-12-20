@@ -1177,13 +1177,21 @@ test('6. Registration Capacity, Admin Approval Gate & Disclosure Policy Enforcem
   });
   assert.equal(resAfterApproval.status, 200);
   const body1 = resAfterApproval.json as {
+    totalParticipants: number;
+    percentile: number | null;
     myResult: { totalScore: number } | null;
     leaderboard: Array<Record<string, unknown>>;
     answerReview: Array<{ correctOptionIndex: number }> | null;
   };
   assert.equal(body1.myResult?.totalScore, 4);
+  assert.equal(typeof body1.totalParticipants, 'number');
+  assert.ok(body1.totalParticipants >= 1);
+  assert.equal(typeof body1.percentile, 'number');
+  assert.ok(body1.leaderboard.length <= 3);
   assert.ok(Array.isArray(body1.answerReview) && body1.answerReview.length === 2);
   assert.equal('integrityRiskLevel' in body1.leaderboard[0], false);
+  assert.equal('batchYear' in body1.leaderboard[0], false);
+  assert.equal('totalResponseTimeMs' in body1.leaderboard[0], false);
 
   // Policy: NEVER + showScoreAfterApproval=false + leaderboardEnabled=false
   const quizDoc = store.rawGet<QuizEvent>('quizzes/quiz_cap')!;

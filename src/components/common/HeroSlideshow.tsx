@@ -115,22 +115,18 @@ export function HeroSlideshow({ variant = 'card' }: HeroSlideshowProps = {}) {
               src={current.src}
               alt={current.alt}
               referrerPolicy="no-referrer"
-              className="h-full w-full object-cover brightness-[0.68] contrast-[1.06] saturate-[0.9]"
+              className="h-full w-full object-cover brightness-[0.88] contrast-[1.04]"
             />
           </motion.div>
         </AnimatePresence>
 
-        {/* Darkened multi-stop contrast scrim so hero headline & stats stay effortlessly readable */}
+        {/* Balanced contrast scrim — keeps hero photos clearly visible while ensuring readable headline text */}
         <div
-          className="pointer-events-none absolute inset-0 bg-[#091014]/55"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#091014]/72 via-[#091014]/42 to-[#091014]/15"
           aria-hidden="true"
         />
         <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#091014]/88 via-[#0B1216]/72 to-[#091014]/52"
-          aria-hidden="true"
-        />
-        <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#091014]/85 via-transparent to-[#091014]/45"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#091014]/55 via-transparent to-transparent"
           aria-hidden="true"
         />
 

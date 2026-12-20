@@ -3,6 +3,12 @@ import { motion } from 'motion/react';
 import { CheckCircle2, UserCheck, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../lib/api';
+import { SearchableSelect } from '../common/SearchableSelect';
+import {
+  INDIAN_STATES,
+  findStateForCollege,
+  getCollegesForState,
+} from '../../data/indianMedicalColleges';
 
 interface ParticipantProfileModalProps {
   open: boolean;
@@ -59,6 +65,14 @@ export function ParticipantProfileModal({ open, onClose }: ParticipantProfileMod
     event.preventDefault();
     setError(null);
     setSuccess(null);
+    if (!stateUt.trim()) {
+      setError('Please select your State / UT from the dropdown.');
+      return;
+    }
+    if (!college.trim()) {
+      setError('Please select your Medical College from the dropdown.');
+      return;
+    }
     setSaving(true);
     try {
       await updateParticipantProfile({
@@ -188,33 +202,27 @@ export function ParticipantProfileModal({ open, onClose }: ParticipantProfileMod
               />
             </div>
 
-            <div className="sm:col-span-2">
-              <label htmlFor="profile-college" className={labelClass}>
-                Medical College *
-              </label>
-              <input
-                id="profile-college"
-                type="text"
-                required
-                value={college}
-                onChange={(e) => setCollege(e.target.value)}
-                placeholder="Medical College Name"
-                className={inputClass}
-              />
-            </div>
-
             <div>
               <label htmlFor="profile-state" className={labelClass}>
                 State / UT *
               </label>
-              <input
+              <SearchableSelect
                 id="profile-state"
-                type="text"
-                required
                 value={stateUt}
-                onChange={(e) => setStateUt(e.target.value)}
-                placeholder="State / Union Territory"
-                className={inputClass}
+                options={INDIAN_STATES}
+                required
+                placeholder="Select State / UT"
+                searchPlaceholder="Search state or UT..."
+                emptyMessage="No matching state found."
+                onChange={(selectedState) => {
+                  setStateUt(selectedState);
+                  if (college) {
+                    const allowed = getCollegesForState(selectedState);
+                    if (!allowed.includes(college)) {
+                      setCollege('');
+                    }
+                  }
+                }}
               />
             </div>
 
@@ -229,6 +237,39 @@ export function ParticipantProfileModal({ open, onClose }: ParticipantProfileMod
                 onChange={(e) => setStudentId(e.target.value)}
                 placeholder="MSN ID (Optional)"
                 className={inputClass}
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="profile-college" className={labelClass}>
+                Medical College *
+              </label>
+              <SearchableSelect
+                id="profile-college"
+                value={college}
+                options={getCollegesForState(stateUt)}
+                required
+                placeholder={
+                  stateUt
+                    ? `Select college in ${stateUt}`
+                    : 'Select medical college'
+                }
+                searchPlaceholder="Search medical college name..."
+                emptyMessage="No matching medical college found."
+                helperText={
+                  stateUt
+                    ? `Showing medical colleges in ${stateUt}`
+                    : 'Showing all medical colleges across India. Select a State / UT to filter.'
+                }
+                onChange={(selectedCollege) => {
+                  setCollege(selectedCollege);
+                  if (!stateUt) {
+                    const inferredState = findStateForCollege(selectedCollege);
+                    if (inferredState) {
+                      setStateUt(inferredState);
+                    }
+                  }
+                }}
               />
             </div>
           </div>

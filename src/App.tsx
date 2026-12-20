@@ -17,6 +17,7 @@ import { LoginPage } from './pages/LoginPage';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { QuizMasterDashboard } from './pages/QuizMasterDashboard';
 import { ParticipantPortal } from './pages/ParticipantPortal';
+import { UpcomingQuizzesPage } from './pages/UpcomingQuizzesPage';
 import { PreviousQuizzesPage } from './pages/PreviousQuizzesPage';
 import { DocsPage } from './pages/DocsPage';
 import { ScrollDownArrow } from './components/common/ScrollDownArrow';
@@ -55,6 +56,9 @@ function AppShell() {
       ) : (
         <LoginPage onNavigate={navigate} />
       );
+    }
+    if (route === '/upcoming-quizzes') {
+      return <UpcomingQuizzesPage onNavigate={navigate} />;
     }
     if (route === '/previous-quizzes') {
       return <PreviousQuizzesPage onNavigate={navigate} />;

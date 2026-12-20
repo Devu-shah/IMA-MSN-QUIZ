@@ -376,8 +376,17 @@ export async function getParticipantQuizResults(
 ): Promise<{
   quizTitle: string;
   publishedAt: number;
+  totalParticipants?: number;
+  percentile?: number | null;
   myResult: QuizReportRecord['leaderboard'][number] | null;
-  leaderboard: Array<Omit<QuizReportRecord['leaderboard'][number], 'integrityRiskLevel'>>;
+  leaderboard: Array<{
+    rank: number;
+    participantId: string;
+    participantName: string;
+    college: string;
+    totalScore: number;
+    maxPossibleScore: number;
+  }>;
   answerReview: Array<{
     questionId: string;
     stem: string;

@@ -8,6 +8,7 @@ export type AppRoute =
   | '/admin'
   | '/quiz-master'
   | '/participant'
+  | '/upcoming-quizzes'
   | '/previous-quizzes'
   | '/docs';
 
@@ -29,6 +30,7 @@ function normalizePath(pathname: string): AppRoute {
     clean === '/admin' ||
     clean === '/quiz-master' ||
     clean === '/participant' ||
+    clean === '/upcoming-quizzes' ||
     clean === '/previous-quizzes' ||
     clean === '/docs'
   ) {

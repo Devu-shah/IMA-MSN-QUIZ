@@ -273,3 +273,25 @@ export function buildRankedLeaderboard(
     integrityRiskLevel: item.integrityRiskLevel,
   }));
 }
+
+/**
+ * Computes the percentile ranking up to 2 decimal places representing the
+ * percentage of participants who ranked strictly below the given rank:
+ *   "You performed better than (percentile)% of the people."
+ */
+export function computePercentileRanking(
+  rank: number,
+  totalParticipants: number,
+  allRanks?: number[]
+): number {
+  if (!Number.isFinite(totalParticipants) || totalParticipants <= 0) {
+    return 0;
+  }
+  const betterThanCount = Array.isArray(allRanks) && allRanks.length > 0
+    ? allRanks.filter((r) => r > rank).length
+    : Math.max(0, totalParticipants - rank);
+
+  const raw = (betterThanCount / totalParticipants) * 100;
+  return Math.round(Math.max(0, Math.min(100, raw)) * 100) / 100;
+}
+

@@ -49,6 +49,8 @@
         "state": { "type": "string", "maxLength": 80 },
         "studentId": { "type": "string", "maxLength": 64 },
         "phoneVerified": { "type": "boolean" },
+        "registrationCount": { "type": "number" },
+        "sessionCount": { "type": "number" },
         "createdAt": { "type": "number" },
         "updatedAt": { "type": "number" }
       },
@@ -72,6 +74,8 @@
         "participantCapacity": { "type": "number" },
         "registeredCount": { "type": "number" },
         "questionCount": { "type": "number" },
+        "activeSessionCount": { "type": "number" },
+        "submittedSessionCount": { "type": "number" },
         "status": {
           "type": "string",
           "enum": ["DRAFT", "PREPARATION", "READY", "PUBLISHED", "LIVE", "PAUSED", "COMPLETED", "ARCHIVED"]

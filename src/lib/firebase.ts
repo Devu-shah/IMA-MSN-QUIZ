@@ -7,7 +7,7 @@
 
 import { deleteApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
+import { getFirestore, type Firestore } from 'firebase/firestore';
 import appletConfig from '../../firebase-applet-config.json';
 
 export enum OperationType {
@@ -101,14 +101,10 @@ let cachedDb: Firestore | null = null;
 let connectionTested = false;
 
 export async function testConnection(targetDb: Firestore | null = cachedDb): Promise<void> {
-  if (!targetDb) return;
-  try {
-    await getDocFromServer(doc(targetDb, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
+  // Intentionally avoids reading /test/connection on startup because security rules
+  // deny all access to /test/{docId}, which previously caused a rejected server read
+  // on every page load.
+  void targetDb;
 }
 
 /**
@@ -137,7 +133,6 @@ export function getPendingFirebaseHandles(): {
 
     if (!connectionTested) {
       connectionTested = true;
-      void testConnection(cachedDb);
     }
   }
 

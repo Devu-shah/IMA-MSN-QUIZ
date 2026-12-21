@@ -41,6 +41,7 @@ import { EmptyState } from '../components/common/EmptyState';
 import { QuestionEditorSection } from '../components/qm/QuestionEditorSection';
 import { QuestionBankSection } from '../components/qm/QuestionBankSection';
 import { LiveControlRoom } from '../components/qm/LiveControlRoom';
+import { AppealsManagementPanel } from '../components/admin/AppealsManagementPanel';
 import { IntegritySessionDrawer } from '../components/admin/IntegritySessionDrawer';
 
 interface AssignedQuizSummary extends QuizEvent {
@@ -205,7 +206,7 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
     return (
       <main className="mx-auto max-w-xl flex-1 px-4 py-12">
         <div className="rounded-sm border border-rose-500/40 bg-white dark:bg-[#172329] p-6 space-y-4 shadow-sm">
-          <h1 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+          <h1 className="type-card-title uppercase text-[#111B20] dark:text-[#E8E8DE]">
             Quiz master access required
           </h1>
           <p className="text-sm leading-relaxed text-[#3E4D54] dark:text-[#A6B1B6]">
@@ -287,7 +288,8 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
             },
           },
         },
-        user
+        user,
+        workspace.questions
       );
       showFeedback('success', 'Examination configuration saved.');
       await Promise.all([loadWorkspace(), loadAssignedQuizzes()]);
@@ -1528,6 +1530,12 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
                   </section>
                 );
               })()}
+
+              <AppealsManagementPanel
+                quizId={workspace.quiz.id}
+                quizzes={[workspace.quiz]}
+                onResolved={() => void loadWorkspace()}
+              />
 
               {/* Session Progress & Integrity Monitor Table */}
               <section className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] overflow-hidden shadow-sm">

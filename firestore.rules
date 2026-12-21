@@ -136,14 +136,15 @@ service cloud.firestore {
         && (!('college' in data) || (data.college is string && data.college.size() <= 250))
         && (!('batchYear' in data) || (data.batchYear is string && data.batchYear.size() <= 20))
         && (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 24))
-        && (!('authProviders' in data) || (data.authProviders is list && data.authProviders.size() <= 10));
+        && (!('authProviders' in data) || (data.authProviders is list && data.authProviders.size() <= 10 && (data.authProviders.size() == 0 || (data.authProviders[0] is string && data.authProviders[0].size() <= 64))));
     }
 
     function isValidParticipantPayload(data) {
       return data.keys().hasAll(['id', 'participantId', 'fullName', 'email', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'id', 'uid', 'participantId', 'fullName', 'email', 'mobileNumber',
-          'college', 'batchYear', 'state', 'studentId', 'phoneVerified', 'createdAt', 'updatedAt'
+          'college', 'batchYear', 'state', 'studentId', 'phoneVerified',
+          'registrationCount', 'sessionCount', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidId(data.participantId)
@@ -155,13 +156,26 @@ service cloud.firestore {
         && (!('college' in data) || (data.college is string && data.college.size() <= 250))
         && (!('batchYear' in data) || (data.batchYear is string && data.batchYear.size() <= 20))
         && (!('state' in data) || (data.state is string && data.state.size() <= 100))
-        && (!('studentId' in data) || (data.studentId is string && data.studentId.size() <= 100));
+        && (!('studentId' in data) || (data.studentId is string && data.studentId.size() <= 100))
+        && (!('registrationCount' in data) || (data.registrationCount is number && data.registrationCount >= 0))
+        && (!('sessionCount' in data) || (data.sessionCount is number && data.sessionCount >= 0));
     }
 
     function isValidQuizPayload(data) {
       return data.keys().hasAll([
           'id', 'title', 'status', 'resultApprovalStatus', 'assignedQuizMasterIds',
           'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'shortDescription', 'detailedDescription', 'organizingCommittee',
+          'category', 'competitionScope', 'eligibilityCriteria', 'targetAudience',
+          'collegeRestrictions', 'yearRestrictions', 'registrationOpensAt', 'registrationClosesAt',
+          'registrationOpen', 'quizStartsAt', 'durationMinutes', 'participantCapacity',
+          'contactName', 'contactEmail', 'contactPhone', 'instructions', 'termsAndConditions',
+          'flyer', 'status', 'resultApprovalStatus', 'resultRejectionReason',
+          'assignedQuizMasterIds', 'registeredCount', 'questionCount',
+          'activeSessionCount', 'submittedSessionCount', 'retainedViolators', 'config',
+          'startedAt', 'pausedAt', 'endedAt', 'createdBy', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.title is string && data.title.size() > 0 && data.title.size() <= 300
@@ -175,11 +189,18 @@ service cloud.firestore {
         && (!('shortDescription' in data) || (data.shortDescription is string && data.shortDescription.size() <= 2000))
         && (!('organizingCommittee' in data) || (data.organizingCommittee is string && data.organizingCommittee.size() <= 300))
         && (!('registeredCount' in data) || (data.registeredCount is number && data.registeredCount >= 0))
-        && (!('questionCount' in data) || (data.questionCount is number && data.questionCount >= 0));
+        && (!('questionCount' in data) || (data.questionCount is number && data.questionCount >= 0))
+        && (!('activeSessionCount' in data) || (data.activeSessionCount is number && data.activeSessionCount >= 0))
+        && (!('submittedSessionCount' in data) || (data.submittedSessionCount is number && data.submittedSessionCount >= 0))
+        && (!('retainedViolators' in data) || (data.retainedViolators is list && data.retainedViolators.size() <= 500));
     }
 
     function isValidQuestionPayload(data) {
       return data.keys().hasAll(['id', 'quizId', 'orderIndex', 'stem', 'options', 'marks', 'timerSeconds'])
+        && data.keys().hasOnly([
+          'id', 'quizId', 'orderIndex', 'stem', 'options', 'imageUrl',
+          'marks', 'timerSeconds', 'category', 'createdBy', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.id)
         && isValidId(data.quizId)
         && data.orderIndex is number && data.orderIndex >= 0
@@ -202,6 +223,11 @@ service cloud.firestore {
 
     function isValidQuestionBankPayload(data) {
       return data.keys().hasAll(['id', 'stem', 'options', 'correctOptionIndex', 'ownerId'])
+        && data.keys().hasOnly([
+          'id', 'subject', 'category', 'stem', 'options', 'correctOptionIndex',
+          'explanation', 'imageUrl', 'defaultMarks', 'defaultTimerSeconds',
+          'ownerId', 'ownerName', 'isSharedWithCouncil', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.id)
         && isValidId(data.ownerId)
         && data.stem is string && data.stem.size() > 0 && data.stem.size() <= 4000
@@ -242,8 +268,11 @@ service cloud.firestore {
           'questionOrder', 'optionMaps', 'startedAt', 'deadlineAt', 'lastActiveAt',
           'currentQuestionIndex', 'questionOpenedAt', 'submittedAt', 'autoSubmitted',
           'status', 'integrityScore', 'integrityRiskLevel', 'integrityRiskCategory',
-          'integrityReviewStatus', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'reviewNotes',
-          'deviceInfo'
+          'integrityReviewStatus', 'violationCount', 'totalViolationsCount',
+          'kickedOut', 'kickedAt', 'kickedReason', 'violatorRetained',
+          'lastViolationAt', 'lastIntegrityEventMap', 'recentEventWindowStart',
+          'recentEventWindowCount', 'reviewedBy', 'reviewedByName', 'reviewedAt',
+          'reviewNotes', 'deviceInfo'
         ])
         && isValidId(data.id)
         && isValidId(data.quizId)
@@ -299,6 +328,12 @@ service cloud.firestore {
 
     function isValidQuizReportPayload(data) {
       return data.keys().hasAll(['id', 'quizId', 'quizTitle', 'approvalStatus', 'leaderboard'])
+        && data.keys().hasOnly([
+          'id', 'quizId', 'quizTitle', 'preparedBy', 'preparedByName', 'preparedAt',
+          'totalRegistered', 'totalStarted', 'totalSubmitted', 'averageScore',
+          'highestScore', 'lowestScore', 'flaggedSessionsCount', 'retainedViolators', 'leaderboard',
+          'approvalStatus', 'reviewedBy', 'reviewedByName', 'reviewedAt', 'reviewNotes'
+        ])
         && isValidId(data.id)
         && isValidId(data.quizId)
         && data.quizTitle is string && data.quizTitle.size() > 0 && data.quizTitle.size() <= 300
@@ -308,6 +343,16 @@ service cloud.firestore {
 
     function isValidLiveSessionPayload(data) {
       return data.keys().hasAll(['quizId', 'status', 'stage', 'updatedAt'])
+        && data.keys().hasOnly([
+          'quizId', 'status', 'stage', 'currentQuestionIndex', 'currentQuestionId',
+          'releasedQuestionIds', 'skippedQuestionIds', 'questionTimeLimitSeconds',
+          'questionReleasedAt', 'questionDeadlineAt', 'timerStatus',
+          'timerPausedRemainingMs', 'timerTotalPausedMs', 'responsesLocked',
+          'answerRevealed', 'explanationVisible', 'displayLeaderboard',
+          'participantCanViewLeaderboard', 'leaderboardVisibleLimit',
+          'leaderboardVersion', 'submittedCount', 'revealedAnswerData',
+          'isPaused', 'answersLocked', 'leaderboardVisible', 'updatedAt'
+        ])
         && isValidId(data.quizId)
         && data.status in ['WAITING', 'LIVE', 'PAUSED', 'ENDED']
         && data.stage is string && data.stage.size() > 0 && data.stage.size() <= 64
@@ -341,6 +386,12 @@ service cloud.firestore {
 
     function isValidQuizResultPayload(data) {
       return data.keys().hasAll(['id', 'quizId', 'userId', 'approvalStatus', 'totalScore', 'rank', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'quizId', 'quizTitle', 'sessionId', 'userId', 'uid', 'participantId',
+          'participantName', 'college', 'batchYear', 'rank', 'totalScore',
+          'maxPossibleScore', 'correctCount', 'incorrectCount', 'unansweredCount',
+          'totalResponseTimeMs', 'approvalStatus', 'updatedAt'
+        ])
         && isValidId(data.id)
         && isValidId(data.quizId)
         && isValidId(data.userId)
@@ -437,7 +488,9 @@ service cloud.firestore {
             && incoming().id == request.auth.uid
             && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
             && (!('email' in request.auth.token) || !(request.auth.token.email is string) || incoming().email == request.auth.token.email.lower())
-            && (!('phoneVerified' in incoming()) || incoming().phoneVerified == false))
+            && (!('phoneVerified' in incoming()) || incoming().phoneVerified == false)
+            && (!('registrationCount' in incoming()) || incoming().registrationCount == 0)
+            && (!('sessionCount' in incoming()) || incoming().sessionCount == 0))
       );
       allow update: if isValidId(userId) && isValidParticipantPayload(incoming()) && (
         isAdmin()
@@ -554,8 +607,10 @@ service cloud.firestore {
     // 6. question_bank — Reusable institutional & QM-owned questions
     // ------------------------------------------------------------------------
     match /question_bank/{itemId} {
-      allow get: if isAdmin()
-        || (resource != null && isQuizMaster() && (existing().ownerId == request.auth.uid || existing().isSharedWithCouncil == true));
+      allow get: if isValidId(itemId) && (
+        isAdmin()
+        || (resource != null && isQuizMaster() && (existing().ownerId == request.auth.uid || existing().isSharedWithCouncil == true))
+      );
       allow list: if isAdmin()
         || (isQuizMaster() && (existing().ownerId == request.auth.uid || existing().isSharedWithCouncil == true));
       allow create: if isValidId(itemId)
@@ -670,6 +725,26 @@ service cloud.firestore {
 
       allow create, update: if false;
       allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // 10b. quiz_appeals — Reinstatement appeals (Worker writes/deletes ONLY)
+    // Deleted automatically when a quiz ends; violator names stay retained.
+    // ------------------------------------------------------------------------
+    match /quiz_appeals/{appealId} {
+      allow get: if isValidId(appealId) && (
+        isAdmin()
+        || (resource == null && hasUidSuffix(appealId))
+        || (resource != null && (
+              isAssignedQuizMaster(existing().quizId)
+              || (isSignedIn() && existing().userId == request.auth.uid)
+           ))
+      );
+      allow list: if isAdmin()
+        || isAssignedQuizMaster(existing().quizId)
+        || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create, update, delete: if false;
     }
 
     // ------------------------------------------------------------------------

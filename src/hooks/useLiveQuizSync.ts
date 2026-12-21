@@ -100,6 +100,10 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
       let subscribedQuestionId: string | null = null;
       let unsubActiveResponses: (() => void) | null = null;
       let unsubIntegrity: (() => void) | null = null;
+      let lastIntegrityQuiz: QuizEvent | null = null;
+      let lastIntegritySessions: QuizSessionRecord[] | null = null;
+      let lastIntegrityEvents: IntegrityEventRecord[] | null = null;
+      let cachedIntegritySummaries: ReturnType<typeof buildIntegritySummariesFromData> = [];
 
       const rebuildHostSnapshot = () => {
         if (cancelled || !quiz || !liveState) return;
@@ -124,7 +128,17 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
           ? computeLiveDistribution(responses, currentQ.id, currentQ.options.length)
           : null;
 
-        const integritySummaries = buildIntegritySummariesFromData(quiz, sessions, integrityEvents);
+        if (
+          lastIntegrityQuiz !== quiz ||
+          lastIntegritySessions !== sessions ||
+          lastIntegrityEvents !== integrityEvents
+        ) {
+          cachedIntegritySummaries = buildIntegritySummariesFromData(quiz, sessions, integrityEvents);
+          lastIntegrityQuiz = quiz;
+          lastIntegritySessions = sessions;
+          lastIntegrityEvents = integrityEvents;
+        }
+        const integritySummaries = cachedIntegritySummaries;
         const activeCutoff = Date.now() - 120_000;
         const connectedCount = sessions.filter(
           (s) => s.status === 'IN_PROGRESS' && s.lastActiveAt >= activeCutoff

@@ -11,6 +11,7 @@ import {
   documentId,
   getDoc,
   getDocs,
+  increment,
   limit,
   orderBy,
   query,
@@ -63,7 +64,7 @@ import {
   stripUndefined,
   withIndexFallback,
 } from './firestoreCore';
-import { buildIntegritySummariesForQuiz, listIntegrityEventsByQuiz } from './integrityService';
+import { buildIntegritySummariesFromData, listIntegrityEventsByQuiz } from './integrityService';
 
 export function buildSummaryReadiness(quiz: QuizEvent, questionCount: number): ReadinessResult {
   if (questionCount === 0) {
@@ -256,34 +257,55 @@ export async function getParticipantQuizFeed(params: {
   const publicStatuses = ['PUBLISHED', 'READY', 'LIVE', 'PAUSED', 'COMPLETED'];
 
   try {
-    const [quizzes, myRegs, mySessions] = await Promise.all([
-      withIndexFallback(
-        async () => {
-          const snap = await getDocs(
+    const quizzes = await withIndexFallback(
+      async () => {
+        const snap = await getDocs(
+          query(
+            collection(db, 'quizzes'),
+            where('status', 'in', publicStatuses),
+            orderBy('updatedAt', 'desc'),
+            limit(maxFetch)
+          )
+        );
+        return snap.docs.map((d) => d.data() as QuizEvent);
+      },
+      async () => {
+        const snap = await getDocs(
+          query(
+            collection(db, 'quizzes'),
+            where('status', 'in', publicStatuses),
+            limit(maxFetch)
+          )
+        );
+        return snap.docs
+          .map((d) => d.data() as QuizEvent)
+          .sort((a, b) => b.updatedAt - a.updatedAt);
+      }
+    );
+
+    const quizIds = quizzes.map((q) => q.id);
+    let myRegs: RegistrationRecord[] = [];
+    let mySessions: QuizSessionRecord[] = [];
+
+    if (params.userId && quizIds.length > 0) {
+      if (quizIds.length <= 15) {
+        const [regSnaps, sessSnap] = await Promise.all([
+          Promise.all(quizIds.map((qid) => getDoc(doc(db, 'registrations', `${qid}_${params.userId}`)))),
+          getDocs(
             query(
-              collection(db, 'quizzes'),
-              where('status', 'in', publicStatuses),
-              orderBy('updatedAt', 'desc'),
-              limit(maxFetch)
+              collection(db, 'quiz_sessions'),
+              where('quizId', 'in', quizIds),
+              where('userId', '==', params.userId)
             )
-          );
-          return snap.docs.map((d) => d.data() as QuizEvent);
-        },
-        async () => {
-          const snap = await getDocs(
-            query(
-              collection(db, 'quizzes'),
-              where('status', 'in', publicStatuses),
-              limit(maxFetch)
-            )
-          );
-          return snap.docs
-            .map((d) => d.data() as QuizEvent)
-            .sort((a, b) => b.updatedAt - a.updatedAt);
-        }
-      ),
-      params.userId
-        ? withIndexFallback(
+          ),
+        ]);
+        myRegs = regSnaps
+          .filter((s) => s.exists())
+          .map((s) => s.data() as RegistrationRecord);
+        mySessions = sessSnap.docs.map((d) => d.data() as QuizSessionRecord);
+      } else {
+        [myRegs, mySessions] = await Promise.all([
+          withIndexFallback(
             async () => {
               const s = await getDocs(
                 query(
@@ -303,10 +325,8 @@ export async function getParticipantQuizFeed(params: {
                 .map((d) => d.data() as RegistrationRecord)
                 .sort((a, b) => b.registeredAt - a.registeredAt);
             }
-          )
-        : Promise.resolve([] as RegistrationRecord[]),
-      params.userId
-        ? withIndexFallback(
+          ),
+          withIndexFallback(
             async () => {
               const s = await getDocs(
                 query(
@@ -326,9 +346,10 @@ export async function getParticipantQuizFeed(params: {
                 .map((d) => d.data() as QuizSessionRecord)
                 .sort((a, b) => b.startedAt - a.startedAt);
             }
-          )
-        : Promise.resolve([] as QuizSessionRecord[]),
-    ]);
+          ),
+        ]);
+      }
+    }
 
     const myRegByQuiz = new Map(myRegs.map((r) => [r.quizId, r]));
     const mySessionByQuiz = new Map(mySessions.map((s) => [s.quizId, s]));
@@ -486,20 +507,24 @@ export async function listAssignedQuizzes(
                   where('status', '==', 'REGISTERED')
                 )
               ),
-          safeCountOrZero(
-            query(
-              collection(db, 'quiz_sessions'),
-              where('quizId', '==', quiz.id),
-              where('status', '==', 'IN_PROGRESS')
-            )
-          ),
-          safeCountOrZero(
-            query(
-              collection(db, 'quiz_sessions'),
-              where('quizId', '==', quiz.id),
-              where('status', 'in', ['SUBMITTED', 'AUTO_SUBMITTED'])
-            )
-          ),
+          typeof quiz.activeSessionCount === 'number'
+            ? Promise.resolve(quiz.activeSessionCount)
+            : safeCountOrZero(
+                query(
+                  collection(db, 'quiz_sessions'),
+                  where('quizId', '==', quiz.id),
+                  where('status', '==', 'IN_PROGRESS')
+                )
+              ),
+          typeof quiz.submittedSessionCount === 'number'
+            ? Promise.resolve(quiz.submittedSessionCount)
+            : safeCountOrZero(
+                query(
+                  collection(db, 'quiz_sessions'),
+                  where('quizId', '==', quiz.id),
+                  where('status', 'in', ['SUBMITTED', 'AUTO_SUBMITTED'])
+                )
+              ),
         ]);
       return {
         ...quiz,
@@ -522,13 +547,14 @@ export async function getQuizWorkspace(
   assertQuizMasterOrAdminAccess(quiz, actor);
 
   try {
-    const [questions, registrations, sessions, integritySummaries, reportSnap] = await Promise.all([
+    const [questions, registrations, sessions, integrityEvents, reportSnap] = await Promise.all([
       combineQuestionsWithKeys(quiz.id),
       listRegistrationsByQuiz(quiz.id),
       listSessionsByQuiz(quiz.id),
-      buildIntegritySummariesForQuiz(quiz),
+      listIntegrityEventsByQuiz(quiz.id),
       getDoc(doc(db, 'quiz_reports', quiz.id)),
     ]);
+    const integritySummaries = buildIntegritySummariesFromData(quiz, sessions, integrityEvents);
 
     return {
       quiz,
@@ -555,7 +581,8 @@ export async function updateQuizConfig(
       integrityPolicy?: Partial<ExaminationConfig['integrityPolicy']>;
     };
   },
-  actor: PublicUser
+  actor: PublicUser,
+  existingQuestions?: QuestionWithKey[]
 ): Promise<{ quiz: QuizEvent; readiness: ReadinessResult }> {
   const db = getDbOrThrow();
   const quiz = await getQuizByIdOrThrow(quizId);
@@ -784,7 +811,7 @@ export async function updateQuizConfig(
       updatedAt: now,
     };
 
-    const questions = await combineQuestionsWithKeys(updated.id);
+    const questions = existingQuestions ?? (await combineQuestionsWithKeys(updated.id));
     return { quiz: updated, readiness: evaluateExamReadiness(updated, questions) };
   } catch (err) {
     if (err instanceof ApiError) throw err;
@@ -1076,23 +1103,50 @@ export async function deleteQuestion(
     if (existingQ.quizId !== quiz.id) throw new ApiError('Question not found.', 404);
 
     const remaining = (await listQuestionsByQuiz(quiz.id)).filter((q) => q.id !== questionId);
-    const batch = writeBatch(db);
-    batch.delete(doc(db, 'questions', questionId));
-    batch.delete(doc(db, 'answer_keys', questionId));
     const now = Date.now();
+    const reindexUpdates: Array<{ id: string; orderIndex: number }> = [];
     for (let i = 0; i < remaining.length; i += 1) {
       if (remaining[i].orderIndex !== i) {
-        batch.update(doc(db, 'questions', remaining[i].id), {
-          orderIndex: i,
+        reindexUpdates.push({ id: remaining[i].id, orderIndex: i });
+      }
+    }
+
+    if (reindexUpdates.length + 3 <= 400) {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'questions', questionId));
+      batch.delete(doc(db, 'answer_keys', questionId));
+      for (const item of reindexUpdates) {
+        batch.update(doc(db, 'questions', item.id), {
+          orderIndex: item.orderIndex,
           updatedAt: now,
         });
       }
+      batch.update(doc(db, 'quizzes', quiz.id), {
+        questionCount: remaining.length,
+        updatedAt: now,
+      });
+      await batch.commit();
+    } else {
+      for (let i = 0; i < reindexUpdates.length; i += 400) {
+        const chunk = reindexUpdates.slice(i, i + 400);
+        const batch = writeBatch(db);
+        for (const item of chunk) {
+          batch.update(doc(db, 'questions', item.id), {
+            orderIndex: item.orderIndex,
+            updatedAt: now,
+          });
+        }
+        await batch.commit();
+      }
+      const finalBatch = writeBatch(db);
+      finalBatch.delete(doc(db, 'questions', questionId));
+      finalBatch.delete(doc(db, 'answer_keys', questionId));
+      finalBatch.update(doc(db, 'quizzes', quiz.id), {
+        questionCount: remaining.length,
+        updatedAt: now,
+      });
+      await finalBatch.commit();
     }
-    batch.update(doc(db, 'quizzes', quiz.id), {
-      questionCount: remaining.length,
-      updatedAt: now,
-    });
-    await batch.commit();
   } catch (err) {
     if (err instanceof ApiError) throw err;
     handleFirestoreError(err, OperationType.DELETE, `questions/${questionId}`);
@@ -1108,17 +1162,24 @@ export async function reorderQuestions(
   assertQuizMasterOrAdminAccess(quiz, actor);
 
   try {
-    const existing = await listQuestionsByQuiz(quiz.id);
+    const [existing, keys] = await Promise.all([
+      listQuestionsByQuiz(quiz.id),
+      listAnswerKeysByQuiz(quiz.id),
+    ]);
     const byId = new Map(existing.map((q) => [q.id, q]));
     const now = Date.now();
-    const reordered: QuestionPublic[] = [];
+    const updatedList: QuestionPublic[] = [];
+    const changedUpdates: Array<{ id: string; orderIndex: number }> = [];
 
     let idx = 0;
     for (const id of questionIds) {
       const q = byId.get(id);
       if (q) {
         if (q.orderIndex !== idx) {
-          reordered.push({ ...q, orderIndex: idx, updatedAt: now });
+          changedUpdates.push({ id: q.id, orderIndex: idx });
+          updatedList.push({ ...q, orderIndex: idx, updatedAt: now });
+        } else {
+          updatedList.push(q);
         }
         byId.delete(id);
         idx += 1;
@@ -1126,18 +1187,34 @@ export async function reorderQuestions(
     }
     for (const remainingQ of byId.values()) {
       if (remainingQ.orderIndex !== idx) {
-        reordered.push({ ...remainingQ, orderIndex: idx, updatedAt: now });
+        changedUpdates.push({ id: remainingQ.id, orderIndex: idx });
+        updatedList.push({ ...remainingQ, orderIndex: idx, updatedAt: now });
+      } else {
+        updatedList.push(remainingQ);
       }
       idx += 1;
     }
 
-    if (reordered.length > 0) {
-      await commitSetsInBatches(
-        db,
-        reordered.map((q) => ({ ref: doc(db, 'questions', q.id), data: q as unknown as DocumentData }))
-      );
+    for (let i = 0; i < changedUpdates.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const item of changedUpdates.slice(i, i + 400)) {
+        batch.update(doc(db, 'questions', item.id), {
+          orderIndex: item.orderIndex,
+          updatedAt: now,
+        });
+      }
+      await batch.commit();
     }
-    return combineQuestionsWithKeys(quiz.id);
+
+    const keyMap = new Map(keys.map((k) => [k.questionId, k]));
+    return updatedList.map((q) => {
+      const k = keyMap.get(q.id);
+      return {
+        ...q,
+        correctOptionIndex: k?.correctOptionIndex ?? 0,
+        explanation: k?.explanation ?? '',
+      };
+    });
   } catch (err) {
     if (err instanceof ApiError) throw err;
     handleFirestoreError(err, OperationType.UPDATE, `questions?quizId=${quiz.id}`);
@@ -1518,12 +1595,12 @@ export async function importBankItemsToQuiz(
     }
 
     if (entries.length > 0) {
-      const quizPatch = stripUndefined({
-        questionCount: existingCount + importedCount,
-        ...(quiz.status === 'DRAFT' ? { status: 'PREPARATION' } : {}),
-        updatedAt: now,
-      });
       if (entries.length < 400) {
+        const quizPatch = stripUndefined({
+          questionCount: existingCount + importedCount,
+          ...(quiz.status === 'DRAFT' ? { status: 'PREPARATION' } : {}),
+          updatedAt: now,
+        });
         const batch = writeBatch(db);
         for (const entry of entries) {
           batch.set(entry.ref, stripUndefined(entry.data));
@@ -1532,7 +1609,17 @@ export async function importBankItemsToQuiz(
         await batch.commit();
       } else {
         await commitSetsInBatches(db, entries);
-        await updateDoc(doc(db, 'quizzes', quiz.id), quizPatch);
+        await updateDoc(
+          doc(db, 'quizzes', quiz.id),
+          stripUndefined({
+            questionCount:
+              typeof quiz.questionCount === 'number'
+                ? increment(importedCount)
+                : existingCount + importedCount,
+            ...(quiz.status === 'DRAFT' ? { status: 'PREPARATION' } : {}),
+            updatedAt: now,
+          })
+        );
       }
     }
 

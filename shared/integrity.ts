@@ -17,7 +17,30 @@ import type {
   IntegritySeverity,
   IntegritySummary,
   QuizSessionRecord,
+  RetainedViolatorRecord,
 } from './types';
+
+export const MAX_VIOLATIONS_BEFORE_KICK = 3;
+
+// Complementary restoration signals paired with their originating action.
+// These never increment violation count or create separate Firestore event docs.
+export const COMPLEMENTARY_RESTORE_TYPES = new Set<IntegrityEventType>([
+  'FOCUS_RESTORED',
+  'TAB_VISIBLE',
+  'FULLSCREEN_ENTER',
+  'NETWORK_RECONNECTED',
+  'SESSION_RESTORED',
+]);
+
+// Connectivity drops are informational and do NOT count as rule violations or trigger kicks.
+export const NON_VIOLATION_SIGNAL_TYPES = new Set<IntegrityEventType>([
+  'FOCUS_RESTORED',
+  'TAB_VISIBLE',
+  'FULLSCREEN_ENTER',
+  'NETWORK_OFFLINE',
+  'NETWORK_RECONNECTED',
+  'SESSION_RESTORED',
+]);
 
 export const DEFAULT_EVENT_WEIGHTS: Record<IntegrityEventType, number> = {
   TAB_HIDDEN: 5,
@@ -141,6 +164,32 @@ export const INTERRUPTIVE_INTEGRITY_TYPES = new Set<IntegrityEventType>([
   'PAGE_RELOAD',
   'CONFLICTING_SESSION',
 ]);
+
+export function isCountedViolationType(eventType: IntegrityEventType): boolean {
+  return (
+    INTERRUPTIVE_INTEGRITY_TYPES.has(eventType) &&
+    !NON_VIOLATION_SIGNAL_TYPES.has(eventType)
+  );
+}
+
+export function upsertRetainedViolator(
+  existing: RetainedViolatorRecord[] | undefined,
+  entry: RetainedViolatorRecord
+): RetainedViolatorRecord[] {
+  const list = Array.isArray(existing) ? [...existing] : [];
+  const idx = list.findIndex((item) => item.userId === entry.userId);
+  if (idx >= 0) {
+    list[idx] = {
+      ...list[idx],
+      ...entry,
+      totalViolations: Math.max(list[idx].totalViolations, entry.totalViolations),
+      kickedAt: entry.kickedAt || list[idx].kickedAt,
+    };
+  } else {
+    list.push(entry);
+  }
+  return list.slice(-500);
+}
 
 const NON_DEBOUNCED_TYPES = new Set<IntegrityEventType>([
   'FOCUS_RESTORED',

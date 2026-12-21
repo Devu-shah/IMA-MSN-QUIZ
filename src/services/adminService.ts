@@ -207,6 +207,48 @@ export async function listAdminUsersPage(options?: {
 
           q = query(q, orderBy('createdAt', 'desc'), orderBy(documentId(), 'desc'));
 
+          if (options?.status === 'ACTIVE') {
+            const matched: UserRecord[] = [];
+            let scanCursorDoc = cursor ? await getDoc(doc(db, 'users', cursor)) : null;
+            let hasMore = false;
+            const maxScans = 5;
+            for (let attempt = 0; attempt < maxScans; attempt += 1) {
+              let scanQ = q;
+              if (scanCursorDoc && scanCursorDoc.exists()) {
+                scanQ = query(scanQ, startAfter(scanCursorDoc));
+              }
+              const batchSize = Math.min(100, Math.max(pageLimit * 2, pageLimit + 1));
+              const snap = await getDocs(query(scanQ, limit(batchSize)));
+              if (snap.empty) {
+                hasMore = false;
+                break;
+              }
+              for (const d of snap.docs) {
+                const u = d.data() as UserRecord;
+                if (!u.isBanned && u.isActive) {
+                  matched.push(u);
+                }
+                scanCursorDoc = d;
+                if (matched.length > pageLimit) {
+                  hasMore = true;
+                  break;
+                }
+              }
+              if (hasMore || snap.docs.length < batchSize) {
+                break;
+              }
+              if (attempt === maxScans - 1) {
+                hasMore = true;
+              }
+            }
+            const items = matched.slice(0, pageLimit);
+            return {
+              items,
+              nextCursor: hasMore && items.length > 0 ? items[items.length - 1].id : null,
+              hasMore,
+            };
+          }
+
           if (cursor) {
             const cursorDoc = await getDoc(doc(db, 'users', cursor));
             if (cursorDoc.exists()) {
@@ -214,14 +256,9 @@ export async function listAdminUsersPage(options?: {
             }
           }
 
-          const fetchLimit = options?.status === 'ACTIVE' ? pageLimit * 2 + 1 : pageLimit + 1;
-          const snap = await getDocs(query(q, limit(fetchLimit)));
-          let docs = snap.docs.map((d) => d.data() as UserRecord);
-          if (options?.status === 'ACTIVE') {
-            docs = docs.filter((u) => !u.isBanned && u.isActive);
-          }
-          const hasMore = docs.length > pageLimit || snap.docs.length === fetchLimit;
-          const items = docs.slice(0, pageLimit);
+          const snap = await getDocs(query(q, limit(pageLimit + 1)));
+          const hasMore = snap.docs.length > pageLimit;
+          const items = snap.docs.slice(0, pageLimit).map((d) => d.data() as UserRecord);
           return {
             items,
             nextCursor: hasMore && items.length > 0 ? items[items.length - 1].id : null,
@@ -257,21 +294,26 @@ export async function listAdminUsersPage(options?: {
             sessionCount: 0,
           };
         }
-        const [pSnap, regCount, sessCount] = await Promise.all([
-          getDoc(doc(db, 'participants', u.id)),
-          safeCountQuery(
-            query(
-              collection(db, 'registrations'),
-              where('userId', '==', u.id),
-              where('status', '==', 'REGISTERED')
-            )
-          ),
-          safeCountQuery(query(collection(db, 'quiz_sessions'), where('userId', '==', u.id))),
+        const pSnap = await getDoc(doc(db, 'participants', u.id));
+        const pData = pSnap.exists() ? (pSnap.data() as ParticipantProfile) : null;
+        const [regCount, sessCount] = await Promise.all([
+          typeof pData?.registrationCount === 'number'
+            ? Promise.resolve(pData.registrationCount)
+            : safeCountQuery(
+                query(
+                  collection(db, 'registrations'),
+                  where('userId', '==', u.id),
+                  where('status', '==', 'REGISTERED')
+                )
+              ),
+          typeof pData?.sessionCount === 'number'
+            ? Promise.resolve(pData.sessionCount)
+            : safeCountQuery(query(collection(db, 'quiz_sessions'), where('userId', '==', u.id))),
         ]);
         return {
           ...toPublicUser(u),
           isSuperAdmin: Boolean(u.isSuperAdmin || isSuperAdminEmail(u.email)),
-          participantProfile: pSnap.exists() ? (pSnap.data() as ParticipantProfile) : null,
+          participantProfile: pData,
           registrationCount: regCount,
           sessionCount: sessCount,
         };
@@ -397,6 +439,8 @@ export async function createAdminUser(
         state: payload.state?.trim() || 'Not Specified',
         ...(payload.studentId?.trim() ? { studentId: payload.studentId.trim() } : {}),
         phoneVerified: false,
+        registrationCount: 0,
+        sessionCount: 0,
         createdAt: now,
         updatedAt: now,
       };
@@ -550,16 +594,20 @@ export async function updateAdminUser(
     const [regCount, sessCount] =
       updatedUser.role === 'PARTICIPANT'
         ? await Promise.all([
-            safeCountQuery(
-              query(
-                collection(db, 'registrations'),
-                where('userId', '==', updatedUser.id),
-                where('status', '==', 'REGISTERED')
-              )
-            ),
-            safeCountQuery(
-              query(collection(db, 'quiz_sessions'), where('userId', '==', updatedUser.id))
-            ),
+            typeof profile?.registrationCount === 'number'
+              ? Promise.resolve(profile.registrationCount)
+              : safeCountQuery(
+                  query(
+                    collection(db, 'registrations'),
+                    where('userId', '==', updatedUser.id),
+                    where('status', '==', 'REGISTERED')
+                  )
+                ),
+            typeof profile?.sessionCount === 'number'
+              ? Promise.resolve(profile.sessionCount)
+              : safeCountQuery(
+                  query(collection(db, 'quiz_sessions'), where('userId', '==', updatedUser.id))
+                ),
           ])
         : [0, 0];
 
@@ -678,13 +726,65 @@ export async function deleteAdminUser(userId: string, actor: PublicUser): Promis
       doc(db, 'users', userId),
       doc(db, 'participants', userId),
     ];
-    const snaps = await Promise.all(
+    const [regSnap, sessSnap, respSnap, liveRespSnap, intSnap, resSnap] = await Promise.all(
       relatedCollections.map((col) =>
         getDocs(query(collection(db, col), where('userId', '==', userId), limit(2000)))
       )
     );
-    for (const s of snaps) {
+    const quizCounterDeltas = new Map<
+      string,
+      { registered: number; active: number; submitted: number }
+    >();
+    const bumpDelta = (quizId: string, field: 'registered' | 'active' | 'submitted') => {
+      if (!quizId) return;
+      const entry = quizCounterDeltas.get(quizId) ?? { registered: 0, active: 0, submitted: 0 };
+      entry[field] += 1;
+      quizCounterDeltas.set(quizId, entry);
+    };
+    for (const d of regSnap.docs) {
+      const reg = d.data() as RegistrationRecord;
+      if (reg.status === 'REGISTERED') bumpDelta(reg.quizId, 'registered');
+      refs.push(d.ref);
+    }
+    for (const d of sessSnap.docs) {
+      const sess = d.data() as { quizId?: string; status?: string };
+      if (sess.quizId) {
+        if (sess.status === 'IN_PROGRESS') bumpDelta(sess.quizId, 'active');
+        else if (sess.status === 'SUBMITTED' || sess.status === 'AUTO_SUBMITTED') {
+          bumpDelta(sess.quizId, 'submitted');
+        }
+      }
+      refs.push(d.ref);
+    }
+    for (const s of [respSnap, liveRespSnap, intSnap, resSnap]) {
       for (const d of s.docs) refs.push(d.ref);
+    }
+
+    const now = Date.now();
+    const quizCounterPatches: Array<{ id: string; patch: Record<string, number> }> = [];
+    if (quizCounterDeltas.size > 0) {
+      const affectedIds = Array.from(quizCounterDeltas.keys());
+      const quizSnaps = await Promise.all(affectedIds.map((id) => getDoc(doc(db, 'quizzes', id))));
+      for (const qSnap of quizSnaps) {
+        if (!qSnap.exists()) continue;
+        const qData = qSnap.data() as QuizEvent;
+        const delta = quizCounterDeltas.get(qSnap.id);
+        if (!delta) continue;
+        const patch: Record<string, number> = {};
+        if (delta.registered > 0 && typeof qData.registeredCount === 'number') {
+          patch.registeredCount = Math.max(0, qData.registeredCount - delta.registered);
+        }
+        if (delta.active > 0 && typeof qData.activeSessionCount === 'number') {
+          patch.activeSessionCount = Math.max(0, qData.activeSessionCount - delta.active);
+        }
+        if (delta.submitted > 0 && typeof qData.submittedSessionCount === 'number') {
+          patch.submittedSessionCount = Math.max(0, qData.submittedSessionCount - delta.submitted);
+        }
+        if (Object.keys(patch).length > 0) {
+          patch.updatedAt = now;
+          quizCounterPatches.push({ id: qSnap.id, patch });
+        }
+      }
     }
 
     const auditEntry = buildAuditLogEntry(db, {
@@ -695,15 +795,28 @@ export async function deleteAdminUser(userId: string, actor: PublicUser): Promis
       targetType: 'USER',
       targetId: target.id,
       summary: `Permanently deleted ${target.role} account ${target.fullName} (${target.email})`,
+      timestamp: now,
     });
 
-    if (refs.length < 399) {
+    if (refs.length + quizCounterPatches.length < 399) {
       const batch = writeBatch(db);
       for (const ref of refs) batch.delete(ref);
+      for (const { id, patch } of quizCounterPatches) {
+        batch.update(doc(db, 'quizzes', id), patch);
+      }
       batch.set(auditEntry.ref, auditEntry.data);
       await batch.commit();
     } else {
       await deleteDocsInBatches(db, refs);
+      if (quizCounterPatches.length > 0) {
+        for (let i = 0; i < quizCounterPatches.length; i += 400) {
+          const patchBatch = writeBatch(db);
+          for (const { id, patch } of quizCounterPatches.slice(i, i + 400)) {
+            patchBatch.update(doc(db, 'quizzes', id), patch);
+          }
+          await patchBatch.commit();
+        }
+      }
       await setDoc(auditEntry.ref, auditEntry.data);
     }
   } catch (err) {
@@ -746,20 +859,24 @@ export async function listAdminQuizzes(): Promise<EnrichedAdminQuiz[]> {
                     where('status', '==', 'REGISTERED')
                   )
                 ),
-            safeCountQuery(
-              query(
-                collection(db, 'quiz_sessions'),
-                where('quizId', '==', quiz.id),
-                where('status', '==', 'IN_PROGRESS')
-              )
-            ),
-            safeCountQuery(
-              query(
-                collection(db, 'quiz_sessions'),
-                where('quizId', '==', quiz.id),
-                where('status', 'in', ['SUBMITTED', 'AUTO_SUBMITTED'])
-              )
-            ),
+            typeof quiz.activeSessionCount === 'number'
+              ? Promise.resolve(quiz.activeSessionCount)
+              : safeCountQuery(
+                  query(
+                    collection(db, 'quiz_sessions'),
+                    where('quizId', '==', quiz.id),
+                    where('status', '==', 'IN_PROGRESS')
+                  )
+                ),
+            typeof quiz.submittedSessionCount === 'number'
+              ? Promise.resolve(quiz.submittedSessionCount)
+              : safeCountQuery(
+                  query(
+                    collection(db, 'quiz_sessions'),
+                    where('quizId', '==', quiz.id),
+                    where('status', 'in', ['SUBMITTED', 'AUTO_SUBMITTED'])
+                  )
+                ),
           ]);
         return {
           ...quiz,
@@ -859,6 +976,8 @@ export async function createQuizEvent(
     participantCapacity,
     registeredCount: 0,
     questionCount: 0,
+    activeSessionCount: 0,
+    submittedSessionCount: 0,
     contactName: typeof body.contactName === 'string' ? body.contactName.trim() : '',
     contactEmail: typeof body.contactEmail === 'string' ? body.contactEmail.trim() : '',
     contactPhone: typeof body.contactPhone === 'string' ? body.contactPhone.trim() : '',

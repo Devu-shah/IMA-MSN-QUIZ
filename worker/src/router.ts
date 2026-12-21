@@ -19,6 +19,8 @@ import {
 import {
   handleAdminReviewIntegritySession,
   handleLogIntegrityEvent,
+  handleResolveAppeal,
+  handleSubmitAppeal,
 } from './handlers/integrityHandlers';
 import {
   handleJoinLiveQuiz,
@@ -108,6 +110,8 @@ function matchPath(
   | { handler: 'QM_PREPARE_RESULTS'; quizId: string }
   | { handler: 'ADMIN_DECIDE_REPORT'; quizId: string }
   | { handler: 'INTEGRITY_LOG_EVENT' }
+  | { handler: 'INTEGRITY_SUBMIT_APPEAL' }
+  | { handler: 'INTEGRITY_RESOLVE_APPEAL'; appealId: string }
   | { handler: 'ADMIN_REVIEW_INTEGRITY'; sessionId: string }
   | null {
   const normalized = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
@@ -182,6 +186,18 @@ function matchPath(
 
   if (normalized === '/api/integrity/events' && method === 'POST') {
     return { handler: 'INTEGRITY_LOG_EVENT' };
+  }
+
+  if (normalized === '/api/integrity/appeals' && method === 'POST') {
+    return { handler: 'INTEGRITY_SUBMIT_APPEAL' };
+  }
+
+  const resolveAppeal = /^\/api\/integrity\/appeals\/([^/]+)\/resolve$/.exec(normalized);
+  if (resolveAppeal && method === 'POST') {
+    return {
+      handler: 'INTEGRITY_RESOLVE_APPEAL',
+      appealId: decodeURIComponent(resolveAppeal[1]),
+    };
   }
 
   const adminIntegrityReview = /^\/api\/admin\/integrity\/([^/]+)\/review$/.exec(normalized);
@@ -413,6 +429,22 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
         case 'INTEGRITY_LOG_EVENT': {
           const body = await readJsonBody(request);
           const data = await handleLogIntegrityEvent({ store, actor, body, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'INTEGRITY_SUBMIT_APPEAL': {
+          const body = await readJsonBody(request);
+          const data = await handleSubmitAppeal({ store, actor, body, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'INTEGRITY_RESOLVE_APPEAL': {
+          const body = await readJsonBody(request);
+          const data = await handleResolveAppeal({
+            store,
+            actor,
+            appealId: route.appealId,
+            body,
+            now,
+          });
           return jsonResponse(data, 200, corsHeaders);
         }
         case 'ADMIN_REVIEW_INTEGRITY': {

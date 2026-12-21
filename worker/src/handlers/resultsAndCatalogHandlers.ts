@@ -32,6 +32,11 @@ import type {
   RegistrationRecord,
 } from '../../../shared/types';
 import type { AuthenticatedActor, FirestoreStore, TransactionWriteOp } from '../types';
+import {
+  buildParticipantCounterPatch,
+  buildQuizSessionCounterPatch,
+  computeReconciledQuizCounters,
+} from '../utils/counters';
 import { WorkerHttpError } from '../utils/errors';
 import {
   assertAdminRole,
@@ -45,6 +50,7 @@ import {
   saveQuizReportAndResults,
   stripUndefined,
 } from '../utils/helpers';
+import { deleteAppealsForQuiz } from './integrityHandlers';
 
 export async function handleRegisterForQuiz(params: {
   store: FirestoreStore;
@@ -184,6 +190,17 @@ export async function handleRegisterForQuiz(params: {
       },
       { updateTime: quizSnap.updateTime }
     );
+    const participantCounterPatch = buildParticipantCounterPatch(profile, 'registrationCount', 1);
+    if (Object.keys(participantCounterPatch).length > 0) {
+      tx.patch(
+        `participants/${actor.uid}`,
+        {
+          ...participantCounterPatch,
+          updatedAt: now,
+        },
+        { updateTime: profileSnap.updateTime }
+      );
+    }
 
     return { registration: record, consent: consentRecord };
   });
@@ -451,21 +468,22 @@ export async function handleControlQuiz(params: {
     const sessDocs = await store.queryCollection<QuizSessionRecord>('quiz_sessions', [
       { field: 'quizId', op: 'EQUAL', value: quiz.id },
     ]);
-    const ops: TransactionWriteOp[] = sessDocs
-      .filter((d) => d.data.status === 'IN_PROGRESS')
-      .map((d) => ({
-        type: 'patch' as const,
-        path: `quiz_sessions/${d.data.id}`,
-        data: {
-          status: 'AUTO_SUBMITTED',
-          autoSubmitted: true,
-          submittedAt: now,
-          lastActiveAt: now,
-        },
-      }));
+    const toClose = sessDocs.filter((d) => d.data.status === 'IN_PROGRESS');
+    const ops: TransactionWriteOp[] = toClose.map((d) => ({
+      type: 'patch' as const,
+      path: `quiz_sessions/${d.data.id}`,
+      data: {
+        status: 'AUTO_SUBMITTED',
+        autoSubmitted: true,
+        submittedAt: now,
+        lastActiveAt: now,
+      },
+    }));
 
+    const counterPatch = buildQuizSessionCounterPatch(quiz, -toClose.length, toClose.length);
     const updated: QuizEvent = {
       ...quiz,
+      ...counterPatch,
       status: 'COMPLETED',
       endedAt: now,
       pausedAt: null,
@@ -477,6 +495,7 @@ export async function handleControlQuiz(params: {
         type: 'patch',
         path: `quizzes/${quiz.id}`,
         data: {
+          ...counterPatch,
           status: 'COMPLETED',
           endedAt: now,
           pausedAt: null,
@@ -514,6 +533,13 @@ export async function handleControlQuiz(params: {
     }
 
     await store.batchWrite(ops);
+    await deleteAppealsForQuiz({
+      store,
+      quizId: quiz.id,
+      actor,
+      quizTitle: quiz.title,
+      now,
+    });
     return { quiz: updated };
   }
 
@@ -783,12 +809,17 @@ export async function handlePrepareQuizResults(params: {
     highestScore: scores.length > 0 ? Math.max(...scores) : 0,
     lowestScore: scores.length > 0 ? Math.min(...scores) : 0,
     flaggedSessionsCount: integritySummaries.filter((s) => s.flaggedForHumanReview).length,
+    ...(quiz.retainedViolators && quiz.retainedViolators.length > 0
+      ? { retainedViolators: quiz.retainedViolators }
+      : {}),
     leaderboard,
     approvalStatus: 'AWAITING_APPROVAL',
   };
 
+  const reconciledCounters = computeReconciledQuizCounters(registrations, sessions);
   const updatedQuiz: QuizEvent = {
     ...quiz,
+    ...reconciledCounters,
     resultApprovalStatus: 'AWAITING_APPROVAL',
     updatedAt: now,
   };

@@ -12,12 +12,16 @@
 import {
   collection,
   doc,
+  documentId,
   getDoc,
   getDocs,
   limit,
   orderBy,
   query,
+  startAfter,
   where,
+  type DocumentData,
+  type Query,
 } from 'firebase/firestore';
 import { evaluateIntegritySummary, formatIntegrityReportCsv } from '../../shared/integrity';
 import type {
@@ -26,6 +30,7 @@ import type {
   IntegrityReviewStatus,
   IntegritySummary,
   PublicUser,
+  QuizAppealRecord,
   QuizEvent,
   QuizSessionRecord,
 } from '../../shared/types';
@@ -172,57 +177,123 @@ export async function buildIntegritySummariesForQuiz(
   }
 }
 
-export async function listAdminIntegritySummaries(
-  quizId?: string,
-  options?: { quizLimit?: number }
-): Promise<IntegritySummary[]> {
+export interface AdminIntegritySummariesPage {
+  items: IntegritySummary[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  loadedQuizIds: string[];
+}
+
+export async function listAdminIntegritySummariesPage(options?: {
+  quizId?: string;
+  quizLimit?: number;
+  quizCursor?: string | null;
+  sessionLimit?: number;
+  eventLimit?: number;
+}): Promise<AdminIntegritySummariesPage> {
   const db = getDbOrThrow();
-  const quizLimit = Math.max(1, Math.min(50, options?.quizLimit ?? 15));
+  const quizId = options?.quizId?.trim() || '';
+  const quizLimit = Math.max(1, Math.min(25, options?.quizLimit ?? 5));
+  const quizCursor = options?.quizCursor ?? null;
+  const sessionLimit = Math.max(1, Math.min(1000, options?.sessionLimit ?? 500));
+  const eventLimit = Math.max(1, Math.min(2000, options?.eventLimit ?? 1000));
+
   try {
     let quizzes: QuizEvent[] = [];
+    let hasMore = false;
+    let nextCursor: string | null = null;
+
     if (quizId) {
       const q = await getQuizByIdOrThrow(quizId);
       quizzes = [q];
     } else {
-      quizzes = await withIndexFallback(
+      const quizPage = await withIndexFallback<{
+        items: QuizEvent[];
+        nextCursor: string | null;
+        hasMore: boolean;
+      }>(
         async () => {
-          const snap = await getDocs(
-            query(
-              collection(db, 'quizzes'),
-              where('status', 'in', ['LIVE', 'PAUSED', 'COMPLETED']),
-              orderBy('updatedAt', 'desc'),
-              limit(quizLimit)
-            )
+          let q: Query<DocumentData> = query(
+            collection(db, 'quizzes'),
+            where('status', 'in', ['LIVE', 'PAUSED', 'COMPLETED']),
+            orderBy('updatedAt', 'desc'),
+            orderBy(documentId(), 'desc')
           );
-          return snap.docs.map((d) => d.data() as QuizEvent);
+          if (quizCursor) {
+            const cursorDoc = await getDoc(doc(db, 'quizzes', quizCursor));
+            if (cursorDoc.exists()) {
+              q = query(q, startAfter(cursorDoc));
+            }
+          }
+          const snap = await getDocs(query(q, limit(quizLimit + 1)));
+          const more = snap.docs.length > quizLimit;
+          const items = snap.docs.slice(0, quizLimit).map((d) => d.data() as QuizEvent);
+          return {
+            items,
+            nextCursor: more && items.length > 0 ? items[items.length - 1].id : null,
+            hasMore: more,
+          };
         },
         async () => {
           const snap = await getDocs(
             query(
               collection(db, 'quizzes'),
               where('status', 'in', ['LIVE', 'PAUSED', 'COMPLETED']),
-              limit(quizLimit)
+              limit(200)
             )
           );
-          return snap.docs
+          const sorted = snap.docs
             .map((d) => d.data() as QuizEvent)
-            .sort((a, b) => b.updatedAt - a.updatedAt);
+            .sort((a, b) => b.updatedAt - a.updatedAt || b.id.localeCompare(a.id));
+          let startIdx = 0;
+          if (quizCursor) {
+            const idx = sorted.findIndex((item) => item.id === quizCursor);
+            if (idx >= 0) startIdx = idx + 1;
+          }
+          const items = sorted.slice(startIdx, startIdx + quizLimit);
+          const more = startIdx + quizLimit < sorted.length;
+          return {
+            items,
+            nextCursor: more && items.length > 0 ? items[items.length - 1].id : null,
+            hasMore: more,
+          };
         }
       );
+      quizzes = quizPage.items;
+      hasMore = quizPage.hasMore;
+      nextCursor = quizPage.nextCursor;
     }
 
     const allSummaries = (
-      await Promise.all(quizzes.map((q) => buildIntegritySummariesForQuiz(q)))
+      await Promise.all(
+        quizzes.map((q) => buildIntegritySummariesForQuiz(q, { sessionLimit, eventLimit }))
+      )
     ).flat();
 
     allSummaries.sort(
       (a, b) => b.riskScore - a.riskScore || (b.lastEventAt ?? 0) - (a.lastEventAt ?? 0)
     );
-    return allSummaries;
+    return {
+      items: allSummaries,
+      nextCursor,
+      hasMore,
+      loadedQuizIds: quizzes.map((q) => q.id),
+    };
   } catch (err) {
     if (err instanceof ApiError) throw err;
     handleFirestoreError(err, OperationType.LIST, 'quizzes');
   }
+}
+
+export async function listAdminIntegritySummaries(
+  quizId?: string,
+  options?: { quizLimit?: number }
+): Promise<IntegritySummary[]> {
+  const page = await listAdminIntegritySummariesPage({
+    quizId,
+    quizLimit: options?.quizLimit ?? 5,
+  });
+  return page.items;
 }
 
 export async function getIntegritySessionDetail(
@@ -266,8 +337,14 @@ export interface LogIntegrityWorkerResponse {
   accepted: boolean;
   debounced: boolean;
   rateLimited: boolean;
+  correlated?: boolean;
+  ignoredComplementary?: boolean;
   skippedByMode?: boolean;
   conflictDetected?: boolean;
+  violationCount: number;
+  maxViolations: number;
+  kickedOut: boolean;
+  kickedReason?: string;
 }
 
 /**
@@ -314,6 +391,103 @@ export async function reviewIntegritySession(params: {
     decision: params.decision,
     reviewNotes: params.reviewNotes.trim().slice(0, 1000),
   });
+}
+
+export async function submitViolationAppeal(params: {
+  quizId: string;
+  sessionId: string;
+  reason: string;
+}): Promise<{ appeal: QuizAppealRecord }> {
+  return workerPost<{ appeal: QuizAppealRecord }>('/api/integrity/appeals', {
+    quizId: params.quizId,
+    sessionId: params.sessionId,
+    reason: params.reason.trim().slice(0, 600),
+  });
+}
+
+export async function resolveViolationAppeal(params: {
+  appealId: string;
+  decision: 'APPROVED' | 'REJECTED';
+  resolutionNote?: string;
+}): Promise<{ appeal: QuizAppealRecord }> {
+  return workerPost<{ appeal: QuizAppealRecord }>(
+    `/api/integrity/appeals/${encodeURIComponent(params.appealId)}/resolve`,
+    {
+      decision: params.decision,
+      ...(params.resolutionNote ? { resolutionNote: params.resolutionNote.trim().slice(0, 500) } : {}),
+    }
+  );
+}
+
+export async function getMyQuizAppeal(
+  quizId: string,
+  userId: string
+): Promise<QuizAppealRecord | null> {
+  const db = getDbOrThrow();
+  try {
+    const snap = await getDoc(doc(db, 'quiz_appeals', `${quizId}_${userId}`));
+    return snap.exists() ? (snap.data() as QuizAppealRecord) : null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `quiz_appeals/${quizId}_${userId}`);
+  }
+}
+
+export async function listQuizAppeals(
+  quizId: string,
+  maxLimit = 100
+): Promise<QuizAppealRecord[]> {
+  const db = getDbOrThrow();
+  try {
+    return await withIndexFallback(
+      async () => {
+        const snap = await getDocs(
+          query(
+            collection(db, 'quiz_appeals'),
+            where('quizId', '==', quizId),
+            orderBy('createdAt', 'desc'),
+            limit(maxLimit)
+          )
+        );
+        return snap.docs.map((d) => d.data() as QuizAppealRecord);
+      },
+      async () => {
+        const snap = await getDocs(
+          query(collection(db, 'quiz_appeals'), where('quizId', '==', quizId), limit(maxLimit))
+        );
+        return snap.docs
+          .map((d) => d.data() as QuizAppealRecord)
+          .sort((a, b) => b.createdAt - a.createdAt);
+      }
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, `quiz_appeals?quizId=${quizId}`);
+  }
+}
+
+export async function listAdminAppeals(maxLimit = 100): Promise<QuizAppealRecord[]> {
+  const db = getDbOrThrow();
+  try {
+    return await withIndexFallback(
+      async () => {
+        const snap = await getDocs(
+          query(
+            collection(db, 'quiz_appeals'),
+            orderBy('createdAt', 'desc'),
+            limit(maxLimit)
+          )
+        );
+        return snap.docs.map((d) => d.data() as QuizAppealRecord);
+      },
+      async () => {
+        const snap = await getDocs(query(collection(db, 'quiz_appeals'), limit(maxLimit)));
+        return snap.docs
+          .map((d) => d.data() as QuizAppealRecord)
+          .sort((a, b) => b.createdAt - a.createdAt);
+      }
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'quiz_appeals');
+  }
 }
 
 export function exportIntegrityReportCsv(summaries: IntegritySummary[], quizLabel?: string): void {

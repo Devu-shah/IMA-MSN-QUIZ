@@ -24,6 +24,7 @@ import type {
   LiveParticipantSnapshot,
   LiveQuizSessionState,
   LiveResponseRecord,
+  ParticipantProfile,
   QuestionPublic,
   QuestionWithKey,
   QuizEvent,
@@ -32,6 +33,11 @@ import type {
   RegistrationRecord,
 } from '../../../shared/types';
 import type { AuthenticatedActor, FirestoreStore, TransactionWriteOp } from '../types';
+import {
+  buildParticipantCounterPatch,
+  buildQuizSessionCounterPatch,
+  computeReconciledQuizCounters,
+} from '../utils/counters';
 import { WorkerHttpError } from '../utils/errors';
 import {
   assertQuizMasterOrAdminAccess,
@@ -43,7 +49,7 @@ import {
   saveQuizReportAndResults,
   stripUndefined,
 } from '../utils/helpers';
-import { recordSessionConflictEvent } from './integrityHandlers';
+import { deleteAppealsForQuiz, recordSessionConflictEvent } from './integrityHandlers';
 
 export type WorkerLiveResponse = LiveResponseRecord & { isGraded?: boolean };
 
@@ -53,6 +59,16 @@ function toLiveSessionPayload(state: LiveQuizSessionState): Record<string, unkno
     isPaused: state.status === 'PAUSED',
     answersLocked: state.responsesLocked,
     leaderboardVisible: state.displayLeaderboard,
+  });
+}
+
+function sanitizeLeaderboardEntriesForParticipants(
+  entries: LiveLeaderboardEntry[]
+): Array<Omit<LiveLeaderboardEntry, 'integrityRiskLevel'>> {
+  return entries.map((entry) => {
+    const { integrityRiskLevel: _omit, ...publicEntry } = entry;
+    void _omit;
+    return stripUndefined(publicEntry);
   });
 }
 
@@ -208,7 +224,7 @@ async function recomputeAndSyncLeaderboard(params: {
       tx.set(`live_leaderboards/${quiz.id}`, {
         quizId: quiz.id,
         updatedAt: now,
-        entries: stripUndefined(leaderboard),
+        entries: sanitizeLeaderboardEntriesForParticipants(leaderboard),
       });
       if (lsSnap) {
         tx.patch(
@@ -283,7 +299,11 @@ export async function handleJoinLiveQuiz(params: {
 
   const sessionId = existingSessDocs[0]?.data.id ?? `live_${quiz.id}_${actor.uid}`;
   const { session, conflictPreviousTabId } = await store.runTransaction(async (tx) => {
-    const sessSnap = await tx.getDoc<QuizSessionRecord>(`quiz_sessions/${sessionId}`);
+    const [sessSnap, txQuizSnap, txProfileSnap] = await Promise.all([
+      tx.getDoc<QuizSessionRecord>(`quiz_sessions/${sessionId}`),
+      tx.getDoc<QuizEvent>(`quizzes/${quiz.id}`),
+      tx.getDoc<ParticipantProfile>(`participants/${actor.uid}`),
+    ]);
     if (sessSnap) {
       const existing = sessSnap.data;
       const isConflict = Boolean(
@@ -347,6 +367,26 @@ export async function handleJoinLiveQuiz(params: {
       stripUndefined(created) as unknown as Record<string, unknown>,
       { exists: false }
     );
+    const quizCounterPatch = buildQuizSessionCounterPatch(txQuizSnap?.data, 1, 0);
+    if (txQuizSnap && Object.keys(quizCounterPatch).length > 0) {
+      tx.patch(
+        `quizzes/${quiz.id}`,
+        { ...quizCounterPatch, updatedAt: now },
+        { updateTime: txQuizSnap.updateTime }
+      );
+    }
+    const profileCounterPatch = buildParticipantCounterPatch(
+      txProfileSnap?.data,
+      'sessionCount',
+      1
+    );
+    if (txProfileSnap && Object.keys(profileCounterPatch).length > 0) {
+      tx.patch(
+        `participants/${actor.uid}`,
+        { ...profileCounterPatch, updatedAt: now },
+        { updateTime: txProfileSnap.updateTime }
+      );
+    }
     return { session: created, conflictPreviousTabId: null as string | null };
   });
 
@@ -499,6 +539,9 @@ export async function handleJoinLiveQuiz(params: {
     leaderboard,
     myLeaderboardEntry,
     integrityRiskLevel: intSummary.riskLevel,
+    violationCount: session.violationCount ?? 0,
+    kickedOut: Boolean(session.kickedOut),
+    ...(session.kickedReason ? { kickedReason: session.kickedReason } : {}),
     ...(sessionConflictDetected
       ? {
           sessionConflictDetected: true,
@@ -564,15 +607,24 @@ export async function handleSubmitLiveAnswer(params: {
   }
 
   const txOutcome = await store.runTransaction(async (tx) => {
-    const [regSnap, liveSnap, existingRespSnap] = await Promise.all([
+    const [regSnap, liveSnap, existingRespSnap, sessSnap] = await Promise.all([
       tx.getDoc<RegistrationRecord>(`registrations/${quizId}_${actor.uid}`),
       tx.getDoc<LiveQuizSessionState>(`live_sessions/${quizId}`),
       tx.getDoc<WorkerLiveResponse>(`live_responses/${respId}`),
+      tx.getDoc<QuizSessionRecord>(`quiz_sessions/${sessionId}`),
     ]);
 
     const reg = regSnap?.data ?? null;
     if (!reg || reg.status !== 'REGISTERED') {
       throw new WorkerHttpError('You are not registered for this quiz.', 403);
+    }
+
+    if (sessSnap?.data.kickedOut) {
+      throw new WorkerHttpError(
+        sessSnap.data.kickedReason || 'You have been removed from this quiz after 3 rule violations. Submit an appeal to request reinstatement.',
+        403,
+        { kickedOut: true }
+      );
     }
 
     if (!liveSnap) {
@@ -777,7 +829,7 @@ export async function handleSubmitLiveAnswer(params: {
     tx.set(`live_leaderboards/${quizId}`, {
       quizId,
       updatedAt: now,
-      entries: stripUndefined(leaderboard),
+      entries: sanitizeLeaderboardEntriesForParticipants(leaderboard),
     });
     tx.patch(
       `live_sessions/${quizId}`,
@@ -1579,7 +1631,7 @@ export async function handleLiveHostAction(params: {
         await store.setDoc(`live_leaderboards/${quiz.id}`, {
           quizId: quiz.id,
           updatedAt: now,
-          entries: stripUndefined(completeLiveBoard),
+          entries: sanitizeLeaderboardEntriesForParticipants(completeLiveBoard),
         });
       }
 
@@ -1597,7 +1649,7 @@ export async function handleLiveHostAction(params: {
         unansweredCount: Math.max(0, totalQuestions - entry.answeredCount),
         totalResponseTimeMs: entry.totalResponseTimeMs,
         submittedAt: entry.lastSubmittedAt,
-        integrityRiskLevel: entry.integrityRiskLevel,
+        integrityRiskLevel: entry.integrityRiskLevel ?? 'NORMAL',
       }));
 
       const scores = reportLeaderboard.map((e) => e.totalScore);
@@ -1620,12 +1672,19 @@ export async function handleLiveHostAction(params: {
         highestScore: scores.length > 0 ? Math.max(...scores) : 0,
         lowestScore: scores.length > 0 ? Math.min(...scores) : 0,
         flaggedSessionsCount: flaggedCount,
+        ...(quiz.retainedViolators && quiz.retainedViolators.length > 0
+          ? { retainedViolators: quiz.retainedViolators }
+          : {}),
         leaderboard: reportLeaderboard,
         approvalStatus: 'AWAITING_APPROVAL',
       };
 
+      const reconciledSessionCounters = computeReconciledQuizCounters([], freshSessions);
       const completedQuiz: QuizEvent = {
         ...quiz,
+        registeredCount: totalRegistered,
+        activeSessionCount: reconciledSessionCounters.activeSessionCount,
+        submittedSessionCount: reconciledSessionCounters.submittedSessionCount,
         status: 'COMPLETED',
         endedAt: now,
         pausedAt: null,
@@ -1652,6 +1711,14 @@ export async function handleLiveHostAction(params: {
         ],
         now
       );
+
+      await deleteAppealsForQuiz({
+        store,
+        quizId: quiz.id,
+        actor,
+        quizTitle: quiz.title,
+        now,
+      });
 
       return { liveState: nextState };
     }

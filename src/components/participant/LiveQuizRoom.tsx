@@ -13,14 +13,17 @@ import {
   WifiOff,
   XCircle,
 } from 'lucide-react';
-import type { LiveParticipantSnapshot } from '../../../shared/types';
+import { doc, onSnapshot } from 'firebase/firestore';
+import type { LiveParticipantSnapshot, QuizSessionRecord } from '../../../shared/types';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../lib/api';
+import { getPendingFirebaseHandles } from '../../lib/firebase';
 import { useIntegrityMonitor } from '../../hooks/useIntegrityMonitor';
 import { useLiveQuizSync } from '../../hooks/useLiveQuizSync';
 import { submitLiveQuizAnswer } from '../../services/liveQuizService';
 import { DynamicLeaderboardView } from '../live/DynamicLeaderboardView';
 import { NeuralAtlasIllustration } from '../graphics/ScientificAtlas';
+import { ViolationModal } from './ViolationModal';
 
 interface LiveQuizRoomProps {
   initialSnapshot: LiveParticipantSnapshot;
@@ -116,7 +119,34 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
     policy: quiz.integrityPolicy,
     securityMode: resolvedSecurityMode,
     initialConflictNotice: activeData.sessionConflictNotice ?? null,
+    initialViolationCount: activeData.violationCount ?? 0,
+    initialKickedOut: Boolean(activeData.kickedOut),
+    initialKickedReason: activeData.kickedReason ?? null,
   });
+  const syncKickStateRef = useRef(integrity.syncKickState);
+  syncKickStateRef.current = integrity.syncKickState;
+
+  useEffect(() => {
+    if (isSessionEnded || !activeData.sessionId) return;
+    const { db } = getPendingFirebaseHandles();
+    if (!db) return;
+    const unsub = onSnapshot(
+      doc(db, 'quiz_sessions', activeData.sessionId),
+      (snap) => {
+        if (!snap.exists()) return;
+        const sess = snap.data() as QuizSessionRecord;
+        syncKickStateRef.current({
+          kickedOut: Boolean(sess.kickedOut),
+          violationCount: sess.violationCount ?? 0,
+          kickedReason: sess.kickedReason ?? null,
+        });
+      },
+      () => {
+        // Ignore transient snapshot errors
+      }
+    );
+    return () => unsub();
+  }, [activeData.sessionId, isSessionEnded]);
 
   const handleSubmitAnswer = async () => {
     if (!currentQuestion || selectedIdx === null || submitting || !user) return;
@@ -401,13 +431,13 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
                 Monitoring:{' '}
                 <strong className="text-[#0F766E] dark:text-[#66D6CB]">{securityModeLabel}</strong>
               </span>
-              {integrity.recordedNotices > 0 && (
+              {integrity.violationCount > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="whitespace-nowrap tabular-nums">
-                    Notices:{' '}
+                    Violations:{' '}
                     <strong className="text-amber-700 dark:text-amber-300">
-                      {integrity.recordedNotices}
+                      {integrity.violationCount}/{integrity.maxViolations}
                     </strong>
                   </span>
                 </>
@@ -485,37 +515,6 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
             >
               Acknowledge
             </button>
-          </div>
-        )}
-
-        {/* Integrity Warning Banner */}
-        {integrity.activeWarning && (
-          <div
-            role="alert"
-            className="flex flex-col gap-2 rounded-sm border border-amber-500/40 bg-amber-50 dark:border-amber-400/50 dark:bg-[#172329] px-4 py-3 text-xs text-amber-900 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-              <span>{integrity.activeWarning}</span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {!integrity.fullscreenActive && integrity.fullscreenSupported && (
-                <button
-                  type="button"
-                  onClick={() => void integrity.requestFullscreen()}
-                  className="min-h-[34px] rounded-sm bg-[#B9D96B] px-3 text-xs font-bold text-[#111B20]"
-                >
-                  Return to Fullscreen
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={integrity.dismissWarning}
-                className="min-h-[34px] px-2 text-xs font-semibold text-amber-800 dark:text-amber-200 underline"
-              >
-                Dismiss
-              </button>
-            </div>
           </div>
         )}
 
@@ -851,6 +850,21 @@ export function LiveQuizRoom({ initialSnapshot, onExitLiveRoom }: LiveQuizRoomPr
           </div>
         </footer>
       )}
+      {/* Blocking Violation Warning / 3-Strike Kicked & Appeal Modal */}
+      <ViolationModal
+        quizId={quiz.id}
+        sessionId={activeData.sessionId}
+        violationModal={integrity.violationModal}
+        kickedOut={integrity.kickedOut}
+        kickedReason={integrity.kickedReason}
+        violationCount={integrity.violationCount}
+        maxViolations={integrity.maxViolations}
+        fullscreenSupported={integrity.fullscreenSupported}
+        fullscreenActive={integrity.fullscreenActive}
+        onRequestFullscreen={integrity.requestFullscreen}
+        onDismissWarning={integrity.dismissWarning}
+        onExitQuiz={exitAndReleaseFullscreen}
+      />
     </div>
   );
 }

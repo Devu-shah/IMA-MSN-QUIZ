@@ -29,7 +29,7 @@ export class ErrorBoundary extends React.Component<
           <div className="w-full max-w-md border border-[#111B20]/20 bg-white p-6 space-y-4 dark:border-[#75838A]/35 dark:bg-[#172329]">
             <div className="flex items-center gap-2.5 text-rose-600 dark:text-rose-400">
               <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <h1 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+              <h1 className="type-card-title uppercase text-[#111B20] dark:text-[#E8E8DE]">
                 Something went wrong
               </h1>
             </div>

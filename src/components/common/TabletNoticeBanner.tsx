@@ -39,13 +39,13 @@ export function TabletNoticeBanner({ alwaysShowAdvisory = false }: { alwaysShowA
         <div className="space-y-1">
           <p className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">
             {isTablet
-              ? 'Tablet device detected — not certified for examinations'
+              ? 'Tablet device detected — full monitoring active'
               : 'Device compatibility policy'}
           </p>
           <p className="type-secondary text-[#3E4D54] dark:text-[#E8E8DE]/80">
-            Examinations are intended for supported mobile phones and desktop browsers. Tablets are
-            not certified in this phase because split-screen and floating multitasking windows can
-            trigger integrity interruptions.
+            Examinations are supported on mobile phones, tablets, and desktop browsers. All
+            anti-cheat protections apply equally across devices — please avoid split-screen or
+            floating windows during your attempt.
           </p>
         </div>
       </div>

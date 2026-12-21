@@ -36,7 +36,7 @@ export function AdminAuthGate() {
           </span>
         </div>
 
-        <h1 className="mt-3 type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+        <h1 className="mt-3 type-card-title uppercase text-[#111B20] dark:text-[#E8E8DE]">
           Administrator sign in
         </h1>
         <p className="mt-1.5 text-sm leading-relaxed text-[#3E4D54] dark:text-[#A6B1B6]">

@@ -4,15 +4,19 @@
 // idempotent answer recording (display -> original mapping), and final submission.
 // ============================================================================
 
-import { evaluateIntegritySummary } from '../../../shared/integrity';
 import type {
-  IntegrityEventRecord,
+  ParticipantProfile,
   QuestionPublic,
   QuestionResponseRecord,
+  QuizEvent,
   QuizSessionRecord,
   RegistrationRecord,
 } from '../../../shared/types';
 import type { AuthenticatedActor, FirestoreStore } from '../types';
+import {
+  buildParticipantCounterPatch,
+  buildQuizSessionCounterPatch,
+} from '../utils/counters';
 import { WorkerHttpError } from '../utils/errors';
 import {
   assertValidDocId,
@@ -157,10 +161,12 @@ export async function handleStartExam(params: {
     expiredAutoSubmitted,
     conflictPreviousTabId,
   } = await store.runTransaction(async (tx) => {
-    const existingSnap = await tx.getDoc<QuizSessionRecord>(`quiz_sessions/${sessionId}`);
-    const existingSecret = await tx.getDoc<ExamSessionSecretRecord>(
-      `quiz_session_secrets/${sessionId}`
-    );
+    const [existingSnap, existingSecret, txQuizSnap, txProfileSnap] = await Promise.all([
+      tx.getDoc<QuizSessionRecord>(`quiz_sessions/${sessionId}`),
+      tx.getDoc<ExamSessionSecretRecord>(`quiz_session_secrets/${sessionId}`),
+      tx.getDoc<QuizEvent>(`quizzes/${quizId}`),
+      tx.getDoc<ParticipantProfile>(`participants/${actor.uid}`),
+    ]);
 
     if (existingSnap) {
       const existing = existingSnap.data;
@@ -190,6 +196,14 @@ export async function handleStartExam(params: {
           },
           { updateTime: existingSnap.updateTime }
         );
+        const quizCounterPatch = buildQuizSessionCounterPatch(txQuizSnap?.data, -1, 1);
+        if (txQuizSnap && Object.keys(quizCounterPatch).length > 0) {
+          tx.patch(
+            `quizzes/${quizId}`,
+            { ...quizCounterPatch, updatedAt: now },
+            { updateTime: txQuizSnap.updateTime }
+          );
+        }
         return {
           session: autoSess,
           optionMaps: existingSecret?.data.optionMaps ?? existing.optionMaps ?? {},
@@ -291,6 +305,26 @@ export async function handleStartExam(params: {
       stripUndefined(secretRecord) as unknown as Record<string, unknown>,
       { exists: false }
     );
+    const quizCounterPatch = buildQuizSessionCounterPatch(txQuizSnap?.data, 1, 0);
+    if (txQuizSnap && Object.keys(quizCounterPatch).length > 0) {
+      tx.patch(
+        `quizzes/${quizId}`,
+        { ...quizCounterPatch, updatedAt: now },
+        { updateTime: txQuizSnap.updateTime }
+      );
+    }
+    const profileCounterPatch = buildParticipantCounterPatch(
+      txProfileSnap?.data,
+      'sessionCount',
+      1
+    );
+    if (txProfileSnap && Object.keys(profileCounterPatch).length > 0) {
+      tx.patch(
+        `participants/${actor.uid}`,
+        { ...profileCounterPatch, updatedAt: now },
+        { updateTime: txProfileSnap.updateTime }
+      );
+    }
 
     return {
       session: createdSession,
@@ -324,13 +358,8 @@ export async function handleStartExam(params: {
     );
   }
 
-  const [respDocs, eventDocs] = await Promise.all([
-    store.queryCollection<QuestionResponseRecord>('responses', [
-      { field: 'sessionId', op: 'EQUAL', value: session.id },
-    ]),
-    store.queryCollection<IntegrityEventRecord>('integrity_events', [
-      { field: 'sessionId', op: 'EQUAL', value: session.id },
-    ]),
+  const respDocs = await store.queryCollection<QuestionResponseRecord>('responses', [
+    { field: 'sessionId', op: 'EQUAL', value: session.id },
   ]);
 
   const savedDisplaySelections: Record<string, number> = {};
@@ -346,18 +375,6 @@ export async function handleStartExam(params: {
     }
   }
 
-  const events = eventDocs.map((d) => d.data);
-  const integritySummary = evaluateIntegritySummary({
-    sessionId: session.id,
-    quizId: quiz.id,
-    participantId: session.participantId,
-    participantName: session.participantName,
-    college: session.college,
-    events,
-    policy: quiz.config.integrityPolicy,
-    session: activeSession,
-  });
-
   return {
     serverNow: now,
     quiz: {
@@ -370,7 +387,7 @@ export async function handleStartExam(params: {
     session: { ...activeSession, optionMaps: {} },
     questions: buildSanitizedQuestions(questions, activeSession.questionOrder, optionMaps),
     savedDisplaySelections,
-    integrityRiskLevel: integritySummary.riskLevel,
+    integrityRiskLevel: activeSession.integrityRiskLevel ?? 'NORMAL',
     ...(sessionConflictDetected
       ? {
           sessionConflictDetected: true,
@@ -410,6 +427,13 @@ export async function handleOpenExamQuestion(params: {
     }
     if (sess.status !== 'IN_PROGRESS') {
       throw new WorkerHttpError('Examination session has already been finalized.', 409);
+    }
+    if (sess.kickedOut) {
+      throw new WorkerHttpError(
+        sess.kickedReason || 'You have been removed from this quiz after 3 rule violations. Submit an appeal to request reinstatement.',
+        403,
+        { kickedOut: true }
+      );
     }
     const qIndex = sess.questionOrder.indexOf(questionId);
     if (qIndex === -1) {
@@ -511,11 +535,19 @@ export async function handleSubmitExamAnswer(params: {
     if (session.status !== 'IN_PROGRESS') {
       throw new WorkerHttpError('Examination has already been submitted.', 409);
     }
+    if (session.kickedOut) {
+      throw new WorkerHttpError(
+        session.kickedReason || 'You have been removed from this quiz after 3 rule violations. Submit an appeal to request reinstatement.',
+        403,
+        { kickedOut: true }
+      );
+    }
     if (!session.questionOrder.includes(questionId)) {
       throw new WorkerHttpError('Question is not assigned to this examination session.', 400);
     }
 
     if (now > session.deadlineAt + 2000) {
+      const txQuizSnap = await tx.getDoc<QuizEvent>(`quizzes/${quizId}`);
       tx.patch(
         `quiz_sessions/${sessionId}`,
         {
@@ -526,6 +558,14 @@ export async function handleSubmitExamAnswer(params: {
         },
         { updateTime: sessSnap.updateTime }
       );
+      const quizCounterPatch = buildQuizSessionCounterPatch(txQuizSnap?.data, -1, 1);
+      if (txQuizSnap && Object.keys(quizCounterPatch).length > 0) {
+        tx.patch(
+          `quizzes/${quizId}`,
+          { ...quizCounterPatch, updatedAt: now },
+          { updateTime: txQuizSnap.updateTime }
+        );
+      }
       return { expired: true as const };
     }
 
@@ -631,7 +671,10 @@ export async function handleSubmitExamSession(params: {
   assertValidDocId(requestedSessionId, 'Session ID');
 
   const result = await store.runTransaction(async (tx) => {
-    const snap = await tx.getDoc<QuizSessionRecord>(`quiz_sessions/${requestedSessionId}`);
+    const [snap, txQuizSnap] = await Promise.all([
+      tx.getDoc<QuizSessionRecord>(`quiz_sessions/${requestedSessionId}`),
+      tx.getDoc<QuizEvent>(`quizzes/${quizId}`),
+    ]);
     if (!snap) {
       throw new WorkerHttpError('Examination session not found.', 404);
     }
@@ -662,6 +705,14 @@ export async function handleSubmitExamSession(params: {
       },
       { updateTime: snap.updateTime }
     );
+    const quizCounterPatch = buildQuizSessionCounterPatch(txQuizSnap?.data, -1, 1);
+    if (txQuizSnap && Object.keys(quizCounterPatch).length > 0) {
+      tx.patch(
+        `quizzes/${quizId}`,
+        { ...quizCounterPatch, updatedAt: now },
+        { updateTime: txQuizSnap.updateTime }
+      );
+    }
 
     return {
       alreadySubmitted: false,

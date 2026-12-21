@@ -57,6 +57,39 @@ export type IntegrityRiskCategory = 'LOW' | 'MODERATE' | 'HIGH';
 
 export type IntegrityReviewStatus = 'PENDING_REVIEW' | 'CLEARED' | 'ESCALATED' | 'REVIEWED';
 
+export type QuizAppealStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface RetainedViolatorRecord {
+  userId: string;
+  participantId: string;
+  participantName: string;
+  college: string;
+  totalViolations: number;
+  kickedAt: number;
+  lastStatus: 'KICKED' | 'REINSTATED' | 'APPEAL_REJECTED';
+}
+
+// Collection: "quiz_appeals" (deterministic ID `${quizId}_${userId}`, deleted on quiz END)
+export interface QuizAppealRecord {
+  id: string;
+  quizId: string;
+  quizTitle: string;
+  sessionId: string;
+  userId: string;
+  participantId: string;
+  participantName: string;
+  college: string;
+  reason: string;
+  violationCount: number;
+  status: QuizAppealStatus;
+  createdAt: number;
+  updatedAt: number;
+  resolvedBy?: string;
+  resolvedByName?: string;
+  resolutionNote?: string;
+  resolvedAt?: number | null;
+}
+
 export type TieBreakerCriterion =
   | 'TOTAL_RESPONSE_TIME_ASC'
   | 'CORRECT_COUNT_DESC'
@@ -134,6 +167,8 @@ export interface ParticipantProfile {
   state: string;
   studentId?: string;
   phoneVerified: boolean; // Future extension hook (no paid OTP by default)
+  registrationCount?: number; // Authoritative Worker-maintained count of active registrations
+  sessionCount?: number; // Authoritative Worker-maintained count of exam/live sessions
   createdAt: number;
   updatedAt: number;
 }
@@ -233,6 +268,9 @@ export interface QuizEvent {
   assignedQuizMasterIds: string[];
   registeredCount?: number;
   questionCount?: number;
+  activeSessionCount?: number; // Authoritative Worker-maintained IN_PROGRESS sessions
+  submittedSessionCount?: number; // Authoritative Worker-maintained SUBMITTED/AUTO_SUBMITTED sessions
+  retainedViolators?: RetainedViolatorRecord[]; // Violator names retained even after appeals are deleted post-quiz
   config: ExaminationConfig;
   startedAt: number | null;
   pausedAt: number | null;
@@ -355,6 +393,16 @@ export interface QuizSessionRecord {
   integrityRiskLevel?: IntegrityRiskLevel;
   integrityRiskCategory?: IntegrityRiskCategory;
   integrityReviewStatus?: IntegrityReviewStatus;
+  violationCount?: number;
+  totalViolationsCount?: number;
+  kickedOut?: boolean;
+  kickedAt?: number | null;
+  kickedReason?: string;
+  violatorRetained?: boolean;
+  lastViolationAt?: number | null;
+  lastIntegrityEventMap?: Record<string, number>;
+  recentEventWindowStart?: number;
+  recentEventWindowCount?: number;
   reviewedBy?: string;
   reviewedByName?: string;
   reviewedAt?: number | null;
@@ -462,6 +510,7 @@ export interface QuizReportRecord {
   highestScore: number;
   lowestScore: number;
   flaggedSessionsCount: number;
+  retainedViolators?: RetainedViolatorRecord[];
   leaderboard: LeaderboardEntry[];
   approvalStatus: ResultApprovalStatus;
   reviewedBy?: string;
@@ -508,7 +557,12 @@ export interface AuditLogRecord {
     | 'INTEGRITY_REVIEW_CLEARED'
     | 'INTEGRITY_REVIEW_ESCALATED'
     | 'INTEGRITY_REVIEW_NOTED'
-    | 'SESSION_CONFLICT_DETECTED';
+    | 'SESSION_CONFLICT_DETECTED'
+    | 'PARTICIPANT_KICKED'
+    | 'APPEAL_SUBMITTED'
+    | 'APPEAL_APPROVED'
+    | 'APPEAL_REJECTED'
+    | 'APPEALS_CLEANED_UP';
   targetType: 'QUIZ' | 'USER' | 'REPORT' | 'SESSION' | 'SYSTEM';
   targetId: string;
   summary: string;
@@ -604,7 +658,7 @@ export interface LiveLeaderboardEntry {
   totalResponseTimeMs: number;
   rank: number;
   lastSubmittedAt: number;
-  integrityRiskLevel: IntegrityRiskLevel;
+  integrityRiskLevel?: IntegrityRiskLevel;
   updatedAt: number;
 }
 
@@ -684,6 +738,9 @@ export interface LiveParticipantSnapshot {
   leaderboard: LiveLeaderboardEntry[] | null;
   myLeaderboardEntry: LiveLeaderboardEntry | null;
   integrityRiskLevel: IntegrityRiskLevel;
+  violationCount?: number;
+  kickedOut?: boolean;
+  kickedReason?: string;
   sessionConflictDetected?: boolean;
   sessionConflictNotice?: string;
 }

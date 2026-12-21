@@ -21,6 +21,7 @@ import {
   submitExamAnswer,
   submitExamSession,
 } from '../../services/examService';
+import { ViolationModal } from './ViolationModal';
 
 export interface ParticipantExamQuestion {
   id: string;
@@ -115,7 +116,12 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
     policy: quiz.config.integrityPolicy,
     securityMode: resolvedSecurityMode,
     initialConflictNotice: initialData.sessionConflictNotice ?? null,
+    initialViolationCount: session.violationCount ?? 0,
+    initialKickedOut: Boolean(session.kickedOut),
+    initialKickedReason: session.kickedReason ?? null,
   });
+  const syncKickStateRef = useRef(integrity.syncKickState);
+  syncKickStateRef.current = integrity.syncKickState;
 
   const handleSubmitExam = useCallback(
     async (autoSubmitted: boolean) => {
@@ -254,6 +260,11 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
         const nextSess = snap.data() as QuizSessionRecord;
         sessionRef.current = nextSess;
         setDeadlineAt(nextSess.deadlineAt);
+        syncKickStateRef.current({
+          kickedOut: Boolean(nextSess.kickedOut),
+          violationCount: nextSess.violationCount ?? 0,
+          kickedReason: nextSess.kickedReason ?? null,
+        });
         if (nextSess.status !== 'IN_PROGRESS') {
           void handleSubmitExam(true);
         }
@@ -499,13 +510,13 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
                 Monitoring:{' '}
                 <strong className="text-[#0F766E] dark:text-[#66D6CB]">{securityModeLabel}</strong>
               </span>
-              {integrity.recordedNotices > 0 && (
+              {integrity.violationCount > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="whitespace-nowrap tabular-nums">
-                    Notices:{' '}
+                    Violations:{' '}
                     <strong className="text-amber-700 dark:text-amber-300">
-                      {integrity.recordedNotices}
+                      {integrity.violationCount}/{integrity.maxViolations}
                     </strong>
                   </span>
                 </>
@@ -559,36 +570,6 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
             >
               Acknowledge
             </button>
-          </div>
-        )}
-
-        {integrity.activeWarning && (
-          <div
-            role="alert"
-            className="flex flex-col gap-2 rounded-sm border border-amber-500/40 bg-amber-50 dark:border-amber-400/50 dark:bg-[#172329] px-4 py-3 text-xs text-amber-900 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-              <span>{integrity.activeWarning}</span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {!integrity.fullscreenActive && integrity.fullscreenSupported && (
-                <button
-                  type="button"
-                  onClick={() => void integrity.requestFullscreen()}
-                  className="min-h-[34px] rounded-sm bg-[#B9D96B] px-3 text-xs font-bold text-[#111B20]"
-                >
-                  Return to Fullscreen
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={integrity.dismissWarning}
-                className="min-h-[34px] px-2 text-xs font-semibold text-amber-800 dark:text-amber-200 underline"
-              >
-                Dismiss
-              </button>
-            </div>
           </div>
         )}
 
@@ -808,6 +789,21 @@ export function ExamRoom({ initialData, onExitExam }: ExamRoomProps) {
           </div>
         </div>
       )}
+      {/* Blocking Violation Warning / 3-Strike Kicked & Appeal Modal */}
+      <ViolationModal
+        quizId={quiz.id}
+        sessionId={session.id}
+        violationModal={integrity.violationModal}
+        kickedOut={integrity.kickedOut}
+        kickedReason={integrity.kickedReason}
+        violationCount={integrity.violationCount}
+        maxViolations={integrity.maxViolations}
+        fullscreenSupported={integrity.fullscreenSupported}
+        fullscreenActive={integrity.fullscreenActive}
+        onRequestFullscreen={integrity.requestFullscreen}
+        onDismissWarning={integrity.dismissWarning}
+        onExitQuiz={onExitExam}
+      />
     </div>
   );
 }

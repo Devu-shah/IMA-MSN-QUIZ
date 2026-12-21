@@ -182,11 +182,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                   onClick={() => onNavigate(primaryActionRoute)}
                   className="group inline-flex min-h-[48px] items-center gap-2.5 rounded-sm bg-[#B9D96B] px-6 py-3 text-sm font-bold text-[#111B20] hover:brightness-105 active:scale-[0.99] transition-all whitespace-nowrap shadow-md"
                 >
-                  <span>
-                    {user
-                      ? `Open ${user.role.replace('_', ' ')} Dashboard`
-                      : 'Enter Quiz Arena'}
-                  </span>
+                  <span>{user ? 'ENTER QUIZ ARENA' : 'SIGN UP OR LOGIN'}</span>
                   <ArrowRight
                     className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
                     aria-hidden="true"

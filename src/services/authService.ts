@@ -8,10 +8,10 @@ import type { User as FirebaseUser } from 'firebase/auth';
 import {
   collection,
   doc,
+  getAggregateFromServer,
   getDoc,
-  getDocs,
-  limit,
   query,
+  sum,
   updateDoc,
   where,
   writeBatch,
@@ -20,7 +20,6 @@ import type {
   ParticipantProfile,
   PlatformStatusResponse,
   PublicUser,
-  QuizEvent,
   UserRecord,
 } from '../../shared/types';
 import { ApiError } from '../lib/api';
@@ -97,13 +96,14 @@ export async function getPublicPlatformStatus(
 
     let registeredParticipants = typeof adminParticipantsCount === 'number' ? adminParticipantsCount : 0;
     if (adminParticipantsCount === null && publishedQuizzes > 0) {
-      const quizzesSnap = await getDocs(
-        query(collection(db, 'quizzes'), where('status', 'in', publicStatuses), limit(50))
+      const aggSnap = await getAggregateFromServer(
+        query(collection(db, 'quizzes'), where('status', 'in', publicStatuses)),
+        { total: sum('registeredCount') }
       );
-      registeredParticipants = quizzesSnap.docs.reduce((sum, d) => {
-        const count = (d.data() as QuizEvent).registeredCount;
-        return sum + (typeof count === 'number' ? count : 0);
-      }, 0);
+      const total = aggSnap.data().total;
+      if (typeof total === 'number' && Number.isFinite(total)) {
+        registeredParticipants = Math.max(0, Math.round(total));
+      }
     }
 
     return {
@@ -267,35 +267,49 @@ async function syncAuthenticatedUserInternal(
       throw new ApiError('Your account has been deactivated by an Administrator.', 403);
     }
 
-    const providers = Array.from(new Set([...(user.authProviders ?? []), providerId]));
+    const existingProviders = Array.isArray(user.authProviders) ? user.authProviders : [];
+    const providers = Array.from(new Set([...existingProviders, providerId]));
+    const providersChanged = providers.length !== existingProviders.length;
     const nextRole = superAdmin ? 'ADMIN' : user.role;
     const resolvedFullName = user.fullName || submittedName || displayName || fallbackName;
+    const identityChanged =
+      user.uid !== uid ||
+      user.fullName !== resolvedFullName ||
+      user.name !== resolvedFullName ||
+      user.role !== nextRole ||
+      Boolean(superAdmin && !user.isSuperAdmin) ||
+      providersChanged;
+    const LOGIN_SYNC_FRESHNESS_MS = 15 * 60_000;
+    const loginTimestampStale =
+      typeof user.lastLoginAt !== 'number' || now - user.lastLoginAt >= LOGIN_SYNC_FRESHNESS_MS;
 
-    const updatedFields: Partial<UserRecord> = {
-      uid,
-      fullName: resolvedFullName,
-      name: resolvedFullName,
-      role: nextRole,
-      ...(superAdmin ? { isSuperAdmin: true } : {}),
-      authProviders: providers,
-      lastLoginAt: now,
-      updatedAt: now,
-    };
+    if (identityChanged || loginTimestampStale) {
+      const updatedFields: Partial<UserRecord> = {
+        ...(user.uid !== uid ? { uid } : {}),
+        ...(user.fullName !== resolvedFullName ? { fullName: resolvedFullName } : {}),
+        ...(user.name !== resolvedFullName ? { name: resolvedFullName } : {}),
+        ...(user.role !== nextRole ? { role: nextRole } : {}),
+        ...(superAdmin && !user.isSuperAdmin ? { isSuperAdmin: true } : {}),
+        ...(providersChanged ? { authProviders: providers } : {}),
+        lastLoginAt: now,
+        updatedAt: now,
+      };
 
-    try {
-      await updateDoc(doc(db, 'users', uid), stripUndefined(updatedFields));
-      user = { ...user, ...updatedFields };
-    } catch {
-      // If a rule restricts updating certain fields (e.g. non-superadmin authProviders),
-      // still update basic login metadata or continue with existing record.
       try {
-        await updateDoc(doc(db, 'users', uid), {
-          lastLoginAt: now,
-          updatedAt: now,
-        });
-        user = { ...user, lastLoginAt: now, updatedAt: now };
+        await updateDoc(doc(db, 'users', uid), stripUndefined(updatedFields));
+        user = { ...user, ...updatedFields };
       } catch {
-        // Non-blocking fallback
+        // If a rule restricts updating certain fields (e.g. non-superadmin authProviders),
+        // still update basic login metadata or continue with existing record.
+        try {
+          await updateDoc(doc(db, 'users', uid), {
+            lastLoginAt: now,
+            updatedAt: now,
+          });
+          user = { ...user, lastLoginAt: now, updatedAt: now };
+        } catch {
+          // Non-blocking fallback
+        }
       }
     }
   } else {
@@ -374,6 +388,8 @@ async function syncAuthenticatedUserInternal(
         state,
         ...(studentId ? { studentId } : {}),
         phoneVerified: false,
+        registrationCount: 0,
+        sessionCount: 0,
         createdAt: now,
         updatedAt: now,
       };

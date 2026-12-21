@@ -124,6 +124,7 @@
     line-height: 1.1;
     letter-spacing: -0.02em;
     text-wrap: balance;
+    text-transform: uppercase;
   }
 
   .type-page-title {
@@ -133,6 +134,7 @@
     line-height: 1.14;
     letter-spacing: -0.015em;
     text-wrap: balance;
+    text-transform: uppercase;
   }
 
   .type-section-title {
@@ -142,6 +144,7 @@
     line-height: 1.18;
     letter-spacing: -0.012em;
     text-wrap: balance;
+    text-transform: uppercase;
   }
 
   .type-card-title {

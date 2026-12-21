@@ -47,9 +47,10 @@ import {
 } from '../services/adminService';
 import {
   exportIntegrityReportCsv,
-  listAdminIntegritySummaries,
+  listAdminIntegritySummariesPage,
 } from '../services/integrityService';
 import { exportQuizResultsCsv } from '../services/quizCatalogService';
+import { AppealsManagementPanel } from '../components/admin/AppealsManagementPanel';
 import { EventFormModal } from '../components/admin/EventFormModal';
 import { IntegritySessionDrawer } from '../components/admin/IntegritySessionDrawer';
 import { UserManagementSection } from '../components/admin/UserManagementSection';
@@ -111,6 +112,9 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   const [regsLoaded, setRegsLoaded] = useState(false);
 
   const [integritySummaries, setIntegritySummaries] = useState<IntegritySummary[]>([]);
+  const [integrityNextCursor, setIntegrityNextCursor] = useState<string | null>(null);
+  const [integrityHasMore, setIntegrityHasMore] = useState(false);
+  const [integrityLoadingMore, setIntegrityLoadingMore] = useState(false);
   const [integrityLoaded, setIntegrityLoaded] = useState(false);
 
   const [reports, setReports] = useState<QuizReportRecord[]>([]);
@@ -257,14 +261,36 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   );
 
   const loadIntegrity = useCallback(
-    async (quizIdOverride?: string) => {
+    async (
+      quizIdOverride?: string,
+      opts?: { reset?: boolean; cursorOverride?: string | null }
+    ) => {
       if (!user || user.role !== 'ADMIN') return;
       const targetQuizId = quizIdOverride !== undefined ? quizIdOverride : integrityQuizFilter;
-      setLoading(true);
+      const reset = opts?.reset ?? true;
+      const cursor = reset ? null : (opts?.cursorOverride ?? integrityNextCursor);
+      if (!reset && (!cursor || targetQuizId)) return;
+
+      if (reset) setLoading(true);
+      else setIntegrityLoadingMore(true);
+
       try {
-        const integ = await listAdminIntegritySummaries(targetQuizId || undefined);
-        setIntegritySummaries(integ);
+        const page = await listAdminIntegritySummariesPage({
+          quizId: targetQuizId || undefined,
+          quizLimit: 5,
+          quizCursor: cursor,
+        });
+        setIntegrityNextCursor(page.nextCursor);
+        setIntegrityHasMore(page.hasMore);
         setIntegrityLoaded(true);
+        setIntegritySummaries((prev) => {
+          if (reset) return page.items;
+          const seen = new Set(prev.map((s) => s.sessionId));
+          const merged = [...prev, ...page.items.filter((s) => !seen.has(s.sessionId))];
+          return merged.sort(
+            (a, b) => b.riskScore - a.riskScore || (b.lastEventAt ?? 0) - (a.lastEventAt ?? 0)
+          );
+        });
       } catch (err) {
         setBanner({
           type: 'error',
@@ -272,9 +298,10 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         });
       } finally {
         setLoading(false);
+        setIntegrityLoadingMore(false);
       }
     },
-    [user, integrityQuizFilter]
+    [user, integrityQuizFilter, integrityNextCursor]
   );
 
   const loadReportsPage = useCallback(
@@ -432,7 +459,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     return (
       <main className="mx-auto max-w-xl flex-1 px-4 py-12">
         <div className="rounded-sm border border-rose-500/40 bg-white dark:bg-[#172329] p-6 space-y-4 shadow-sm">
-          <h1 className="type-card-title text-[#111B20] dark:text-[#E8E8DE]">
+          <h1 className="type-card-title uppercase text-[#111B20] dark:text-[#E8E8DE]">
             Administrator access required
           </h1>
           <p className="text-sm leading-relaxed text-[#3E4D54] dark:text-[#A6B1B6]">
@@ -1307,6 +1334,11 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       {/* TAB 5: EXAMINATION OVERSIGHT & SECURITY DASHBOARD */}
       {activeTab === 'oversight' && (
         <section className="space-y-4">
+          <AppealsManagementPanel
+            quizId={integrityQuizFilter || undefined}
+            quizzes={quizzes}
+            onResolved={() => void loadAllData()}
+          />
           <div className="rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-white dark:bg-[#172329] p-4 space-y-4 shadow-sm">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div>
@@ -1549,6 +1581,18 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                   </tbody>
                 </table>
               </div>
+              {integrityHasMore && !integrityQuizFilter && (
+                <div className="border-t border-[#111B20]/10 dark:border-[#75838A]/20 px-4 py-3 text-center">
+                  <button
+                    type="button"
+                    disabled={integrityLoadingMore}
+                    onClick={() => void loadIntegrity('', { reset: false })}
+                    className="min-h-[38px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#111B20] px-4 text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] disabled:opacity-50 transition-colors"
+                  >
+                    {integrityLoadingMore ? 'Loading older examinations...' : 'Load older examinations'}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </section>

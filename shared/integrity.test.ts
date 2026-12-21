@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { escapeCsvCell, generateCsv } from './csv';
 import {
+  COMPLEMENTARY_RESTORE_TYPES,
   DEFAULT_INTEGRITY_POLICY,
+  MAX_VIOLATIONS_BEFORE_KICK,
   deriveRiskCategory,
   evaluateIntegritySummary,
   formatIntegrityReportCsv,
   getIntegrityPolicyForSecurityMode,
+  isCountedViolationType,
   shouldDebounceEvent,
+  upsertRetainedViolator,
 } from './integrity';
 import type { IntegrityEventRecord } from './types';
 
@@ -167,4 +171,48 @@ test('CSV export neutralizes Excel/Sheets formula injection prefixes', () => {
   assert.ok(reportCsv.includes('AUTO_SUBMITTED'));
   assert.ok(reportCsv.includes('CLEARED'));
   assert.ok(reportCsv.includes('CONFLICTING_SESSION:1'));
+});
+
+test('complementary restore events and network drops do not count as violations', () => {
+  assert.equal(MAX_VIOLATIONS_BEFORE_KICK, 3);
+  assert.equal(COMPLEMENTARY_RESTORE_TYPES.has('FOCUS_RESTORED'), true);
+  assert.equal(COMPLEMENTARY_RESTORE_TYPES.has('TAB_VISIBLE'), true);
+  assert.equal(COMPLEMENTARY_RESTORE_TYPES.has('FULLSCREEN_ENTER'), true);
+  assert.equal(COMPLEMENTARY_RESTORE_TYPES.has('NETWORK_RECONNECTED'), true);
+
+  assert.equal(isCountedViolationType('FOCUS_LOST'), true);
+  assert.equal(isCountedViolationType('TAB_HIDDEN'), true);
+  assert.equal(isCountedViolationType('FULLSCREEN_EXIT'), true);
+  assert.equal(isCountedViolationType('PICTURE_IN_PICTURE_CHANGE'), true);
+  assert.equal(isCountedViolationType('FOCUS_RESTORED'), false);
+  assert.equal(isCountedViolationType('TAB_VISIBLE'), false);
+  assert.equal(isCountedViolationType('FULLSCREEN_ENTER'), false);
+  assert.equal(isCountedViolationType('NETWORK_OFFLINE'), false);
+  assert.equal(isCountedViolationType('NETWORK_RECONNECTED'), false);
+});
+
+test('upsertRetainedViolator deduplicates by userId and preserves highest violation count', () => {
+  const initial = upsertRetainedViolator(undefined, {
+    userId: 'u1',
+    participantId: 'P1',
+    participantName: 'Dr. Alice',
+    college: 'GMC',
+    totalViolations: 3,
+    kickedAt: 1000,
+    lastStatus: 'KICKED',
+  });
+  assert.equal(initial.length, 1);
+
+  const updated = upsertRetainedViolator(initial, {
+    userId: 'u1',
+    participantId: 'P1',
+    participantName: 'Dr. Alice',
+    college: 'GMC',
+    totalViolations: 2,
+    kickedAt: 2000,
+    lastStatus: 'REINSTATED',
+  });
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0].totalViolations, 3);
+  assert.equal(updated[0].lastStatus, 'REINSTATED');
 });

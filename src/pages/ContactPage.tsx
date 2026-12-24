@@ -93,79 +93,13 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
           </p>
           <h1 className="type-page-title text-[#111B20] dark:text-[#E8E8DE]">CONTACT US</h1>
           <p className="type-body text-[#3E4D54] dark:text-[#A6B1B6]">
-            Select the category that best describes your question or issue. Every submission goes
-            directly to the IMA MSN National Council 2026 Administrator Console for review.
+            Select the category that best describes your question or issue.
           </p>
         </div>
       </motion.section>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        {/* Left column: Suggested issue categories */}
-        <aside className="space-y-5 lg:col-span-5">
-          <div className="space-y-2">
-            <h2 className="type-card-title uppercase text-[#111B20] dark:text-[#E8E8DE]">
-              SUGGESTED ISSUE CATEGORIES
-            </h2>
-            <p className="text-sm text-[#5A6870] dark:text-[#93A0A6]">
-              Choose a category below to route your message accurately.
-            </p>
-          </div>
-
-          <div className="space-y-2.5">
-            {CONTACT_ISSUE_CATEGORIES.map((item) => {
-              const selected = category === item.value;
-              return (
-                <button
-                  key={item.value}
-                  type="button"
-                  onClick={() => setCategory(item.value)}
-                  className={`w-full rounded-sm border p-4 text-left transition-colors ${
-                    selected
-                      ? 'border-[#0F766E] bg-[#0F766E]/8 dark:border-[#66D6CB] dark:bg-[#66D6CB]/10'
-                      : 'border-[#111B20]/15 bg-white hover:border-[#0F766E]/50 dark:border-[#75838A]/30 dark:bg-[#172329] dark:hover:border-[#66D6CB]/50'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span
-                      className={`text-sm font-semibold ${
-                        selected
-                          ? 'text-[#0F766E] dark:text-[#66D6CB]'
-                          : 'text-[#111B20] dark:text-[#E8E8DE]'
-                      }`}
-                    >
-                      {item.label}
-                    </span>
-                    {selected && (
-                      <CheckCircle2
-                        className="mt-0.5 h-4 w-4 shrink-0 text-[#0F766E] dark:text-[#66D6CB]"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-[#5A6870] dark:text-[#93A0A6]">
-                    {item.description}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="rounded-sm border border-amber-500/35 bg-amber-50/70 p-4 text-xs leading-relaxed text-amber-950 dark:border-amber-400/30 dark:bg-amber-950/25 dark:text-amber-100">
-            <div className="flex items-start gap-2.5">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-              <div className="space-y-1">
-                <p className="font-semibold">Removed from an active quiz for 3 violations?</p>
-                <p>
-                  For fastest reinstatement during a live quiz, use the Appeal button shown right on
-                  your exam removal screen so the Quiz Master &amp; Admin can review it immediately.
-                </p>
-              </div>
-            </div>
-          </div>
-        </aside>
-
-        {/* Right column: Contact form */}
-        <section className="lg:col-span-7">
+      <div className="mx-auto w-full max-w-4xl space-y-6">
+        <section>
           {confirmation ? (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -278,7 +212,7 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
-                  Issue Category *
+                  Categories *
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as ContactIssueCategory)}
@@ -290,6 +224,9 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
                       </option>
                     ))}
                   </select>
+                  <span className="mt-1.5 block text-[11px] font-normal leading-relaxed text-[#5A6870] dark:text-[#93A0A6]">
+                    {CONTACT_ISSUE_CATEGORIES.find((item) => item.value === category)?.description}
+                  </span>
                 </label>
 
                 <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
@@ -359,6 +296,19 @@ export function ContactPage({ onNavigate }: ContactPageProps) {
             </form>
           )}
         </section>
+
+        <div className="rounded-sm border border-amber-500/35 bg-amber-50/70 p-4 text-xs leading-relaxed text-amber-950 dark:border-amber-400/30 dark:bg-amber-950/25 dark:text-amber-100">
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="font-semibold">Removed from an active quiz for 3 violations?</p>
+              <p>
+                For fastest reinstatement during a live quiz, use the Appeal button shown right on
+                your exam removal screen so the Quiz Master &amp; Admin can review it immediately.
+              </p>
+            </div>
+          </div>
+        </div>
       </div>
     </main>
   );

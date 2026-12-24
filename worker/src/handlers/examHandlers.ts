@@ -454,7 +454,18 @@ export async function handleOpenExamQuestion(params: {
     }
 
     const openedAt = { ...(sess.questionOpenedAt ?? {}) };
-    if (!openedAt[questionId]) {
+    const alreadyOpened = Boolean(openedAt[questionId]);
+    const indexChanged = sess.currentQuestionIndex !== qIndex;
+    const isFresh = now - (sess.lastActiveAt ?? 0) < 30_000;
+    if (alreadyOpened && (!indexChanged || (quiz.config.allowRevisiting && securityMode !== 'STRICT' && isFresh))) {
+      return {
+        ...sess,
+        optionMaps: {},
+        currentQuestionIndex: qIndex,
+      };
+    }
+
+    if (!alreadyOpened) {
       openedAt[questionId] = now;
     }
     tx.patch(

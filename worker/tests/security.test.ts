@@ -950,7 +950,7 @@ test('5. Live Quiz Window, Concurrent Server Grading, Leaderboard Ranking & Answ
     200
   );
 
-  // Verify immediate authoritative server grading + leaderboard ordering
+  // Verify immediate authoritative server grading on individual live_responses docs
   const p1Stored = store.rawGet<{ isCorrect: boolean; awardedMarks: number; isGraded: boolean }>(
     `live_responses/quiz_live_${q1.id}_part_1`
   );
@@ -963,6 +963,13 @@ test('5. Live Quiz Window, Concurrent Server Grading, Leaderboard Ranking & Answ
   assert.equal(p2Stored?.isCorrect, false);
   assert.equal(p2Stored?.awardedMarks, -1); // Negative marking applied
 
+  // Host reveals Q1 -> revealedAnswerData populated AND live_leaderboards synchronized once for all answers
+  const rev1 = await callApi(handler, '/api/live/quiz_live/host-action', {
+    method: 'POST',
+    token: qmToken,
+    body: { action: 'REVEAL_ANSWER', showExplanation: true },
+  });
+  assert.equal(rev1.status, 200);
   const lb = store.rawGet<{ entries: Array<{ userId: string; rank: number; totalScore: number }> }>(
     'live_leaderboards/quiz_live'
   );
@@ -971,14 +978,6 @@ test('5. Live Quiz Window, Concurrent Server Grading, Leaderboard Ranking & Answ
   assert.equal(lb?.entries[0].rank, 1);
   assert.equal(lb?.entries[1].userId, 'part_2');
   assert.equal(lb?.entries[1].rank, 2);
-
-  // Host reveals Q1 -> revealedAnswerData populated for participants without answer_keys read
-  const rev1 = await callApi(handler, '/api/live/quiz_live/host-action', {
-    method: 'POST',
-    token: qmToken,
-    body: { action: 'REVEAL_ANSWER', showExplanation: true },
-  });
-  assert.equal(rev1.status, 200);
   const stateRev = (rev1.json as {
     liveState: {
       revealedAnswerData: {

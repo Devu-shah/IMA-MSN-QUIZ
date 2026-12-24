@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, CheckCircle2, Flame, RotateCcw, Timer, Trophy, XCircle } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Flame,
+  Play,
+  RotateCcw,
+  Timer,
+  Trophy,
+  XCircle,
+} from 'lucide-react';
 
 interface WarmupQuestion {
   id: string;
@@ -64,6 +73,7 @@ interface InteractiveQuizSparkProps {
 }
 
 export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQuizSparkProps) {
+  const [started, setStarted] = useState(false);
   const [qIndex, setQIndex] = useState(0);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(QUESTION_SECONDS);
@@ -76,7 +86,7 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
   const isCorrect = selectedIdx === current.correctIndex;
 
   useEffect(() => {
-    if (answered || finished) return;
+    if (!started || answered || finished) return;
     const timer = window.setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
@@ -87,7 +97,17 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [answered, finished, qIndex]);
+  }, [started, answered, finished, qIndex]);
+
+  const handleStart = () => {
+    setQIndex(0);
+    setSelectedIdx(null);
+    setSecondsLeft(QUESTION_SECONDS);
+    setScore(0);
+    setStreak(0);
+    setFinished(false);
+    setStarted(true);
+  };
 
   const handleSelectOption = (idx: number) => {
     if (answered) return;
@@ -117,6 +137,7 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
     setScore(0);
     setStreak(0);
     setFinished(false);
+    setStarted(true);
   };
 
   const progressRatio = secondsLeft / QUESTION_SECONDS;
@@ -152,7 +173,7 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
               Score {score}/{WARMUP_QUESTIONS.length}
             </div>
 
-            {!finished && (
+            {started && !finished && (
               <div
                 className={`relative flex h-12 w-12 items-center justify-center ${
                   secondsLeft > 0 && secondsLeft <= 5 && !answered ? 'animate-pulse' : ''
@@ -190,7 +211,44 @@ export function InteractiveQuizSpark({ onEnterArena, actionLabel }: InteractiveQ
         </div>
 
         <AnimatePresence mode="wait">
-          {finished ? (
+          {!started ? (
+            <motion.div
+              key="warmup-intro"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              className="py-8 text-center space-y-5"
+            >
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-sm border border-[#0F766E]/35 bg-[#0F766E]/10 text-[#0F766E] dark:border-[#66D6CB]/45 dark:bg-[#66D6CB]/15 dark:text-[#66D6CB]">
+                <Timer className="h-7 w-7" aria-hidden="true" />
+              </div>
+
+              <div className="space-y-2">
+                <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
+                  {WARMUP_QUESTIONS.length} Rapid-Fire Clinical Cases · {QUESTION_SECONDS}s per case
+                </p>
+                <h4 className="type-page-title text-[#111B20] dark:text-[#E8E8DE]">
+                  Ready to warm up?
+                </h4>
+                <p className="mx-auto max-w-lg type-body text-[#3E4D54] dark:text-[#E8E8DE]/80">
+                  The {QUESTION_SECONDS}-second countdown starts only when you click Start Challenge.
+                  Answer Cardiology, Toxicology, and Neuroanatomy vignettes back to back.
+                </p>
+              </div>
+
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={handleStart}
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded-sm bg-[#B9D96B] px-7 text-sm font-bold text-[#111B20] hover:brightness-105 transition-all"
+                >
+                  <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                  <span>Start Challenge</span>
+                </button>
+              </div>
+            </motion.div>
+          ) : finished ? (
             <motion.div
               key="warmup-done"
               initial={{ opacity: 0, y: 10 }}

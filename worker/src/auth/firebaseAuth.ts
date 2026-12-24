@@ -112,8 +112,27 @@ export async function fetchGoogleSecureTokenJwks(forceRefresh = false): Promise<
     return cachedJwks.keysByKid;
   }
 
-  const res = await fetch(GOOGLE_JWK_URL, { redirect: 'error' });
-  if (res.status >= 300 && res.status < 400) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8_000);
+  let res: Response;
+  try {
+    res = await fetch(GOOGLE_JWK_URL, { redirect: 'manual', signal: controller.signal });
+  } catch (err) {
+    const timedOut =
+      Boolean(err) &&
+      typeof err === 'object' &&
+      ((err as { name?: unknown }).name === 'AbortError' ||
+        (err as { name?: unknown }).name === 'TimeoutError');
+    throw new WorkerHttpError(
+      timedOut
+        ? 'Timed out while fetching Firebase verification keys.'
+        : 'Network error while fetching Firebase verification keys.',
+      503
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+  if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
     throw new WorkerHttpError('Unexpected redirect while fetching Firebase verification keys.', 503);
   }
   if (!res.ok) {

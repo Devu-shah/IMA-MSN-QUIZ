@@ -54,90 +54,120 @@ export interface RegistrationProfileInput {
   studentId?: string;
 }
 
+const PLATFORM_STATUS_CACHE_TTL_MS = 60_000;
+let publicStatusCache: { value: PlatformStatusResponse; expiresAt: number } | null = null;
+let inflightPublicStatus: Promise<PlatformStatusResponse> | null = null;
+
 /**
  * Loads public landing statistics directly from publicly readable `quizzes`
  * without exposing protected PII collections (`users`, `participants`).
+ * Cached in-memory for 60s to minimize Firestore aggregation reads under load.
  */
 export async function getPublicPlatformStatus(
   isAdminUser = false
 ): Promise<PlatformStatusResponse> {
-  const clientStatus = getFirebaseClientStatus();
-  const { db } = getPendingFirebaseHandles();
-
-  if (!db || !clientStatus.isConfigured) {
-    return {
-      firebaseClientConfigured: clientStatus.isConfigured,
-      firebaseServerConfigured: false,
-      persistenceMode: 'LOCAL_RUNTIME_PENDING_FIREBASE',
-      databaseId: FIREBASE_DATABASE_ID,
-      firestoreNotice: 'Firebase Web SDK configuration is pending.',
-      adminInitialized: true,
-      adminEnvPasscodeConfigured: false,
-      publicStats: {
-        publishedQuizzes: 0,
-        liveQuizzes: 0,
-        completedQuizzes: 0,
-        registeredParticipants: 0,
-      },
-    };
+  if (!isAdminUser) {
+    if (publicStatusCache && publicStatusCache.expiresAt > Date.now()) {
+      return publicStatusCache.value;
+    }
+    if (inflightPublicStatus) {
+      return inflightPublicStatus;
+    }
   }
 
-  try {
-    const publicStatuses = ['PUBLISHED', 'READY', 'LIVE', 'PAUSED', 'COMPLETED'];
-    const [publishedQuizzes, liveQuizzes, completedQuizzes, adminParticipantsCount] =
-      await Promise.all([
-        safeCountQuery(query(collection(db, 'quizzes'), where('status', 'in', publicStatuses))),
-        safeCountQuery(query(collection(db, 'quizzes'), where('status', 'in', ['LIVE', 'PAUSED']))),
-        safeCountQuery(query(collection(db, 'quizzes'), where('status', '==', 'COMPLETED'))),
-        isAdminUser
-          ? safeCountQuery(collection(db, 'participants')).catch(() => null)
-          : Promise.resolve(null),
-      ]);
+  const run = async (): Promise<PlatformStatusResponse> => {
+    const clientStatus = getFirebaseClientStatus();
+    const { db } = getPendingFirebaseHandles();
 
-    let registeredParticipants = typeof adminParticipantsCount === 'number' ? adminParticipantsCount : 0;
-    if (adminParticipantsCount === null && publishedQuizzes > 0) {
-      const aggSnap = await getAggregateFromServer(
-        query(collection(db, 'quizzes'), where('status', 'in', publicStatuses)),
-        { total: sum('registeredCount') }
-      );
-      const total = aggSnap.data().total;
-      if (typeof total === 'number' && Number.isFinite(total)) {
-        registeredParticipants = Math.max(0, Math.round(total));
-      }
+    if (!db || !clientStatus.isConfigured) {
+      return {
+        firebaseClientConfigured: clientStatus.isConfigured,
+        firebaseServerConfigured: false,
+        persistenceMode: 'LOCAL_RUNTIME_PENDING_FIREBASE',
+        databaseId: FIREBASE_DATABASE_ID,
+        firestoreNotice: 'Firebase Web SDK configuration is pending.',
+        adminInitialized: true,
+        adminEnvPasscodeConfigured: false,
+        publicStats: {
+          publishedQuizzes: 0,
+          liveQuizzes: 0,
+          completedQuizzes: 0,
+          registeredParticipants: 0,
+        },
+      };
     }
 
-    return {
-      firebaseClientConfigured: true,
-      firebaseServerConfigured: true,
-      persistenceMode: 'FIRESTORE',
-      databaseId: FIREBASE_DATABASE_ID,
-      firestoreNotice: null,
-      adminInitialized: true,
-      adminEnvPasscodeConfigured: false,
-      publicStats: {
-        publishedQuizzes,
-        liveQuizzes,
-        completedQuizzes,
-        registeredParticipants,
-      },
-    };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Unable to reach Cloud Firestore.';
-    return {
-      firebaseClientConfigured: clientStatus.isConfigured,
-      firebaseServerConfigured: false,
-      persistenceMode: 'FIRESTORE',
-      databaseId: FIREBASE_DATABASE_ID,
-      firestoreNotice: msg,
-      adminInitialized: true,
-      adminEnvPasscodeConfigured: false,
-      publicStats: {
-        publishedQuizzes: 0,
-        liveQuizzes: 0,
-        completedQuizzes: 0,
-        registeredParticipants: 0,
-      },
-    };
+    try {
+      const publicStatuses = ['PUBLISHED', 'READY', 'LIVE', 'PAUSED', 'COMPLETED'];
+      const [publishedQuizzes, liveQuizzes, completedQuizzes, adminParticipantsCount] =
+        await Promise.all([
+          safeCountQuery(query(collection(db, 'quizzes'), where('status', 'in', publicStatuses))),
+          safeCountQuery(query(collection(db, 'quizzes'), where('status', 'in', ['LIVE', 'PAUSED']))),
+          safeCountQuery(query(collection(db, 'quizzes'), where('status', '==', 'COMPLETED'))),
+          isAdminUser
+            ? safeCountQuery(collection(db, 'participants')).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+
+      let registeredParticipants = typeof adminParticipantsCount === 'number' ? adminParticipantsCount : 0;
+      if (adminParticipantsCount === null && publishedQuizzes > 0) {
+        const aggSnap = await getAggregateFromServer(
+          query(collection(db, 'quizzes'), where('status', 'in', publicStatuses)),
+          { total: sum('registeredCount') }
+        );
+        const total = aggSnap.data().total;
+        if (typeof total === 'number' && Number.isFinite(total)) {
+          registeredParticipants = Math.max(0, Math.round(total));
+        }
+      }
+
+      const result: PlatformStatusResponse = {
+        firebaseClientConfigured: true,
+        firebaseServerConfigured: true,
+        persistenceMode: 'FIRESTORE',
+        databaseId: FIREBASE_DATABASE_ID,
+        firestoreNotice: null,
+        adminInitialized: true,
+        adminEnvPasscodeConfigured: false,
+        publicStats: {
+          publishedQuizzes,
+          liveQuizzes,
+          completedQuizzes,
+          registeredParticipants,
+        },
+      };
+      if (!isAdminUser) {
+        publicStatusCache = { value: result, expiresAt: Date.now() + PLATFORM_STATUS_CACHE_TTL_MS };
+      }
+      return result;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to reach Cloud Firestore.';
+      return {
+        firebaseClientConfigured: clientStatus.isConfigured,
+        firebaseServerConfigured: false,
+        persistenceMode: 'FIRESTORE',
+        databaseId: FIREBASE_DATABASE_ID,
+        firestoreNotice: msg,
+        adminInitialized: true,
+        adminEnvPasscodeConfigured: false,
+        publicStats: {
+          publishedQuizzes: 0,
+          liveQuizzes: 0,
+          completedQuizzes: 0,
+          registeredParticipants: 0,
+        },
+      };
+    }
+  };
+
+  if (isAdminUser) {
+    return run();
+  }
+  inflightPublicStatus = run();
+  try {
+    return await inflightPublicStatus;
+  } finally {
+    inflightPublicStatus = null;
   }
 }
 
@@ -279,7 +309,7 @@ async function syncAuthenticatedUserInternal(
       user.role !== nextRole ||
       Boolean(superAdmin && !user.isSuperAdmin) ||
       providersChanged;
-    const LOGIN_SYNC_FRESHNESS_MS = 15 * 60_000;
+    const LOGIN_SYNC_FRESHNESS_MS = 60 * 60_000;
     const loginTimestampStale =
       typeof user.lastLoginAt !== 'number' || now - user.lastLoginAt >= LOGIN_SYNC_FRESHNESS_MS;
 

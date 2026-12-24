@@ -14,6 +14,7 @@ import {
   buildFirestoreEndpoints,
   classifyFirestoreRestError,
   createFirestoreRestStore,
+  getGoogleAccessToken,
   resetFirestoreRestClientCachesForTests,
 } from '../src/firestore/restClient';
 import { sanitizeIntegrityMetadata } from '../src/handlers/integrityHandlers';
@@ -155,9 +156,10 @@ test('Firestore REST client blocks document path traversal, invalid collection I
   const env: WorkerEnv = { ...TEST_ENV, FIREBASE_PRIVATE_KEY: pem };
 
   const redirectFetch: typeof fetch = async (input, init) => {
-    assert.equal(init?.redirect, 'error');
+    assert.equal(init?.redirect, 'manual');
     const url = typeof input === 'string' ? input : input.url;
     if (new URL(url).origin === 'https://oauth2.googleapis.com') {
+      assert.equal(typeof init?.body, 'string');
       return new Response(JSON.stringify({ access_token: 'ya29.test', expires_in: 3600 }), {
         status: 200,
       });
@@ -313,3 +315,198 @@ test('stripUndefined, sanitizeIntegrityMetadata, and parseAllowedOrigins enforce
   });
   assert.deepEqual([...origins], ['https://ima-msn-national.web.app', 'http://localhost:3000']);
 });
+
+test('Google OAuth2 uses Cloudflare-safe redirect:manual, retries transient errors, classifies timeouts/429/5xx, and never leaks secrets', async () => {
+  resetFirestoreRestClientCachesForTests();
+  const keys = await webcrypto.subtle.generateKey(
+    {
+      name: 'RSASSA-PKCS1-v1_5',
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: 'SHA-256',
+    },
+    true,
+    ['sign', 'verify']
+  );
+  const pkcs8 = Buffer.from(await webcrypto.subtle.exportKey('pkcs8', keys.privateKey)).toString('base64');
+  const pem = `-----BEGIN PRIVATE KEY-----\n${pkcs8}\n-----END PRIVATE KEY-----`;
+  const env: WorkerEnv = { ...TEST_ENV, FIREBASE_PRIVATE_KEY: pem };
+
+  const logged: string[] = [];
+  const origErr = console.error;
+  console.error = (...args: unknown[]) => {
+    logged.push(args.map((a) => String(a)).join(' '));
+  };
+
+  try {
+    // 1) Transient 503 then network error then 200 -> recovers on attempt 3 and serializes body as string
+    let attempts = 0;
+    const recoveredToken = await getGoogleAccessToken(
+      env,
+      async (_input, init) => {
+        attempts += 1;
+        assert.equal(init?.redirect, 'manual');
+        assert.equal(typeof init?.body, 'string');
+        assert.ok(init?.signal instanceof AbortSignal);
+        if (attempts === 1) {
+          return new Response(JSON.stringify({ error: 'temporarily_unavailable' }), { status: 503 });
+        }
+        if (attempts === 2) {
+          throw new TypeError('Sensitive upstream host https://oauth2.googleapis.com?secret=leaked');
+        }
+        return new Response(JSON.stringify({ access_token: 'ya29.recovered', expires_in: -10 }), {
+          status: 200,
+        });
+      },
+      true,
+      { maxAttempts: 3, timeoutMs: 500, baseDelayMs: 0 }
+    );
+    assert.equal(recoveredToken, 'ya29.recovered');
+    assert.equal(attempts, 3);
+
+    // Cached token is reused even though expires_in was invalid (-10 fell back to 3600s)
+    const reusedToken = await getGoogleAccessToken(
+      env,
+      async () => {
+        throw new Error('Should not hit network while token is cached');
+      },
+      false,
+      { maxAttempts: 1, timeoutMs: 500, baseDelayMs: 0 }
+    );
+    assert.equal(reusedToken, 'ya29.recovered');
+
+    // 2) Redirect response (302) fails immediately with OAUTH_REDIRECT_BLOCKED without retrying
+    resetFirestoreRestClientCachesForTests();
+    let redirectAttempts = 0;
+    await assert.rejects(
+      () =>
+        getGoogleAccessToken(
+          env,
+          async () => {
+            redirectAttempts += 1;
+            return new Response(null, { status: 302, headers: { Location: 'https://evil.example' } });
+          },
+          true,
+          { maxAttempts: 3, timeoutMs: 500, baseDelayMs: 0 }
+        ),
+      (err: unknown) => (err as { code?: string; status?: number }).code === 'OAUTH_REDIRECT_BLOCKED'
+    );
+    assert.equal(redirectAttempts, 1);
+
+    // 3) Non-retryable 400 invalid_grant fails immediately without retrying
+    resetFirestoreRestClientCachesForTests();
+    let invalidGrantAttempts = 0;
+    await assert.rejects(
+      () =>
+        getGoogleAccessToken(
+          env,
+          async () => {
+            invalidGrantAttempts += 1;
+            return new Response(
+              JSON.stringify({ error: 'invalid_grant', error_description: 'Invalid JWT Signature.' }),
+              { status: 400 }
+            );
+          },
+          true,
+          { maxAttempts: 3, timeoutMs: 500, baseDelayMs: 0 }
+        ),
+      (err: unknown) => (err as { code?: string }).code === 'OAUTH_INVALID_JWT_SIGNATURE'
+    );
+    assert.equal(invalidGrantAttempts, 1);
+
+    // 4) Exhausted 429 -> OAUTH_RATE_LIMITED
+    resetFirestoreRestClientCachesForTests();
+    await assert.rejects(
+      () =>
+        getGoogleAccessToken(
+          env,
+          async () => new Response(JSON.stringify({ error: 'rate_limit_exceeded' }), { status: 429 }),
+          true,
+          { maxAttempts: 2, timeoutMs: 500, baseDelayMs: 0 }
+        ),
+      (err: unknown) => (err as { code?: string }).code === 'OAUTH_RATE_LIMITED'
+    );
+
+    // 5) Exhausted 503 -> OAUTH_UPSTREAM_UNAVAILABLE
+    resetFirestoreRestClientCachesForTests();
+    await assert.rejects(
+      () =>
+        getGoogleAccessToken(
+          env,
+          async () => new Response('down', { status: 503 }),
+          true,
+          { maxAttempts: 2, timeoutMs: 500, baseDelayMs: 0 }
+        ),
+      (err: unknown) => (err as { code?: string }).code === 'OAUTH_UPSTREAM_UNAVAILABLE'
+    );
+
+    // 6) Timeout (AbortError) -> OAUTH_TIMEOUT
+    resetFirestoreRestClientCachesForTests();
+    await assert.rejects(
+      () =>
+        getGoogleAccessToken(
+          env,
+          async () => {
+            const abortErr = new Error('aborted');
+            abortErr.name = 'AbortError';
+            throw abortErr;
+          },
+          true,
+          { maxAttempts: 2, timeoutMs: 500, baseDelayMs: 0 }
+        ),
+      (err: unknown) => (err as { code?: string }).code === 'OAUTH_TIMEOUT'
+    );
+
+    // 7) Exhausted network failure -> OAUTH_NETWORK_ERROR
+    resetFirestoreRestClientCachesForTests();
+    await assert.rejects(
+      () =>
+        getGoogleAccessToken(
+          env,
+          async () => {
+            throw new TypeError('connection reset secret=do-not-log');
+          },
+          true,
+          { maxAttempts: 2, timeoutMs: 500, baseDelayMs: 0 }
+        ),
+      (err: unknown) => (err as { code?: string }).code === 'OAUTH_NETWORK_ERROR'
+    );
+
+    // 8) Firestore queryCollection retries transient 503 and succeeds
+    resetFirestoreRestClientCachesForTests();
+    let qAttempts = 0;
+    const store = createFirestoreRestStore(
+      env,
+      async (input, init) => {
+        assert.equal(init?.redirect, 'manual');
+        const url = typeof input === 'string' ? input : input.url;
+        if (new URL(url).origin === 'https://oauth2.googleapis.com') {
+          return new Response(JSON.stringify({ access_token: 'ya29.fs-test', expires_in: 3600 }), {
+            status: 200,
+          });
+        }
+        qAttempts += 1;
+        if (qAttempts === 1) {
+          return new Response('unavailable', { status: 503 });
+        }
+        return new Response(JSON.stringify([{ readTime: '2026-12-24T00:00:00Z' }]), { status: 200 });
+      },
+      { maxAttempts: 3, timeoutMs: 500, baseDelayMs: 0 }
+    );
+    const rows = await store.queryCollection('users', [], { limit: 1 });
+    assert.deepEqual(rows, []);
+    assert.equal(qAttempts, 2);
+
+    // Ensure logs NEVER leaked error messages, secrets, private keys, emails, or access tokens
+    const allLogs = logged.join('\n');
+    assert.equal(allLogs.includes('secret=leaked'), false);
+    assert.equal(allLogs.includes('secret=do-not-log'), false);
+    assert.equal(allLogs.includes('ya29.'), false);
+    assert.equal(allLogs.includes('PRIVATE KEY'), false);
+    assert.equal(allLogs.includes(TEST_ENV.FIREBASE_SERVICE_ACCOUNT_EMAIL!), false);
+  } finally {
+    console.error = origErr;
+    resetFirestoreRestClientCachesForTests();
+  }
+});
+

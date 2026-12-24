@@ -480,6 +480,15 @@ test('live_leaderboards omits integrityRiskLevel while quiz_reports retains it a
     now: now + 3000,
   });
 
+  // Leaderboard is synced in bulk on host lock/reveal/end to avoid O(N^2) per-answer scans
+  await handleLiveHostAction({
+    store,
+    actor: qm,
+    quizId: quiz.id,
+    body: { action: 'LOCK_RESPONSES' },
+    now: now + 5000,
+  });
+
   let lbSnap = await store.getDoc<{ entries: LiveLeaderboardEntry[] }>(`live_leaderboards/${quiz.id}`);
   assert.equal(lbSnap?.data.entries.length, 1);
   assert.equal('integrityRiskLevel' in lbSnap!.data.entries[0], false);

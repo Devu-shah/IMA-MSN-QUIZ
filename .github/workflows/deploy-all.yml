@@ -138,6 +138,15 @@ jobs:
       - name: Build Website
         run: npm run build
 
+      - name: Verify Firebase Deployment Secret
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Missing GitHub secret FIREBASE_SERVICE_ACCOUNT required for Firebase Hosting deploy."
+            exit 1
+          fi
+
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
@@ -162,8 +171,9 @@ jobs:
 
     steps:
       - name: Check Cloudflare Worker
+        id: worker_health
         run: |
-          echo "Checking Cloudflare Worker..."
+          echo "Checking Cloudflare Worker public health..."
 
           curl --fail --silent --show-error \
             --max-time 20 \
@@ -173,6 +183,7 @@ jobs:
           echo "Worker is responding successfully."
 
       - name: Check Firestore Connectivity
+        id: firestore_check
         env:
           HEALTH_SECRET: ${{ secrets.WORKER_HEALTH_CHECK_SECRET }}
         run: |
@@ -182,35 +193,60 @@ jobs:
           fi
 
           CODE="000"
-          for ATTEMPT in 1 2 3; do
+          DELAY=3
+          for ATTEMPT in 1 2 3 4; do
             CODE=$(curl --silent --show-error \
               --output response.json \
               --write-out "%{http_code}" \
-              --max-time 30 \
+              --max-time 35 \
               --header "X-Health-Check-Secret: $HEALTH_SECRET" \
-              https://ima-msn-quiz-api.theprogrammerdevansh.workers.dev/api/health/ready)
+              https://ima-msn-quiz-api.theprogrammerdevansh.workers.dev/api/health/ready || echo "000")
 
             if [ "$CODE" = "200" ]; then
               break
             fi
 
-            echo "Readiness attempt $ATTEMPT returned HTTP $CODE"
-            if [ "$ATTEMPT" -lt 3 ]; then
-              sleep 3
+            DIAG=$(node -e '
+              const fs = require("fs");
+              try {
+                const body = JSON.parse(fs.readFileSync("response.json", "utf8"));
+                const safeCode = typeof body.code === "string" ? body.code : "UNKNOWN";
+                const safeStatus = typeof body.status === "string" ? body.status : "unknown";
+                const safeError = typeof body.error === "string" ? body.error.slice(0, 200) : "";
+                console.log(`status=${safeStatus} code=${safeCode}${safeError ? ` error=${safeError}` : ""}`);
+              } catch {
+                console.log("status=unparseable code=UNKNOWN");
+              }
+            ' 2>/dev/null || echo "status=unparseable code=UNKNOWN")
+            echo "Readiness attempt $ATTEMPT returned HTTP $CODE ($DIAG)"
+
+            if [ "$ATTEMPT" -lt 4 ]; then
+              sleep "$DELAY"
+              DELAY=$((DELAY * 2))
             fi
           done
 
           if [ "$CODE" != "200" ]; then
-            cat response.json || true
-            echo ""
-            echo "::error::Firestore readiness check failed. HTTP $CODE"
+            FINAL_DIAG=$(node -e '
+              const fs = require("fs");
+              try {
+                const body = JSON.parse(fs.readFileSync("response.json", "utf8"));
+                console.log(JSON.stringify({
+                  status: typeof body.status === "string" ? body.status : "not_ready",
+                  code: typeof body.code === "string" ? body.code : "UNKNOWN",
+                  error: typeof body.error === "string" ? body.error.slice(0, 240) : "Readiness check failed."
+                }));
+              } catch {
+                console.log(JSON.stringify({ status: "not_ready", code: "UNPARSEABLE_RESPONSE" }));
+              }
+            ' 2>/dev/null || echo '{"status":"not_ready","code":"UNPARSEABLE_RESPONSE"}')
+            echo "$FINAL_DIAG"
+            echo "::error::Firestore readiness check failed (HTTP $CODE): $FINAL_DIAG"
             exit 1
           fi
 
-          if ! grep -q '"status":"ready"' response.json; then
-            cat response.json || true
-            echo ""
-            echo "::error::Unexpected readiness response."
+          if ! node -e 'const fs = require("fs"); const b = JSON.parse(fs.readFileSync("response.json", "utf8")); process.exit(b.status === "ready" ? 0 : 1);'; then
+            echo "::error::Unexpected readiness response payload (expected status=ready)."
             exit 1
           fi
 
@@ -220,7 +256,8 @@ jobs:
         if: always()
         run: |
           echo "## IMA MSN Deployment" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Cloudflare Worker deployment: completed" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Firebase Hosting deployment: completed" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Backend verification: see previous steps" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Cloudflare Worker deployment: succeeded (prerequisite job)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Firebase Hosting deployment: succeeded (prerequisite job)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Worker public health check: ${{ steps.worker_health.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Authenticated Firestore readiness: ${{ steps.firestore_check.outcome }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- Time: $(date -u)" >> "$GITHUB_STEP_SUMMARY"

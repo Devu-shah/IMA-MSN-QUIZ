@@ -188,6 +188,69 @@ interface CachedOAuthToken {
 let cachedToken: CachedOAuthToken | null = null;
 let cachedSigningKey: { pem: string; key: CryptoKey } | null = null;
 
+const DEFAULT_OAUTH_TIMEOUT_MS = 8_000;
+const DEFAULT_FIRESTORE_TIMEOUT_MS = 10_000;
+const DEFAULT_MAX_ATTEMPTS = 3;
+const DEFAULT_BASE_DELAY_MS = 250;
+
+export interface UpstreamRequestOptions {
+  maxAttempts?: number;
+  timeoutMs?: number;
+  baseDelayMs?: number;
+}
+
+function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = (err as { name?: unknown }).name;
+  return name === 'AbortError' || name === 'TimeoutError';
+}
+
+function getSafeErrorName(err: unknown): string {
+  if (!err || typeof err !== 'object') return 'UnknownError';
+  const name = (err as { name?: unknown }).name;
+  return typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(name)
+    ? name
+    : 'Error';
+}
+
+function isRedirectResponse(res: Response): boolean {
+  return res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400);
+}
+
+function isRetryableHttpStatus(status: number): boolean {
+  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
+function computeBackoffDelayMs(attempt: number, baseDelayMs: number): number {
+  const exp = Math.min(4_000, baseDelayMs * 2 ** attempt);
+  const jitter = baseDelayMs > 0 ? Math.floor(Math.random() * Math.max(25, baseDelayMs / 2)) : 0;
+  return exp + jitter;
+}
+
+function sleepMs(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithTimeout(
+  fetchFn: typeof fetch,
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchFn(url, {
+      ...init,
+      redirect: 'manual',
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function resetFirestoreRestClientCachesForTests(): void {
   cachedToken = null;
   cachedSigningKey = null;
@@ -428,6 +491,12 @@ function classifyOAuthError(
   } else if (oauthError === 'invalid_client') {
     code = 'OAUTH_INVALID_CLIENT';
     message = 'Google OAuth2 rejected the service-account client credentials.';
+  } else if (status === 429) {
+    code = 'OAUTH_RATE_LIMITED';
+    message = 'Google OAuth2 token endpoint is temporarily rate-limited. Please retry.';
+  } else if (status >= 500) {
+    code = 'OAUTH_UPSTREAM_UNAVAILABLE';
+    message = 'Google OAuth2 token endpoint is temporarily unavailable.';
   }
 
   console.error(
@@ -553,7 +622,8 @@ export function classifyFirestoreRestError(
 export async function getGoogleAccessToken(
   env: WorkerEnv,
   fetchFn: typeof fetch = fetch,
-  forceRefresh = false
+  forceRefresh = false,
+  requestOptions?: UpstreamRequestOptions
 ): Promise<string> {
   const { serviceAccountEmail, privateKey } = assertWorkerFirestoreConfig(env);
 
@@ -611,48 +681,97 @@ export async function getGoogleAccessToken(
     GOOGLE_TOKEN_ORIGIN,
     '/token'
   ).toString();
+  const formBody = new URLSearchParams({
+    grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+    assertion,
+  }).toString();
 
-  let tokenRes: Response;
-  try {
-    tokenRes = await fetchFn(tokenUrl, {
-      method: 'POST',
-      redirect: 'error',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-        assertion,
-      }),
-    });
-  } catch {
-    console.error('[worker-oauth]', JSON.stringify({ code: 'OAUTH_NETWORK_ERROR' }));
-    throw new WorkerHttpError(
-      'Network error while contacting Google OAuth2 token endpoint.',
-      503,
-      undefined,
-      'OAUTH_NETWORK_ERROR'
-    );
+  const maxAttempts = Math.max(1, Math.min(5, requestOptions?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS));
+  const timeoutMs = Math.max(50, requestOptions?.timeoutMs ?? DEFAULT_OAUTH_TIMEOUT_MS);
+  const baseDelayMs = Math.max(0, requestOptions?.baseDelayMs ?? DEFAULT_BASE_DELAY_MS);
+
+  let tokenRes: Response | null = null;
+  let lastError: WorkerHttpError | null = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const res = await fetchWithTimeout(
+        fetchFn,
+        tokenUrl,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: formBody,
+        },
+        timeoutMs
+      );
+
+      if (isRedirectResponse(res)) {
+        console.error('[worker-oauth]', JSON.stringify({ code: 'OAUTH_REDIRECT_BLOCKED', attempt: attempt + 1 }));
+        throw new WorkerHttpError(
+          'Unexpected redirect from Google OAuth2 token endpoint.',
+          503,
+          undefined,
+          'OAUTH_REDIRECT_BLOCKED'
+        );
+      }
+
+      if (!res.ok) {
+        if (isRetryableHttpStatus(res.status) && attempt < maxAttempts - 1) {
+          console.error(
+            '[worker-oauth]',
+            JSON.stringify({ code: 'OAUTH_TRANSIENT_RETRY', httpStatus: res.status, attempt: attempt + 1 })
+          );
+          await sleepMs(computeBackoffDelayMs(attempt, baseDelayMs));
+          continue;
+        }
+        const bodyText = await res.text().catch(() => '');
+        throw classifyOAuthError(res.status, bodyText);
+      }
+
+      tokenRes = res;
+      break;
+    } catch (err) {
+      if (err instanceof WorkerHttpError) {
+        throw err;
+      }
+      const timedOut = isAbortError(err);
+      const code = timedOut ? 'OAUTH_TIMEOUT' : 'OAUTH_NETWORK_ERROR';
+      const errorName = getSafeErrorName(err);
+      console.error('[worker-oauth]', JSON.stringify({ code, errorName, attempt: attempt + 1 }));
+      lastError = new WorkerHttpError(
+        timedOut
+          ? 'Timed out while contacting Google OAuth2 token endpoint.'
+          : 'Network error while contacting Google OAuth2 token endpoint.',
+        503,
+        undefined,
+        code
+      );
+      if (attempt < maxAttempts - 1) {
+        await sleepMs(computeBackoffDelayMs(attempt, baseDelayMs));
+        continue;
+      }
+      throw lastError;
+    }
   }
 
-  if (tokenRes.status >= 300 && tokenRes.status < 400) {
-    console.error('[worker-oauth]', JSON.stringify({ code: 'OAUTH_REDIRECT_BLOCKED' }));
-    throw new WorkerHttpError(
-      'Unexpected redirect from Google OAuth2 token endpoint.',
-      503,
-      undefined,
-      'OAUTH_REDIRECT_BLOCKED'
+  if (!tokenRes) {
+    throw (
+      lastError ??
+      new WorkerHttpError(
+        'Network error while contacting Google OAuth2 token endpoint.',
+        503,
+        undefined,
+        'OAUTH_NETWORK_ERROR'
+      )
     );
-  }
-
-  if (!tokenRes.ok) {
-    const bodyText = await tokenRes.text().catch(() => '');
-    throw classifyOAuthError(tokenRes.status, bodyText);
   }
 
   const tokenData = (await tokenRes.json().catch(() => ({}))) as {
     access_token?: string;
     expires_in?: number;
   };
-  if (!tokenData.access_token) {
+  if (typeof tokenData.access_token !== 'string' || !tokenData.access_token.trim()) {
     console.error('[worker-oauth]', JSON.stringify({ code: 'OAUTH_EMPTY_ACCESS_TOKEN' }));
     throw new WorkerHttpError(
       'Google OAuth2 token exchange returned an empty access token.',
@@ -662,9 +781,16 @@ export async function getGoogleAccessToken(
     );
   }
 
+  const expiresInSec =
+    typeof tokenData.expires_in === 'number' &&
+    Number.isFinite(tokenData.expires_in) &&
+    tokenData.expires_in > 0
+      ? tokenData.expires_in
+      : 3600;
+
   cachedToken = {
     accessToken: tokenData.access_token,
-    expiresAtMs: now + (tokenData.expires_in ?? 3600) * 1000,
+    expiresAtMs: Date.now() + expiresInSec * 1000,
     serviceAccountEmail,
     privateKeyRef: privateKey,
   };
@@ -736,67 +862,68 @@ function buildRestWrite(
 
 export function createFirestoreRestStore(
   env: WorkerEnv,
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  requestOptions?: UpstreamRequestOptions
 ): FirestoreStore {
   const { projectId, databaseId } = assertWorkerFirebaseTargetConfig(env);
   const { docRootName, baseUrl, dbRootUrl } = buildFirestoreEndpoints(projectId, databaseId);
+  const timeoutMs = Math.max(50, requestOptions?.timeoutMs ?? DEFAULT_FIRESTORE_TIMEOUT_MS);
+  const maxAttempts = Math.max(1, Math.min(5, requestOptions?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS));
+  const baseDelayMs = Math.max(0, requestOptions?.baseDelayMs ?? DEFAULT_BASE_DELAY_MS);
 
-  async function authedFetch(url: string, init: RequestInit): Promise<Response> {
+  async function authedFetch(
+    url: string,
+    init: RequestInit,
+    options?: { retryTransient?: boolean }
+  ): Promise<Response> {
     const validatedUrl = assertTrustedGoogleApiUrl(
       url,
       FIRESTORE_API_ORIGIN,
       `/v1/${docRootName}`
     ).toString();
-    let token = await getGoogleAccessToken(env, fetchFn, false);
+    let token = await getGoogleAccessToken(env, fetchFn, false, requestOptions);
+    let refreshedAfter401 = false;
+    const allowedAttempts = options?.retryTransient ? maxAttempts : 1;
+
     const perform = (bearer: string) =>
-      fetchFn(validatedUrl, {
-        ...init,
-        redirect: 'error',
-        headers: {
-          Authorization: `Bearer ${bearer}`,
-          'Content-Type': 'application/json',
-          ...(init.headers ?? {}),
+      fetchWithTimeout(
+        fetchFn,
+        validatedUrl,
+        {
+          ...init,
+          headers: {
+            Authorization: `Bearer ${bearer}`,
+            'Content-Type': 'application/json',
+            ...(init.headers ?? {}),
+          },
         },
-      });
-
-    let res: Response;
-    try {
-      res = await perform(token);
-    } catch {
-      console.error('[worker-firestore]', JSON.stringify({ code: 'FIRESTORE_NETWORK_ERROR' }));
-      throw new WorkerHttpError(
-        'Network error while communicating with Cloud Firestore REST API.',
-        503,
-        undefined,
-        'FIRESTORE_NETWORK_ERROR'
+        timeoutMs
       );
-    }
 
-    if (res.status >= 300 && res.status < 400) {
-      console.error('[worker-firestore]', JSON.stringify({ code: 'FIRESTORE_REDIRECT_BLOCKED' }));
-      throw new WorkerHttpError(
-        'Unexpected redirect from Cloud Firestore REST API.',
-        503,
-        undefined,
-        'FIRESTORE_REDIRECT_BLOCKED'
-      );
-    }
-
-    if (res.status === 401) {
-      cachedToken = null;
-      token = await getGoogleAccessToken(env, fetchFn, true);
+    for (let attempt = 0; attempt < allowedAttempts; attempt += 1) {
+      let res: Response;
       try {
         res = await perform(token);
-      } catch {
-        console.error('[worker-firestore]', JSON.stringify({ code: 'FIRESTORE_NETWORK_ERROR' }));
+      } catch (err) {
+        const timedOut = isAbortError(err);
+        const code = timedOut ? 'FIRESTORE_TIMEOUT' : 'FIRESTORE_NETWORK_ERROR';
+        const errorName = getSafeErrorName(err);
+        console.error('[worker-firestore]', JSON.stringify({ code, errorName, attempt: attempt + 1 }));
+        if (options?.retryTransient && attempt < allowedAttempts - 1) {
+          await sleepMs(computeBackoffDelayMs(attempt, baseDelayMs));
+          continue;
+        }
         throw new WorkerHttpError(
-          'Network error while communicating with Cloud Firestore REST API.',
+          timedOut
+            ? 'Timed out while communicating with Cloud Firestore REST API.'
+            : 'Network error while communicating with Cloud Firestore REST API.',
           503,
           undefined,
-          'FIRESTORE_NETWORK_ERROR'
+          code
         );
       }
-      if (res.status >= 300 && res.status < 400) {
+
+      if (isRedirectResponse(res)) {
         console.error('[worker-firestore]', JSON.stringify({ code: 'FIRESTORE_REDIRECT_BLOCKED' }));
         throw new WorkerHttpError(
           'Unexpected redirect from Cloud Firestore REST API.',
@@ -805,9 +932,56 @@ export function createFirestoreRestStore(
           'FIRESTORE_REDIRECT_BLOCKED'
         );
       }
+
+      if (res.status === 401 && !refreshedAfter401) {
+        refreshedAfter401 = true;
+        cachedToken = null;
+        token = await getGoogleAccessToken(env, fetchFn, true, requestOptions);
+        try {
+          res = await perform(token);
+        } catch (err) {
+          const timedOut = isAbortError(err);
+          const code = timedOut ? 'FIRESTORE_TIMEOUT' : 'FIRESTORE_NETWORK_ERROR';
+          const errorName = getSafeErrorName(err);
+          console.error('[worker-firestore]', JSON.stringify({ code, errorName, attempt: attempt + 1 }));
+          throw new WorkerHttpError(
+            timedOut
+              ? 'Timed out while communicating with Cloud Firestore REST API.'
+              : 'Network error while communicating with Cloud Firestore REST API.',
+            503,
+            undefined,
+            code
+          );
+        }
+        if (isRedirectResponse(res)) {
+          console.error('[worker-firestore]', JSON.stringify({ code: 'FIRESTORE_REDIRECT_BLOCKED' }));
+          throw new WorkerHttpError(
+            'Unexpected redirect from Cloud Firestore REST API.',
+            503,
+            undefined,
+            'FIRESTORE_REDIRECT_BLOCKED'
+          );
+        }
+      }
+
+      if (options?.retryTransient && isRetryableHttpStatus(res.status) && attempt < allowedAttempts - 1) {
+        console.error(
+          '[worker-firestore]',
+          JSON.stringify({ code: 'FIRESTORE_TRANSIENT_RETRY', httpStatus: res.status, attempt: attempt + 1 })
+        );
+        await sleepMs(computeBackoffDelayMs(attempt, baseDelayMs));
+        continue;
+      }
+
+      return res;
     }
 
-    return res;
+    throw new WorkerHttpError(
+      'Network error while communicating with Cloud Firestore REST API.',
+      503,
+      undefined,
+      'FIRESTORE_NETWORK_ERROR'
+    );
   }
 
   async function getDocInternal<T = Record<string, unknown>>(
@@ -816,7 +990,7 @@ export function createFirestoreRestStore(
   ): Promise<DocSnapshot<T> | null> {
     const safePath = encodeFirestoreDocumentPath(path);
     const qs = transaction ? `?transaction=${encodeURIComponent(transaction)}` : '';
-    const res = await authedFetch(`${baseUrl}/${safePath}${qs}`, { method: 'GET' });
+    const res = await authedFetch(`${baseUrl}/${safePath}${qs}`, { method: 'GET' }, { retryTransient: !transaction });
     if (res.status === 404) {
       const errText = await res.text().catch(() => '');
       if (
@@ -946,20 +1120,28 @@ export function createFirestoreRestStore(
         structuredQuery.limit = options.limit;
       }
 
-      const res = await authedFetch(`${baseUrl}:runQuery`, {
-        method: 'POST',
-        body: JSON.stringify({ structuredQuery }),
-      });
+      const res = await authedFetch(
+        `${baseUrl}:runQuery`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ structuredQuery }),
+        },
+        { retryTransient: true }
+      );
 
       if (!res.ok) {
         const msg = await res.text().catch(() => '');
         // If composite index is missing for orderBy+where, retry without orderBy and sort in memory
         if (options?.orderByField && msg.includes('index')) {
           delete structuredQuery.orderBy;
-          const fallbackRes = await authedFetch(`${baseUrl}:runQuery`, {
-            method: 'POST',
-            body: JSON.stringify({ structuredQuery }),
-          });
+          const fallbackRes = await authedFetch(
+            `${baseUrl}:runQuery`,
+            {
+              method: 'POST',
+              body: JSON.stringify({ structuredQuery }),
+            },
+            { retryTransient: true }
+          );
           if (fallbackRes.ok) {
             const rows = (await fallbackRes.json()) as Array<{ document?: FirestoreDocument }>;
             return rows

@@ -243,6 +243,17 @@ export async function listSessionsByQuiz(
 // PARTICIPANT FEED, REGISTRATION & OFFICIAL RESULTS
 // ============================================================================
 
+const PARTICIPANT_FEED_CACHE_TTL_MS = 60_000;
+const participantFeedCache = new Map<
+  string,
+  { value: ParticipantQuizFeedResponse; expiresAt: number }
+>();
+const inflightParticipantFeeds = new Map<string, Promise<ParticipantQuizFeedResponse>>();
+
+export function invalidateParticipantQuizFeedCache(): void {
+  participantFeedCache.clear();
+}
+
 export async function getParticipantQuizFeed(params: {
   upcomingLimit?: number;
   previousLimit?: number;
@@ -256,7 +267,17 @@ export async function getParticipantQuizFeed(params: {
   const maxFetch = params.seeAllUpcoming || params.seeAllPrevious ? 100 : 30;
   const publicStatuses = ['PUBLISHED', 'READY', 'LIVE', 'PAUSED', 'COMPLETED'];
 
-  try {
+  const cacheKey = `${params.userId ?? 'anon'}:${upcomingLimit}:${previousLimit}:${maxFetch}`;
+  const cached = participantFeedCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
+  const inflight = inflightParticipantFeeds.get(cacheKey);
+  if (inflight) {
+    return inflight;
+  }
+
+  const run = (async (): Promise<ParticipantQuizFeedResponse> => {
     const quizzes = await withIndexFallback(
       async () => {
         const snap = await getDocs(
@@ -371,9 +392,23 @@ export async function getParticipantQuizFeed(params: {
       };
     });
 
-    return buildParticipantQuizFeed(enriched, { upcomingLimit, previousLimit });
+    const result = buildParticipantQuizFeed(enriched, { upcomingLimit, previousLimit });
+    participantFeedCache.set(cacheKey, {
+      value: result,
+      expiresAt: Date.now() + PARTICIPANT_FEED_CACHE_TTL_MS,
+    });
+    return result;
+  })();
+
+  inflightParticipantFeeds.set(cacheKey, run);
+  try {
+    return await run;
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'quizzes');
+  } finally {
+    if (inflightParticipantFeeds.get(cacheKey) === run) {
+      inflightParticipantFeeds.delete(cacheKey);
+    }
   }
 }
 
@@ -392,6 +427,7 @@ export async function registerForQuiz(
     `/api/participant/quizzes/${encodeURIComponent(quizId)}/register`,
     { consent }
   );
+  invalidateParticipantQuizFeedCache();
   return res.registration;
 }
 

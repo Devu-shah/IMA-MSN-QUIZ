@@ -901,9 +901,5 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create, update, delete: if false;
     }
-
-    match /test/{docId} {
-      allow read, write: if false;
-    }
   }
 }

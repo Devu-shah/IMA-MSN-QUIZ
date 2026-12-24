@@ -153,28 +153,6 @@ async function recomputeAndSyncLeaderboard(params: {
         isGraded: true,
       },
     });
-
-    const legacyId = `${lr.sessionId}_${lr.questionId}`;
-    writeOps.push({
-      type: 'set',
-      path: `responses/${legacyId}`,
-      data: stripUndefined({
-        id: legacyId,
-        quizId: quiz.id,
-        sessionId: lr.sessionId,
-        userId: lr.userId,
-        participantId: lr.participantId,
-        questionId: lr.questionId,
-        selectedOriginalOptionIndex: lr.selectedOptionIndex,
-        deliveredAt: lr.releasedAt,
-        answeredAt: lr.submittedAt,
-        responseTimeMs: lr.responseTimeMs,
-        isCorrect: graded.isCorrect,
-        awardedMarks: graded.awardedMarks,
-        ...(lr.idempotencyKey ? { idempotencyKey: lr.idempotencyKey } : {}),
-        updatedAt: now,
-      }) as Record<string, unknown>,
-    });
   }
 
   if (writeOps.length > 0) {
@@ -266,14 +244,11 @@ export async function handleJoinLiveQuiz(params: {
     fullscreenSupported: Boolean(rawDev.fullscreenSupported),
   };
 
-  const [quiz, regSnap, liveSnap, existingSessDocs, myRespDocs] = await Promise.all([
+  const sessionId = `live_${quizId}_${actor.uid}`;
+  const [quiz, regSnap, liveSnap, myRespDocs] = await Promise.all([
     getQuizOrThrow(store, quizId),
     store.getDoc<RegistrationRecord>(`registrations/${quizId}_${actor.uid}`),
     store.getDoc<LiveQuizSessionState>(`live_sessions/${quizId}`),
-    store.queryCollection<QuizSessionRecord>('quiz_sessions', [
-      { field: 'quizId', op: 'EQUAL', value: quizId },
-      { field: 'userId', op: 'EQUAL', value: actor.uid },
-    ]),
     store.queryCollection<WorkerLiveResponse>('live_responses', [
       { field: 'quizId', op: 'EQUAL', value: quizId },
       { field: 'userId', op: 'EQUAL', value: actor.uid },
@@ -297,7 +272,6 @@ export async function handleJoinLiveQuiz(params: {
       ? body.tabInstanceId.trim().slice(0, 80)
       : undefined;
 
-  const sessionId = existingSessDocs[0]?.data.id ?? `live_${quiz.id}_${actor.uid}`;
   const { session, conflictPreviousTabId } = await store.runTransaction(async (tx) => {
     const [sessSnap, txQuizSnap, txProfileSnap] = await Promise.all([
       tx.getDoc<QuizSessionRecord>(`quiz_sessions/${sessionId}`),
@@ -314,6 +288,15 @@ export async function handleJoinLiveQuiz(params: {
       );
       const nextAttemptId = existing.attemptId || genId('att');
       const nextTabId = tabInstanceId ?? existing.activeTabId;
+      const unchangedTab = !tabInstanceId || existing.activeTabId === tabInstanceId;
+      const heartbeatFresh = now - (existing.lastHeartbeatAt ?? existing.lastActiveAt ?? 0) < 30_000;
+
+      if (!isConflict && unchangedTab && heartbeatFresh && existing.attemptId) {
+        return {
+          session: existing,
+          conflictPreviousTabId: null,
+        };
+      }
 
       tx.patch(
         `quiz_sessions/${sessionId}`,
@@ -482,19 +465,7 @@ export async function handleJoinLiveQuiz(params: {
     }
   }
 
-  const intDocs = await store.queryCollection<IntegrityEventRecord>('integrity_events', [
-    { field: 'sessionId', op: 'EQUAL', value: session.id },
-  ]);
-  const intSummary = evaluateIntegritySummary({
-    sessionId: session.id,
-    quizId: quiz.id,
-    participantId: session.participantId,
-    participantName: session.participantName,
-    college: session.college,
-    events: intDocs.map((d) => d.data),
-    policy: quiz.config.integrityPolicy,
-    session,
-  });
+  const resolvedIntegrityRisk: IntegrityRiskLevel = session.integrityRiskLevel ?? 'NORMAL';
 
   return {
     serverNow: now,
@@ -538,7 +509,7 @@ export async function handleJoinLiveQuiz(params: {
     myAnsweredQuestionIds: myResponses.map((r) => r.questionId),
     leaderboard,
     myLeaderboardEntry,
-    integrityRiskLevel: intSummary.riskLevel,
+    integrityRiskLevel: resolvedIntegrityRisk,
     violationCount: session.violationCount ?? 0,
     kickedOut: Boolean(session.kickedOut),
     ...(session.kickedReason ? { kickedReason: session.kickedReason } : {}),
@@ -717,30 +688,11 @@ export async function handleSubmitLiveAnswer(params: {
       ...(idempotencyKey ? { idempotencyKey } : {}),
     };
 
-    const legacyId = `${sessionId}_${questionId}`;
-    const legacyRecord = {
-      id: legacyId,
-      quizId,
-      sessionId,
-      userId: actor.uid,
-      participantId: reg.participantId,
-      questionId,
-      selectedOriginalOptionIndex: selectedOptionIndex,
-      deliveredAt: releasedAt,
-      answeredAt: now,
-      responseTimeMs,
-      isCorrect: graded.isCorrect,
-      awardedMarks: graded.awardedMarks,
-      ...(idempotencyKey ? { idempotencyKey } : {}),
-      updatedAt: now,
-    };
-
     tx.set(
       `live_responses/${respId}`,
       stripUndefined(liveRecord) as unknown as Record<string, unknown>,
       { exists: false }
     );
-    tx.set(`responses/${legacyId}`, stripUndefined(legacyRecord));
 
     return {
       rejected: false as const,
@@ -764,84 +716,9 @@ export async function handleSubmitLiveAnswer(params: {
     return txOutcome.result;
   }
 
-  const [allQuestionsDocs, sessionDocs, intDocs] = await Promise.all([
-    store.queryCollection<QuestionPublic>('questions', [
-      { field: 'quizId', op: 'EQUAL', value: quiz.id },
-    ]),
-    store.queryCollection<QuizSessionRecord>('quiz_sessions', [
-      { field: 'quizId', op: 'EQUAL', value: quizId },
-    ]),
-    store.queryCollection<IntegrityEventRecord>('integrity_events', [
-      { field: 'quizId', op: 'EQUAL', value: quizId },
-    ]),
-  ]);
-  const allQuestions = allQuestionsDocs.map((d) => d.data).sort((a, b) => a.orderIndex - b.orderIndex);
-
-  // Serialized leaderboard recomputation via live_sessions updateTime lock
-  await store.runTransaction(async (tx) => {
-    const lsSnap = await tx.getDoc<LiveQuizSessionState>(`live_sessions/${quizId}`);
-    if (!lsSnap) return;
-
-    const allRespDocs = await store.queryCollection<WorkerLiveResponse>('live_responses', [
-      { field: 'quizId', op: 'EQUAL', value: quizId },
-    ]);
-    const allResponses = allRespDocs.map((d) => d.data);
-    if (!allResponses.some((r) => r.id === respId)) {
-      allResponses.push(txOutcome.liveRecord);
-    }
-
-    const sessions = sessionDocs.map((d) => d.data);
-    const eventsBySession = new Map<string, IntegrityEventRecord[]>();
-    for (const ev of intDocs.map((d) => d.data)) {
-      const arr = eventsBySession.get(ev.sessionId) ?? [];
-      arr.push(ev);
-      eventsBySession.set(ev.sessionId, arr);
-    }
-    const riskByUserId = new Map<string, IntegrityRiskLevel>();
-    for (const s of sessions) {
-      const summary = evaluateIntegritySummary({
-        sessionId: s.id,
-        quizId: quiz.id,
-        quizTitle: quiz.title,
-        participantId: s.participantId,
-        participantName: s.participantName,
-        college: s.college,
-        events: eventsBySession.get(s.id) ?? [],
-        policy: quiz.config.integrityPolicy,
-      });
-      riskByUserId.set(s.userId, summary.riskLevel);
-    }
-
-    const leaderboard = recomputeLiveLeaderboard({
-      quizId,
-      questions: allQuestions,
-      responses: allResponses,
-      scoring: quiz.config.scoring,
-      tieBreakers: quiz.config.tieBreakers,
-      integrityRiskByUserId: riskByUserId,
-      now,
-    });
-
-    const currentQCount = lsSnap.data.currentQuestionId
-      ? allResponses.filter((r) => r.questionId === lsSnap.data.currentQuestionId).length
-      : 0;
-
-    tx.set(`live_leaderboards/${quizId}`, {
-      quizId,
-      updatedAt: now,
-      entries: sanitizeLeaderboardEntriesForParticipants(leaderboard),
-    });
-    tx.patch(
-      `live_sessions/${quizId}`,
-      {
-        leaderboardVersion: (lsSnap.data.leaderboardVersion ?? 0) + 1,
-        submittedCount: currentQCount,
-        updatedAt: now,
-      },
-      { updateTime: lsSnap.updateTime }
-    );
-  });
-
+  // Leaderboard & submittedCount are synchronized in bulk by the host on LOCK_RESPONSES /
+  // AUTO_LOCK_EXPIRED / REVEAL_ANSWER / TOGGLE_LEADERBOARD / NEXT_QUESTION / END_LIVE_QUIZ
+  // to avoid O(N^2) Firestore reads, live_sessions contention, and fan-out storms with 100+ users.
   return txOutcome.result;
 }
 
@@ -1192,9 +1069,16 @@ export async function handleLiveHostAction(params: {
         throw new WorkerHttpError('Active question not found.', 404);
       }
 
-      const respDocs = await store.queryCollection<WorkerLiveResponse>('live_responses', [
-        { field: 'quizId', op: 'EQUAL', value: quiz.id },
-      ]);
+      const wasAlreadyLocked = Boolean(liveState.responsesLocked);
+      const respDocs = await store.queryCollection<WorkerLiveResponse>(
+        'live_responses',
+        wasAlreadyLocked
+          ? [
+              { field: 'quizId', op: 'EQUAL', value: quiz.id },
+              { field: 'questionId', op: 'EQUAL', value: activeQ.id },
+            ]
+          : [{ field: 'quizId', op: 'EQUAL', value: quiz.id }]
+      );
       const rawResponses = respDocs.map((d) => d.data);
       const distribution = computeLiveDistribution(
         rawResponses,
@@ -1209,6 +1093,7 @@ export async function handleLiveHostAction(params: {
         responsesLocked: true,
         answerRevealed: true,
         explanationVisible: showExp,
+        submittedCount: distribution.totalSubmitted,
         revealedAnswerData: {
           questionId: activeQ.id,
           correctOptionIndex: activeQ.correctOptionIndex,
@@ -1234,15 +1119,17 @@ export async function handleLiveHostAction(params: {
           now,
         }),
       ]);
-      await recomputeAndSyncLeaderboard({
-        store,
-        quiz,
-        questionsWithKeys,
-        liveState: nextState,
-        now,
-        forceWrite: true,
-        prefetchedResponses: rawResponses,
-      });
+      if (!wasAlreadyLocked) {
+        await recomputeAndSyncLeaderboard({
+          store,
+          quiz,
+          questionsWithKeys,
+          liveState: nextState,
+          now,
+          forceWrite: true,
+          prefetchedResponses: rawResponses,
+        });
+      }
       return { liveState: nextState };
     }
 

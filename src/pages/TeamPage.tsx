@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight, RefreshCw, Users } from 'lucide-react';
+import { groupTeamMembersBySection } from '../../shared/teamHierarchy';
 import type { TeamMemberRecord } from '../../shared/types';
 import type { AppRoute } from '../hooks/useRouter';
 import { listTeamMembers } from '../services/teamService';
@@ -120,6 +121,8 @@ export function TeamPage({ onNavigate }: TeamPageProps) {
 
   const imaMembers = members.filter((m) => m.group === 'IMA');
   const msnMembers = members.filter((m) => m.group === 'IMA_MSN');
+  const imaSections = groupTeamMembersBySection(imaMembers);
+  const msnSections = groupTeamMembersBySection(msnMembers);
 
   return (
     <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 lg:px-8 space-y-12">
@@ -198,7 +201,7 @@ export function TeamPage({ onNavigate }: TeamPageProps) {
       ) : (
         <div className="space-y-14">
           {imaMembers.length > 0 && (
-            <section className="space-y-6" aria-labelledby="ima-team-heading">
+            <section className="space-y-8" aria-labelledby="ima-team-heading">
               <div className="flex items-end justify-between border-b border-[#111B20]/15 pb-3 dark:border-[#75838A]/30">
                 <div className="space-y-1">
                   <p className="type-eyebrow text-[#0F766E] dark:text-[#66D6CB]">
@@ -214,16 +217,25 @@ export function TeamPage({ onNavigate }: TeamPageProps) {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {imaMembers.map((member, index) => (
-                  <TeamMemberCard key={member.id} member={member} index={index} />
+              <div className="space-y-9">
+                {imaSections.map((section) => (
+                  <div key={section.title} className="space-y-4">
+                    <h3 className="text-xs font-bold tracking-[0.12em] text-[#0F766E] dark:text-[#66D6CB]">
+                      {section.title}
+                    </h3>
+                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                      {section.members.map((member, index) => (
+                        <TeamMemberCard key={member.id} member={member} index={index} />
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             </section>
           )}
 
           {msnMembers.length > 0 && (
-            <section className="space-y-6" aria-labelledby="msn-team-heading">
+            <section className="space-y-8" aria-labelledby="msn-team-heading">
               <div className="flex items-end justify-between border-b border-[#111B20]/15 pb-3 dark:border-[#75838A]/30">
                 <div className="space-y-1">
                   <p className="type-eyebrow text-[#3F6212] dark:text-[#B9D96B]">
@@ -239,9 +251,18 @@ export function TeamPage({ onNavigate }: TeamPageProps) {
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {msnMembers.map((member, index) => (
-                  <TeamMemberCard key={member.id} member={member} index={index} />
+              <div className="space-y-9">
+                {msnSections.map((section) => (
+                  <div key={section.title} className="space-y-4">
+                    <h3 className="text-xs font-bold tracking-[0.12em] text-[#3F6212] dark:text-[#B9D96B]">
+                      {section.title}
+                    </h3>
+                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                      {section.members.map((member, index) => (
+                        <TeamMemberCard key={member.id} member={member} index={index} />
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             </section>

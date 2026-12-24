@@ -33,6 +33,11 @@ import {
   handleSubmitContactMessage,
 } from './handlers/contactHandlers';
 import {
+  handleDeleteTeamMember,
+  handleListPublicTeamMembers,
+  handleSaveTeamMember,
+} from './handlers/teamHandlers';
+import {
   handleControlQuiz,
   handleDecideQuizReport,
   handleGetParticipantResults,
@@ -121,6 +126,9 @@ function matchPath(
   | { handler: 'CONTACT_SUBMIT' }
   | { handler: 'ADMIN_CONTACT_REVIEW'; messageId: string }
   | { handler: 'ADMIN_CONTACT_DELETE'; messageId: string }
+  | { handler: 'TEAM_LIST' }
+  | { handler: 'ADMIN_TEAM_SAVE' }
+  | { handler: 'ADMIN_TEAM_DELETE'; memberId: string }
   | null {
   const normalized = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 
@@ -236,6 +244,22 @@ function matchPath(
     };
   }
 
+  if (normalized === '/api/team' && method === 'GET') {
+    return { handler: 'TEAM_LIST' };
+  }
+
+  if (normalized === '/api/admin/team' && method === 'POST') {
+    return { handler: 'ADMIN_TEAM_SAVE' };
+  }
+
+  const adminTeamDelete = /^\/api\/admin\/team\/([^/]+)\/delete$/.exec(normalized);
+  if (adminTeamDelete && method === 'POST') {
+    return {
+      handler: 'ADMIN_TEAM_DELETE',
+      memberId: decodeURIComponent(adminTeamDelete[1]),
+    };
+  }
+
   return null;
 }
 
@@ -340,6 +364,14 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
       const store = deps?.storeFactory
         ? deps.storeFactory(env)
         : createFirestoreRestStore(env, deps?.fetchFn);
+
+      if (route.handler === 'TEAM_LIST') {
+        const data = await handleListPublicTeamMembers({ store });
+        return jsonResponse(data, 200, {
+          ...corsHeaders,
+          'Cache-Control': 'public, max-age=120, s-maxage=300',
+        });
+      }
 
       if (route.handler === 'CONTACT_SUBMIT') {
         let optionalActor: AuthenticatedActor | null = null;
@@ -529,6 +561,25 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
             store,
             actor,
             messageId: route.messageId,
+            now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'ADMIN_TEAM_SAVE': {
+          const body = await readJsonBody(request);
+          const data = await handleSaveTeamMember({
+            store,
+            actor,
+            body,
+            now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'ADMIN_TEAM_DELETE': {
+          const data = await handleDeleteTeamMember({
+            store,
+            actor,
+            memberId: route.memberId,
             now,
           });
           return jsonResponse(data, 200, corsHeaders);

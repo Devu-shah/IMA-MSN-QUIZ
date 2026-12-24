@@ -1,0 +1,328 @@
+import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
+import test from 'node:test';
+import { getTeamHierarchyRank, groupTeamMembersBySection, sortTeamMembersByHierarchy } from '../../shared/teamHierarchy';
+import type { TeamMemberRecord, UserRecord } from '../../shared/types';
+import { bytesToBase64Url } from '../src/auth/firebaseAuth';
+import { createWorkerFetchHandler } from '../src/router';
+import type { WorkerEnv } from '../src/types';
+import { MockFirestoreStore } from './mockStore';
+
+const PROJECT_ID = 'ima-msn-national';
+const DATABASE_ID = 'ai-studio-imamsnnationalco-8676cee7-b2d6-4360-a0ce-bbae1ccf5204';
+const ENV: WorkerEnv = {
+  FIREBASE_PROJECT_ID: PROJECT_ID,
+  FIREBASE_DATABASE_ID: DATABASE_ID,
+  ALLOWED_ORIGINS: 'https://ima-msn-national.web.app',
+};
+
+async function createRsaPair() {
+  return webcrypto.subtle.generateKey(
+    {
+      name: 'RSASSA-PKCS1-v1_5',
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: 'SHA-256',
+    },
+    true,
+    ['sign', 'verify']
+  );
+}
+
+async function mintToken(privateKey: CryptoKey, uid: string, email: string, nowSec: number) {
+  const enc = new TextEncoder();
+  const h = bytesToBase64Url(enc.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'k1' })));
+  const p = bytesToBase64Url(
+    enc.encode(
+      JSON.stringify({
+        iss: `https://securetoken.google.com/${PROJECT_ID}`,
+        aud: PROJECT_ID,
+        sub: uid,
+        email,
+        email_verified: true,
+        auth_time: nowSec - 10,
+        iat: nowSec - 10,
+        exp: nowSec + 3600,
+      })
+    )
+  );
+  const sig = await webcrypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, enc.encode(`${h}.${p}`));
+  return `${h}.${p}.${bytesToBase64Url(new Uint8Array(sig))}`;
+}
+
+test('sortTeamMembersByHierarchy orders IMA office bearers accurately', () => {
+  const sample: TeamMemberRecord[] = [
+    {
+      id: 'm1',
+      name: 'Dr. Joint Sec B',
+      designation: 'Hony. Joint Secretary',
+      group: 'IMA',
+      orderIndex: 2,
+      updatedBy: 'Admin',
+      updatedAt: 1,
+      createdAt: 1,
+    },
+    {
+      id: 'm2',
+      name: 'Dr. Asst Sec',
+      designation: 'Hony. Assistant Secretary',
+      group: 'IMA',
+      orderIndex: 0,
+      updatedBy: 'Admin',
+      updatedAt: 1,
+      createdAt: 1,
+    },
+    {
+      id: 'm3',
+      name: 'Dr. VP',
+      designation: 'National Vice President',
+      group: 'IMA',
+      orderIndex: 0,
+      updatedBy: 'Admin',
+      updatedAt: 1,
+      createdAt: 1,
+    },
+    {
+      id: 'm4',
+      name: 'Dr. Sec Gen',
+      designation: 'Hony. Secretary General',
+      group: 'IMA',
+      orderIndex: 0,
+      updatedBy: 'Admin',
+      updatedAt: 1,
+      createdAt: 1,
+    },
+    {
+      id: 'm5',
+      name: 'Dr. Finance',
+      designation: 'Hony. Finance Secretary',
+      group: 'IMA',
+      orderIndex: 0,
+      updatedBy: 'Admin',
+      updatedAt: 1,
+      createdAt: 1,
+    },
+    {
+      id: 'm6',
+      name: 'Dr. President',
+      designation: 'National President',
+      group: 'IMA',
+      orderIndex: 99,
+      updatedBy: 'Admin',
+      updatedAt: 1,
+      createdAt: 1,
+    },
+    {
+      id: 'm7',
+      name: 'Dr. Joint Sec A',
+      designation: 'Hony. Joint Secretary',
+      group: 'IMA',
+      orderIndex: 1,
+      updatedBy: 'Admin',
+      updatedAt: 1,
+      createdAt: 1,
+    },
+    {
+      id: 'm8',
+      name: 'Dr. Past Pres',
+      designation: 'Immediate Past National President',
+      group: 'IMA',
+      orderIndex: 0,
+      updatedBy: 'Admin',
+      updatedAt: 1,
+      createdAt: 1,
+    },
+    {
+      id: 'm9',
+      name: 'Dr. Pres Elect',
+      designation: 'National President-Elect',
+      group: 'IMA',
+      orderIndex: 0,
+      updatedBy: 'Admin',
+      updatedAt: 1,
+      createdAt: 1,
+    },
+  ];
+
+  const sorted = sortTeamMembersByHierarchy(sample);
+  assert.deepEqual(
+    sorted.map((m) => m.id),
+    ['m6', 'm8', 'm9', 'm3', 'm4', 'm5', 'm7', 'm1', 'm2']
+  );
+
+  // Specific multi-word titles must not be misclassified by generic substrings
+  assert.ok(getTeamHierarchyRank('Immediate Past President') > getTeamHierarchyRank('National President'));
+  assert.ok(getTeamHierarchyRank('National Vice President') > getTeamHierarchyRank('National President-Elect'));
+  assert.ok(getTeamHierarchyRank('Hony. Joint Finance Secretary') > getTeamHierarchyRank('Hony. Joint Secretary'));
+
+  const sections = groupTeamMembersBySection(sorted);
+  assert.equal(sections[0].title, 'PRESIDENT & EXECUTIVE LEADERSHIP');
+  assert.equal(sections[1].title, 'SECRETARIAT & FINANCE');
+});
+
+test('GET /api/team is publicly readable without login and Admin team routes enforce RBAC & photo URL validation', async () => {
+  const now = 1_750_000_000_000;
+  const nowSec = Math.floor(now / 1000);
+  const store = new MockFirestoreStore();
+  const keys = await createRsaPair();
+
+  const adminUser: UserRecord = {
+    id: 'uid_admin',
+    uid: 'uid_admin',
+    email: 'admin@imamsn.org',
+    fullName: 'National Admin',
+    role: 'ADMIN',
+    passwordHash: 'h',
+    passwordSalt: 's',
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const studentUser: UserRecord = {
+    id: 'uid_student',
+    uid: 'uid_student',
+    email: 'student@med.edu',
+    fullName: 'Student Member',
+    role: 'PARTICIPANT',
+    passwordHash: 'h',
+    passwordSalt: 's',
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  store.seedDoc('users/uid_admin', adminUser as unknown as Record<string, unknown>);
+  store.seedDoc('users/uid_student', studentUser as unknown as Record<string, unknown>);
+
+  const adminToken = await mintToken(keys.privateKey, 'uid_admin', adminUser.email, nowSec);
+  const studentToken = await mintToken(keys.privateKey, 'uid_student', studentUser.email, nowSec);
+
+  const handler = createWorkerFetchHandler({
+    storeFactory: () => store,
+    resolvePublicKey: async () => keys.publicKey,
+    nowFn: () => now,
+  });
+
+  // 1) Unauthenticated visitor can read empty public team directory
+  const emptyRes = await handler(
+    new Request('https://worker.example/api/team', {
+      method: 'GET',
+      headers: { Origin: 'https://ima-msn-national.web.app' },
+    }),
+    ENV
+  );
+  assert.equal(emptyRes.status, 200);
+  assert.equal(emptyRes.headers.get('Cache-Control'), 'public, max-age=120, s-maxage=300');
+  assert.deepEqual(await emptyRes.json(), { members: [] });
+
+  // 2) Unauthenticated / participant writes are blocked
+  const unauthSave = await handler(
+    new Request('https://worker.example/api/admin/team', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Hacker', designation: 'President', group: 'IMA' }),
+    }),
+    ENV
+  );
+  assert.equal(unauthSave.status, 401);
+
+  const studentSave = await handler(
+    new Request('https://worker.example/api/admin/team', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${studentToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ name: 'Student', designation: 'President', group: 'IMA' }),
+    }),
+    ENV
+  );
+  assert.equal(studentSave.status, 403);
+
+  // 3) Admin rejects unsafe photo URL
+  const badPhotoRes = await handler(
+    new Request('https://worker.example/api/admin/team', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: 'Dr. Test',
+        designation: 'National President',
+        group: 'IMA',
+        photoUrl: 'javascript:alert(1)',
+      }),
+    }),
+    ENV
+  );
+  assert.equal(badPhotoRes.status, 400);
+
+  // 4) Admin adds Joint Secretary, President, and Vice President out of order
+  const save = async (payload: Record<string, unknown>) =>
+    handler(
+      new Request('https://worker.example/api/admin/team', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      }),
+      ENV
+    );
+
+  assert.equal(
+    (await save({ name: 'Dr. Jt Sec', designation: 'Hony. Joint Secretary', group: 'IMA' })).status,
+    200
+  );
+  const presRes = await save({
+    name: 'Dr. Pres',
+    designation: 'National President',
+    group: 'IMA',
+    photoUrl: 'https://example.org/president.jpg',
+    state: 'Gujarat',
+  });
+  assert.equal(presRes.status, 200);
+  const presBody = (await presRes.json()) as { member: TeamMemberRecord };
+  assert.equal(presBody.member.photoUrl, 'https://example.org/president.jpg');
+
+  assert.equal(
+    (await save({ name: 'Dr. VP', designation: 'National Vice President', group: 'IMA' })).status,
+    200
+  );
+
+  // 5) Unauthenticated GET /api/team returns them in official IMA hierarchy order
+  const listRes = await handler(new Request('https://worker.example/api/team', { method: 'GET' }), ENV);
+  assert.equal(listRes.status, 200);
+  const listBody = (await listRes.json()) as { members: TeamMemberRecord[] };
+  assert.deepEqual(
+    listBody.members.map((m) => m.name),
+    ['Dr. Pres', 'Dr. VP', 'Dr. Jt Sec']
+  );
+
+  // 6) Admin delete removes member and logs audit; non-admin delete is 403
+  const studentDel = await handler(
+    new Request(`https://worker.example/api/admin/team/${presBody.member.id}/delete`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${studentToken}` },
+    }),
+    ENV
+  );
+  assert.equal(studentDel.status, 403);
+
+  const adminDel = await handler(
+    new Request(`https://worker.example/api/admin/team/${presBody.member.id}/delete`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    }),
+    ENV
+  );
+  assert.equal(adminDel.status, 200);
+
+  const afterDel = await handler(new Request('https://worker.example/api/team', { method: 'GET' }), ENV);
+  const afterDelBody = (await afterDel.json()) as { members: TeamMemberRecord[] };
+  assert.deepEqual(
+    afterDelBody.members.map((m) => m.name),
+    ['Dr. VP', 'Dr. Jt Sec']
+  );
+});

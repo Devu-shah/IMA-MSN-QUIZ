@@ -123,6 +123,21 @@ export function workerGet<T>(path: string): Promise<T> {
   return promise;
 }
 
+export function workerPublicGet<T>(path: string): Promise<T> {
+  const key = `pub:${path.startsWith('/') ? path : `/${path}`}`;
+  const pending = inFlightGets.get(key);
+  if (pending) {
+    return pending as Promise<T>;
+  }
+  const promise = requestWorker<T>('GET', path, undefined, { requireAuth: false }).finally(() => {
+    if (inFlightGets.get(key) === promise) {
+      inFlightGets.delete(key);
+    }
+  });
+  inFlightGets.set(key, promise);
+  return promise;
+}
+
 export function workerPost<T>(path: string, body?: Record<string, unknown>): Promise<T> {
   return requestWorker<T>('POST', path, body, { requireAuth: true });
 }

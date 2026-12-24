@@ -527,17 +527,23 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
       setLastSyncError(err instanceof Error ? err.message : 'Unable to sync live quiz state.');
     };
 
-    const unsubs = [
-      onSnapshot(
-        doc(db, 'quizzes', quizId),
-        (snap) => {
-          if (snap.exists()) {
+    // Fetch static quiz metadata once only if join snapshot didn't supply it;
+    // real-time status/stage/pause/end updates arrive via live_sessions/{quizId}
+    // to prevent 100x fan-out storms when participants join and update counters.
+    if (!baseSeed?.quiz) {
+      void getDoc(doc(db, 'quizzes', quizId))
+        .then((snap) => {
+          if (!cancelled && snap.exists()) {
             quizEvent = snap.data() as QuizEvent;
             rebuildParticipantSnapshot();
           }
-        },
-        onError
-      ),
+        })
+        .catch(() => {
+          // Non-blocking fallback
+        });
+    }
+
+    const unsubs = [
       onSnapshot(
         doc(db, 'live_sessions', quizId),
         async (snap) => {
@@ -590,7 +596,7 @@ export function useLiveQuizSync<T extends LiveHostSnapshot | LiveParticipantSnap
           collection(db, 'live_responses'),
           where('quizId', '==', quizId),
           where('userId', '==', user.uid ?? user.id),
-          limit(500)
+          limit(150)
         ),
         (snap) => {
           myResponses = snap.docs.map((d) => d.data() as SparkLiveResponse);

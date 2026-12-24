@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Edit3, Plus, RefreshCw, Trash2, Users, X } from 'lucide-react';
 import { parseAndValidateFlyerUrl } from '../../../shared/flyerUrl';
+import {
+  IMA_DESIGNATION_PRESETS,
+  IMA_MSN_DESIGNATION_PRESETS,
+  getTeamHierarchyTier,
+  sortTeamMembersByHierarchy,
+} from '../../../shared/teamHierarchy';
 import type { PublicUser, TeamGroup, TeamMemberRecord } from '../../../shared/types';
 import { ApiError } from '../../lib/api';
 import { deleteTeamMember, listTeamMembers, saveTeamMember } from '../../services/teamService';
@@ -154,7 +160,12 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
     }
   };
 
-  const filtered = members.filter((m) => (groupFilter === 'ALL' ? true : m.group === groupFilter));
+  const filtered = sortTeamMembersByHierarchy(
+    members.filter((m) => (groupFilter === 'ALL' ? true : m.group === groupFilter))
+  );
+  const designationPresets =
+    form?.group === 'IMA' ? IMA_DESIGNATION_PRESETS : IMA_MSN_DESIGNATION_PRESETS;
+  const formTier = form ? getTeamHierarchyTier(form.designation, form.group) : null;
   const inputClass =
     'mt-1 w-full min-h-[42px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3 text-sm text-[#111B20] placeholder:text-[#5A6870] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/35 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:placeholder:text-[#93A0A6] dark:focus:border-[#66D6CB]';
 
@@ -166,8 +177,10 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
             IMA &amp; IMA MSN Team Directory
           </h2>
           <p className="text-xs text-[#5A6870] dark:text-[#93A0A6]">
-            Manage names, designations, photos (HTTPS or Google Drive links), and order shown on
-            the public Team page.
+            Stored securely via the server-side directory so anyone can view the Team page without
+            logging in. Members auto-order by official IMA hierarchy (President → Vice President →
+            Secretary General → Finance Secretary → Joint Secretaries → Assistant Secretaries →
+            Conveners → Members).
           </p>
         </div>
 
@@ -236,17 +249,28 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
             </label>
 
             <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
-              Designation / Role *
+              Post / Designation *
               <input
                 type="text"
                 required
                 minLength={2}
                 maxLength={120}
+                list="team-designation-presets"
                 value={form.designation}
                 onChange={(e) => setForm({ ...form, designation: e.target.value })}
-                placeholder="e.g., National Convener"
+                placeholder="e.g., National President"
                 className={inputClass}
               />
+              <datalist id="team-designation-presets">
+                {designationPresets.map((preset) => (
+                  <option key={preset} value={preset} />
+                ))}
+              </datalist>
+              {formTier && form.designation.trim() && (
+                <span className="mt-1 block text-[11px] font-normal text-[#0F766E] dark:text-[#66D6CB]">
+                  Hierarchy placement: {formTier.label}
+                </span>
+              )}
             </label>
 
             <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
@@ -286,7 +310,7 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
             </label>
 
             <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
-              Display Order
+              Tie-Breaker Order (within same post)
               <input
                 type="number"
                 min={0}
@@ -435,7 +459,8 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
                     {member.designation}
                   </p>
                   <p className="text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
-                    {member.group === 'IMA' ? 'IMA' : 'IMA MSN'} · Order #{member.orderIndex}
+                    {member.group === 'IMA' ? 'IMA' : 'IMA MSN'} ·{' '}
+                    {getTeamHierarchyTier(member.designation, member.group).label}
                     {member.state ? ` · ${member.state}` : ''}
                   </p>
                 </div>

@@ -366,6 +366,70 @@
         "timestamp": { "type": "number" }
       },
       "required": ["id", "actorId", "actorRole", "action", "targetType", "targetId", "summary", "timestamp"]
+    },
+    "QuizAppeal": {
+      "title": "QuizAppeal",
+      "description": "Reinstatement appeal submitted by a participant removed after 3 rule violations; deleted when quiz ends while violator names stay retained on the quiz.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quizTitle": { "type": "string", "maxLength": 300 },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantId": { "type": "string", "maxLength": 64 },
+        "participantName": { "type": "string", "maxLength": 200 },
+        "college": { "type": "string", "maxLength": 250 },
+        "violationCount": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "reviewedBy": { "type": "string", "maxLength": 300 },
+        "reviewedByName": { "type": "string", "maxLength": 200 },
+        "reviewNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "quizId", "sessionId", "userId", "status", "createdAt", "updatedAt"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Publicly readable IMA and IMA MSN leadership directory entry (no PII); writes restricted to Admin via Worker API.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "group": { "type": "string", "enum": ["IMA", "IMA_MSN"] },
+        "photoUrl": { "type": "string", "maxLength": 1000, "pattern": "^https://.*" },
+        "fallbackPhotoUrl": { "type": "string", "maxLength": 1000, "pattern": "^https://.*" },
+        "state": { "type": "string", "maxLength": 100 },
+        "college": { "type": "string", "maxLength": 250 },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "orderIndex": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "name", "designation", "group", "orderIndex", "createdAt", "updatedAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Support inquiry submitted via Contact Us page; written exclusively by Worker and readable only by Admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "category": { "type": "string", "maxLength": 80 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 3000 },
+        "status": { "type": "string", "enum": ["OPEN", "IN_REVIEW", "RESOLVED"] },
+        "reviewedBy": { "type": "string", "maxLength": 300 },
+        "reviewNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "name", "email", "category", "message", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -440,6 +504,18 @@
     "/audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Immutable admin and host action audit trail."
+    },
+    "/quiz_appeals/{appealId}": {
+      "schema": { "$ref": "#/entities/QuizAppeal" },
+      "description": "Rule-violation reinstatement appeals managed via Cloudflare Worker; cleaned up when a quiz ends."
+    },
+    "/team_members/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Publicly readable IMA and IMA MSN leadership directory ordered by hierarchy."
+    },
+    "/contact_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Contact Us support inquiries written by Cloudflare Worker and reviewed by Admins."
     }
   }
 }

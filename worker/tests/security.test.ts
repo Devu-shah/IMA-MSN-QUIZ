@@ -1350,10 +1350,13 @@ test('7. Readiness Health Endpoint (/api/health/ready)', async () => {
       code: 'FIRESTORE_READINESS_FAILED',
       error: 'Firestore readiness check failed.',
     });
+    const expectedRedactedLog = '[health-ready] {"code":"FIRESTORE_READINESS_FAILED","status":503}';
+    assert.deepEqual(loggedLines, [expectedRedactedLog]);
     const combinedOutput = `${failQueryText}\n${loggedLines.join('\n')}`;
     assert.equal(combinedOutput.includes('ya29.'), false);
     assert.equal(combinedOutput.includes('PRIVATE KEY'), false);
-    assert.equal(combinedOutput.includes('gserviceaccount.com'), false);
+    assert.equal(combinedOutput.includes('firebase-adminsdk'), false);
+    assert.equal(combinedOutput.includes(sensitiveError), false);
     assert.equal(combinedOutput.includes(healthSecret), false);
   } finally {
     console.error = origConsoleError;
@@ -1452,7 +1455,7 @@ test('8. Google OAuth2 RS256 Signing, Firestore REST Endpoint & Diagnostic Class
       );
     }
 
-    if (url.startsWith('https://firestore.googleapis.com/')) {
+    if (new URL(url).origin === 'https://firestore.googleapis.com') {
       firestoreCalls += 1;
       observedFirestoreUrl = url;
       observedBearer = String((init?.headers as Record<string, string>)?.Authorization ?? '');

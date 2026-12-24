@@ -29,6 +29,7 @@ import type {
   IntegrityEventType,
   IntegrityReviewStatus,
   IntegritySummary,
+  PaginatedResponse,
   PublicUser,
   QuizAppealRecord,
   QuizEvent,
@@ -41,6 +42,7 @@ import {
   assertQuizMasterOrAdminAccess,
   getDbOrThrow,
   getQuizByIdOrThrow,
+  paginateArray,
   withIndexFallback,
 } from './firestoreCore';
 
@@ -432,62 +434,109 @@ export async function getMyQuizAppeal(
   }
 }
 
-export async function listQuizAppeals(
-  quizId: string,
-  maxLimit = 100
-): Promise<QuizAppealRecord[]> {
+export async function listQuizAppealsPage(options: {
+  quizId: string;
+  limit?: number;
+  cursor?: string | null;
+}): Promise<PaginatedResponse<QuizAppealRecord>> {
   const db = getDbOrThrow();
+  const pageLimit = Math.max(1, Math.min(100, options.limit ?? 20));
+  const cursor = options.cursor ?? null;
+
   try {
-    return await withIndexFallback(
+    return await withIndexFallback<PaginatedResponse<QuizAppealRecord>>(
       async () => {
-        const snap = await getDocs(
-          query(
-            collection(db, 'quiz_appeals'),
-            where('quizId', '==', quizId),
-            orderBy('createdAt', 'desc'),
-            limit(maxLimit)
-          )
+        let q: Query<DocumentData> = query(
+          collection(db, 'quiz_appeals'),
+          where('quizId', '==', options.quizId),
+          orderBy('createdAt', 'desc'),
+          orderBy(documentId(), 'desc')
         );
-        return snap.docs.map((d) => d.data() as QuizAppealRecord);
+        if (cursor) {
+          const cursorDoc = await getDoc(doc(db, 'quiz_appeals', cursor));
+          if (cursorDoc.exists()) {
+            q = query(q, startAfter(cursorDoc));
+          }
+        }
+        const snap = await getDocs(query(q, limit(pageLimit + 1)));
+        const hasMore = snap.docs.length > pageLimit;
+        const items = snap.docs.slice(0, pageLimit).map((d) => d.data() as QuizAppealRecord);
+        return {
+          items,
+          nextCursor: hasMore && items.length > 0 ? items[items.length - 1].id : null,
+          hasMore,
+        };
       },
       async () => {
         const snap = await getDocs(
-          query(collection(db, 'quiz_appeals'), where('quizId', '==', quizId), limit(maxLimit))
+          query(collection(db, 'quiz_appeals'), where('quizId', '==', options.quizId), limit(200))
         );
-        return snap.docs
+        const sorted = snap.docs
           .map((d) => d.data() as QuizAppealRecord)
-          .sort((a, b) => b.createdAt - a.createdAt);
+          .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
+        return paginateArray(sorted, pageLimit, cursor);
       }
     );
   } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, `quiz_appeals?quizId=${quizId}`);
+    handleFirestoreError(err, OperationType.LIST, `quiz_appeals?quizId=${options.quizId}`);
   }
 }
 
-export async function listAdminAppeals(maxLimit = 100): Promise<QuizAppealRecord[]> {
+export async function listQuizAppeals(
+  quizId: string,
+  maxLimit = 20
+): Promise<QuizAppealRecord[]> {
+  const page = await listQuizAppealsPage({ quizId, limit: maxLimit });
+  return page.items;
+}
+
+export async function listAdminAppealsPage(options?: {
+  limit?: number;
+  cursor?: string | null;
+}): Promise<PaginatedResponse<QuizAppealRecord>> {
   const db = getDbOrThrow();
+  const pageLimit = Math.max(1, Math.min(100, options?.limit ?? 20));
+  const cursor = options?.cursor ?? null;
+
   try {
-    return await withIndexFallback(
+    return await withIndexFallback<PaginatedResponse<QuizAppealRecord>>(
       async () => {
-        const snap = await getDocs(
-          query(
-            collection(db, 'quiz_appeals'),
-            orderBy('createdAt', 'desc'),
-            limit(maxLimit)
-          )
+        let q: Query<DocumentData> = query(
+          collection(db, 'quiz_appeals'),
+          orderBy('createdAt', 'desc'),
+          orderBy(documentId(), 'desc')
         );
-        return snap.docs.map((d) => d.data() as QuizAppealRecord);
+        if (cursor) {
+          const cursorDoc = await getDoc(doc(db, 'quiz_appeals', cursor));
+          if (cursorDoc.exists()) {
+            q = query(q, startAfter(cursorDoc));
+          }
+        }
+        const snap = await getDocs(query(q, limit(pageLimit + 1)));
+        const hasMore = snap.docs.length > pageLimit;
+        const items = snap.docs.slice(0, pageLimit).map((d) => d.data() as QuizAppealRecord);
+        return {
+          items,
+          nextCursor: hasMore && items.length > 0 ? items[items.length - 1].id : null,
+          hasMore,
+        };
       },
       async () => {
-        const snap = await getDocs(query(collection(db, 'quiz_appeals'), limit(maxLimit)));
-        return snap.docs
+        const snap = await getDocs(query(collection(db, 'quiz_appeals'), limit(200)));
+        const sorted = snap.docs
           .map((d) => d.data() as QuizAppealRecord)
-          .sort((a, b) => b.createdAt - a.createdAt);
+          .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
+        return paginateArray(sorted, pageLimit, cursor);
       }
     );
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'quiz_appeals');
   }
+}
+
+export async function listAdminAppeals(maxLimit = 20): Promise<QuizAppealRecord[]> {
+  const page = await listAdminAppealsPage({ limit: maxLimit });
+  return page.items;
 }
 
 export function exportIntegrityReportCsv(summaries: IntegritySummary[], quizLabel?: string): void {

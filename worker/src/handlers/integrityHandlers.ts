@@ -109,6 +109,8 @@ function computeRiskLevelFromScore(
   return 'NORMAL';
 }
 
+const FORBIDDEN_METADATA_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function sanitizeIntegrityMetadata(
   raw: unknown
 ): Record<string, string | number | boolean | null> {
@@ -118,15 +120,24 @@ export function sanitizeIntegrityMetadata(
   }
   for (const [rawKey, val] of Object.entries(raw as Record<string, unknown>).slice(0, 12)) {
     const key = rawKey.trim().slice(0, 48);
-    if (!key) continue;
+    if (!key || FORBIDDEN_METADATA_KEYS.has(key)) continue;
+    let nextVal: string | number | boolean | null | undefined;
     if (typeof val === 'string') {
-      sanitized[key] = val.slice(0, 120);
+      nextVal = val.slice(0, 120);
     } else if (typeof val === 'number' && Number.isFinite(val)) {
-      sanitized[key] = val;
+      nextVal = val;
     } else if (typeof val === 'boolean') {
-      sanitized[key] = val;
+      nextVal = val;
     } else if (val === null) {
-      sanitized[key] = null;
+      nextVal = null;
+    }
+    if (nextVal !== undefined) {
+      Object.defineProperty(sanitized, key, {
+        value: nextVal,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
     }
   }
   return sanitized;

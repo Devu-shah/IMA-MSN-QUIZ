@@ -6,15 +6,20 @@
 import {
   collection,
   doc,
+  documentId,
   getCountFromServer,
   getDoc,
+  getDocs,
+  query,
   setDoc,
+  where,
   writeBatch,
   type CollectionReference,
   type DocumentData,
   type DocumentReference,
   type Firestore,
   type Query,
+  type WriteBatch,
 } from 'firebase/firestore';
 import type {
   AuditLogRecord,
@@ -142,9 +147,38 @@ export async function safeCountQuery(q: Query<DocumentData>): Promise<number> {
   return snap.data().count;
 }
 
+export async function fetchDocsByIds<T>(
+  db: Firestore,
+  collectionName: string,
+  ids: string[]
+): Promise<Map<string, T>> {
+  const uniqueIds = Array.from(new Set(ids.filter((id) => typeof id === 'string' && id.trim())));
+  const result = new Map<string, T>();
+  if (uniqueIds.length === 0) return result;
+
+  const CHUNK_SIZE = 30;
+  const chunks: string[][] = [];
+  for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+    chunks.push(uniqueIds.slice(i, i + CHUNK_SIZE));
+  }
+
+  const snaps = await Promise.all(
+    chunks.map((chunk) =>
+      getDocs(query(collection(db, collectionName), where(documentId(), 'in', chunk)))
+    )
+  );
+  for (const snap of snaps) {
+    for (const d of snap.docs) {
+      result.set(d.id, d.data() as T);
+    }
+  }
+  return result;
+}
+
 export async function commitSetsInBatches(
   db: Firestore,
-  entries: Array<{ ref: DocumentReference<DocumentData>; data: DocumentData }>
+  entries: Array<{ ref: DocumentReference<DocumentData>; data: DocumentData }>,
+  options?: { onLastBatch?: (batch: WriteBatch) => void }
 ): Promise<void> {
   const CHUNK = 400;
   for (let i = 0; i < entries.length; i += CHUNK) {
@@ -152,19 +186,26 @@ export async function commitSetsInBatches(
     for (const entry of entries.slice(i, i + CHUNK)) {
       batch.set(entry.ref, stripUndefined(entry.data));
     }
+    if (i + CHUNK >= entries.length && options?.onLastBatch) {
+      options.onLastBatch(batch);
+    }
     await batch.commit();
   }
 }
 
 export async function deleteDocsInBatches(
   db: Firestore,
-  refs: Array<DocumentReference<DocumentData>>
+  refs: Array<DocumentReference<DocumentData>>,
+  options?: { onLastBatch?: (batch: WriteBatch) => void }
 ): Promise<void> {
   const CHUNK = 400;
   for (let i = 0; i < refs.length; i += CHUNK) {
     const batch = writeBatch(db);
     for (const ref of refs.slice(i, i + CHUNK)) {
       batch.delete(ref);
+    }
+    if (i + CHUNK >= refs.length && options?.onLastBatch) {
+      options.onLastBatch(batch);
     }
     await batch.commit();
   }

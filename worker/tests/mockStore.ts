@@ -19,11 +19,53 @@ interface StoredEntry {
   updateTime: string;
 }
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function assertSafeKey(key: string): void {
+  if (!key || FORBIDDEN_KEYS.has(key)) {
+    throw new WorkerHttpError(`Disallowed object property key: ${String(key)}`, 400);
+  }
+}
+
+function setOwnProp(target: Record<string, unknown>, key: string, value: unknown): void {
+  assertSafeKey(key);
+  Object.defineProperty(target, key, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+function sanitizeClone<T>(input: T): T {
+  const cloned = structuredClone(input);
+  const strip = (value: unknown): unknown => {
+    if (value === null || typeof value !== 'object') return value;
+    if (Array.isArray(value)) {
+      return value.map((item) => strip(item));
+    }
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (FORBIDDEN_KEYS.has(k)) continue;
+      Object.defineProperty(clean, k, {
+        value: strip(v),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
+    return clean;
+  };
+  return strip(cloned) as T;
+}
+
 function getNestedValue(obj: Record<string, unknown>, fieldPath: string): unknown {
   const parts = fieldPath.split('.');
   let cur: unknown = obj;
   for (const part of parts) {
+    if (FORBIDDEN_KEYS.has(part)) return undefined;
     if (cur === null || typeof cur !== 'object') return undefined;
+    if (!Object.prototype.hasOwnProperty.call(cur, part)) return undefined;
     cur = (cur as Record<string, unknown>)[part];
   }
   return cur;
@@ -31,15 +73,23 @@ function getNestedValue(obj: Record<string, unknown>, fieldPath: string): unknow
 
 function setNestedValue(obj: Record<string, unknown>, fieldPath: string, value: unknown): void {
   const parts = fieldPath.split('.');
+  for (const part of parts) {
+    assertSafeKey(part);
+  }
   let cur: Record<string, unknown> = obj;
   for (let i = 0; i < parts.length - 1; i += 1) {
     const key = parts[i];
-    if (!cur[key] || typeof cur[key] !== 'object' || Array.isArray(cur[key])) {
-      cur[key] = {};
+    const hasOwn = Object.prototype.hasOwnProperty.call(cur, key);
+    const existing = hasOwn ? cur[key] : undefined;
+    if (!existing || typeof existing !== 'object' || Array.isArray(existing)) {
+      const next: Record<string, unknown> = {};
+      setOwnProp(cur, key, next);
+      cur = next;
+    } else {
+      cur = existing as Record<string, unknown>;
     }
-    cur = cur[key] as Record<string, unknown>;
   }
-  cur[parts[parts.length - 1]] = value;
+  setOwnProp(cur, parts[parts.length - 1], sanitizeClone(value));
 }
 
 function docIdFromPath(path: string): string {
@@ -92,7 +142,7 @@ export class MockFirestoreStore implements FirestoreStore {
 
     if (op.type === 'set') {
       this.docs.set(op.path, {
-        data: structuredClone(op.data),
+        data: sanitizeClone(op.data),
         updateTime: nextVersion,
       });
       return;
@@ -100,12 +150,12 @@ export class MockFirestoreStore implements FirestoreStore {
 
     // patch
     const current = this.docs.get(op.path);
-    const merged = current ? structuredClone(current.data) : {};
+    const merged = current ? sanitizeClone(current.data) : {};
     for (const [k, v] of Object.entries(op.data)) {
       if (k.includes('.')) {
-        setNestedValue(merged, k, structuredClone(v));
+        setNestedValue(merged, k, v);
       } else {
-        merged[k] = structuredClone(v);
+        setOwnProp(merged, k, sanitizeClone(v));
       }
     }
     this.docs.set(op.path, {

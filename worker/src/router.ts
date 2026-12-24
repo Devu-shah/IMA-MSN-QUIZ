@@ -28,6 +28,11 @@ import {
   handleSubmitLiveAnswer,
 } from './handlers/liveHandlers';
 import {
+  handleDeleteContactMessage,
+  handleReviewContactMessage,
+  handleSubmitContactMessage,
+} from './handlers/contactHandlers';
+import {
   handleControlQuiz,
   handleDecideQuizReport,
   handleGetParticipantResults,
@@ -35,7 +40,7 @@ import {
   handleRegisterForQuiz,
 } from './handlers/resultsAndCatalogHandlers';
 import { assertAllowedOrigin, resolveCorsHeaders } from './middleware/cors';
-import type { FirestoreStore, WorkerEnv } from './types';
+import type { AuthenticatedActor, FirestoreStore, WorkerEnv } from './types';
 import { WorkerHttpError, errorResponse, jsonResponse } from './utils/errors';
 
 const MAX_JSON_BODY_BYTES = 256 * 1024; // 256 KB strict payload cap
@@ -113,6 +118,9 @@ function matchPath(
   | { handler: 'INTEGRITY_SUBMIT_APPEAL' }
   | { handler: 'INTEGRITY_RESOLVE_APPEAL'; appealId: string }
   | { handler: 'ADMIN_REVIEW_INTEGRITY'; sessionId: string }
+  | { handler: 'CONTACT_SUBMIT' }
+  | { handler: 'ADMIN_CONTACT_REVIEW'; messageId: string }
+  | { handler: 'ADMIN_CONTACT_DELETE'; messageId: string }
   | null {
   const normalized = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 
@@ -205,6 +213,26 @@ function matchPath(
     return {
       handler: 'ADMIN_REVIEW_INTEGRITY',
       sessionId: decodeURIComponent(adminIntegrityReview[1]),
+    };
+  }
+
+  if (normalized === '/api/contact' && method === 'POST') {
+    return { handler: 'CONTACT_SUBMIT' };
+  }
+
+  const adminContactReview = /^\/api\/admin\/contact\/([^/]+)\/review$/.exec(normalized);
+  if (adminContactReview && method === 'POST') {
+    return {
+      handler: 'ADMIN_CONTACT_REVIEW',
+      messageId: decodeURIComponent(adminContactReview[1]),
+    };
+  }
+
+  const adminContactDelete = /^\/api\/admin\/contact\/([^/]+)\/delete$/.exec(normalized);
+  if (adminContactDelete && method === 'POST') {
+    return {
+      handler: 'ADMIN_CONTACT_DELETE',
+      messageId: decodeURIComponent(adminContactDelete[1]),
     };
   }
 
@@ -312,6 +340,33 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
       const store = deps?.storeFactory
         ? deps.storeFactory(env)
         : createFirestoreRestStore(env, deps?.fetchFn);
+
+      if (route.handler === 'CONTACT_SUBMIT') {
+        let optionalActor: AuthenticatedActor | null = null;
+        if (request.headers.get('Authorization')?.trim()) {
+          try {
+            optionalActor = await authenticateRequest(
+              request,
+              env,
+              store,
+              deps?.resolvePublicKey,
+              nowSec
+            );
+          } catch {
+            // Public endpoint: ignore expired/invalid optional tokens without trusting client identity
+            optionalActor = null;
+          }
+        }
+        const body = await readJsonBody(request);
+        const data = await handleSubmitContactMessage({
+          store,
+          request,
+          actor: optionalActor,
+          body,
+          now,
+        });
+        return jsonResponse(data, 200, corsHeaders);
+      }
 
       const actor = await authenticateRequest(
         request,
@@ -454,6 +509,26 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
             actor,
             sessionId: route.sessionId,
             body,
+            now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'ADMIN_CONTACT_REVIEW': {
+          const body = await readJsonBody(request);
+          const data = await handleReviewContactMessage({
+            store,
+            actor,
+            messageId: route.messageId,
+            body,
+            now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'ADMIN_CONTACT_DELETE': {
+          const data = await handleDeleteContactMessage({
+            store,
+            actor,
+            messageId: route.messageId,
             now,
           });
           return jsonResponse(data, 200, corsHeaders);

@@ -10,6 +10,8 @@ export type AppRoute =
   | '/participant'
   | '/upcoming-quizzes'
   | '/previous-quizzes'
+  | '/team'
+  | '/contact'
   | '/docs';
 
 export function getRouteForRole(role: UserRole): AppRoute {
@@ -32,6 +34,8 @@ function normalizePath(pathname: string): AppRoute {
     clean === '/participant' ||
     clean === '/upcoming-quizzes' ||
     clean === '/previous-quizzes' ||
+    clean === '/team' ||
+    clean === '/contact' ||
     clean === '/docs'
   ) {
     return clean;

@@ -25,7 +25,158 @@ import {
 } from './codec';
 
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GOOGLE_TOKEN_ORIGIN = 'https://oauth2.googleapis.com';
+const FIRESTORE_API_ORIGIN = 'https://firestore.googleapis.com';
 const DATASTORE_SCOPE = 'https://www.googleapis.com/auth/datastore';
+
+const SAFE_PROJECT_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$/;
+const SAFE_DATABASE_ID_RE = /^(\(default\)|[a-zA-Z0-9][a-zA-Z0-9-]{0,62})$/;
+const SAFE_PATH_SEGMENT_RE = /^(?!\.{1,2}$)[a-zA-Z0-9_.-]+$/;
+const SAFE_COLLECTION_ID_RE = /^(?!\.{1,2}$)[a-zA-Z0-9_-]{1,256}$/;
+
+/**
+ * Strictly validates an outbound Google API URL against an exact HTTPS origin
+ * and allowed pathname prefix, rejecting credentials, non-default ports,
+ * non-HTTPS schemes, lookalike domains, and encoded traversal sequences.
+ */
+export function assertTrustedGoogleApiUrl(
+  rawUrl: string,
+  expectedOrigin: string,
+  expectedPathPrefix = '/'
+): URL {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    throw new WorkerHttpError('Invalid upstream API URL.', 503, undefined, 'INVALID_UPSTREAM_URL');
+  }
+  if (rawUrl.includes('\\')) {
+    throw new WorkerHttpError(
+      'Upstream API URL must not contain backslashes.',
+      503,
+      undefined,
+      'INVALID_UPSTREAM_URL'
+    );
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new WorkerHttpError('Malformed upstream API URL.', 503, undefined, 'INVALID_UPSTREAM_URL');
+  }
+
+  if (parsed.protocol !== 'https:') {
+    throw new WorkerHttpError(
+      'Upstream API requests must use HTTPS.',
+      503,
+      undefined,
+      'INVALID_UPSTREAM_URL'
+    );
+  }
+  if (parsed.username || parsed.password) {
+    throw new WorkerHttpError(
+      'Upstream API URL must not contain embedded credentials.',
+      503,
+      undefined,
+      'INVALID_UPSTREAM_URL'
+    );
+  }
+  if (parsed.port !== '') {
+    throw new WorkerHttpError(
+      'Upstream API URL must use the default HTTPS port.',
+      503,
+      undefined,
+      'INVALID_UPSTREAM_URL'
+    );
+  }
+  if (parsed.origin !== expectedOrigin) {
+    throw new WorkerHttpError(
+      'Upstream API origin is not in the trusted allowlist.',
+      503,
+      undefined,
+      'UNTRUSTED_UPSTREAM_ORIGIN'
+    );
+  }
+
+  // Reject raw or encoded traversal/separator characters in pathname
+  const rawPath = parsed.pathname;
+  let decodedPath = rawPath;
+  try {
+    decodedPath = decodeURIComponent(rawPath);
+  } catch {
+    throw new WorkerHttpError(
+      'Upstream API path contains invalid percent-encoding.',
+      503,
+      undefined,
+      'INVALID_UPSTREAM_URL'
+    );
+  }
+  const hasDoubleEncoding = (() => {
+    try {
+      return decodeURIComponent(decodedPath) !== decodedPath;
+    } catch {
+      return true;
+    }
+  })();
+  if (
+    rawPath.includes('\\') ||
+    decodedPath.includes('\\') ||
+    rawPath.includes('..') ||
+    decodedPath.includes('..') ||
+    rawPath.includes('//') ||
+    /%2e|%2f|%5c/i.test(rawPath) ||
+    hasDoubleEncoding
+  ) {
+    throw new WorkerHttpError(
+      'Upstream API path contains disallowed traversal or encoding sequences.',
+      503,
+      undefined,
+      'INVALID_UPSTREAM_URL'
+    );
+  }
+
+  if (!rawPath.startsWith(expectedPathPrefix)) {
+    throw new WorkerHttpError(
+      'Upstream API path is outside the allowed endpoint prefix.',
+      503,
+      undefined,
+      'UNTRUSTED_UPSTREAM_PATH'
+    );
+  }
+
+  return parsed;
+}
+
+function encodeFirestoreDocumentPath(docPath: string): string {
+  if (typeof docPath !== 'string' || !docPath || docPath.startsWith('/') || docPath.endsWith('/')) {
+    throw new WorkerHttpError('Invalid Firestore document path.', 400, undefined, 'INVALID_DOC_PATH');
+  }
+  const segments = docPath.split('/');
+  if (segments.length < 2 || segments.length % 2 !== 0) {
+    throw new WorkerHttpError('Invalid Firestore document path.', 400, undefined, 'INVALID_DOC_PATH');
+  }
+  for (const segment of segments) {
+    if (!segment || segment.length > 300 || !SAFE_PATH_SEGMENT_RE.test(segment)) {
+      throw new WorkerHttpError(
+        'Firestore document path contains invalid segment characters.',
+        400,
+        undefined,
+        'INVALID_DOC_PATH'
+      );
+    }
+  }
+  return segments.map((s) => encodeURIComponent(s)).join('/');
+}
+
+function assertValidCollectionId(collectionId: string): string {
+  if (typeof collectionId !== 'string' || !SAFE_COLLECTION_ID_RE.test(collectionId)) {
+    throw new WorkerHttpError(
+      'Invalid Firestore collection identifier.',
+      400,
+      undefined,
+      'INVALID_COLLECTION_ID'
+    );
+  }
+  return collectionId;
+}
 
 interface CachedOAuthToken {
   accessToken: string;
@@ -71,7 +222,7 @@ export function assertWorkerFirebaseTargetConfig(env: WorkerEnv): {
   const projectId = stripOuterQuotes(env.FIREBASE_PROJECT_ID ?? '');
   const databaseId = stripOuterQuotes(env.FIREBASE_DATABASE_ID ?? '');
 
-  if (!projectId || /[\s/]/.test(projectId)) {
+  if (!projectId || !SAFE_PROJECT_ID_RE.test(projectId)) {
     throw new WorkerHttpError(
       'Worker configuration missing or invalid FIREBASE_PROJECT_ID.',
       503,
@@ -79,7 +230,7 @@ export function assertWorkerFirebaseTargetConfig(env: WorkerEnv): {
       'CONFIG_MISSING_PROJECT_ID'
     );
   }
-  if (!databaseId || /[\s/]/.test(databaseId)) {
+  if (!databaseId || !SAFE_DATABASE_ID_RE.test(databaseId)) {
     throw new WorkerHttpError(
       'Worker configuration missing or invalid FIREBASE_DATABASE_ID.',
       503,
@@ -138,10 +289,22 @@ export function assertWorkerFirestoreConfig(env: WorkerEnv): ValidatedWorkerFire
 }
 
 export function buildFirestoreEndpoints(projectId: string, databaseId: string) {
-  const dbName = `projects/${projectId}/databases/${databaseId}`;
+  if (!SAFE_PROJECT_ID_RE.test(projectId) || !SAFE_DATABASE_ID_RE.test(databaseId)) {
+    throw new WorkerHttpError(
+      'Invalid Firebase project or database identifier.',
+      503,
+      undefined,
+      'CONFIG_MISSING_PROJECT_ID'
+    );
+  }
+  const encodedProject = encodeURIComponent(projectId);
+  const encodedDatabase = encodeURIComponent(databaseId);
+  const dbName = `projects/${encodedProject}/databases/${encodedDatabase}`;
   const docRootName = `${dbName}/documents`;
-  const baseUrl = `https://firestore.googleapis.com/v1/${docRootName}`;
-  const dbRootUrl = `https://firestore.googleapis.com/v1/${dbName}`;
+  const baseUrl = `${FIRESTORE_API_ORIGIN}/v1/${docRootName}`;
+  const dbRootUrl = `${FIRESTORE_API_ORIGIN}/v1/${dbName}`;
+  assertTrustedGoogleApiUrl(baseUrl, FIRESTORE_API_ORIGIN, '/v1/projects/');
+  assertTrustedGoogleApiUrl(dbRootUrl, FIRESTORE_API_ORIGIN, '/v1/projects/');
   return { dbName, docRootName, baseUrl, dbRootUrl };
 }
 
@@ -286,14 +449,34 @@ export function classifyFirestoreRestError(
 ): WorkerHttpError {
   let grpcStatus = '';
   let apiMessage = '';
+  let isStructuredFirestoreDisabled = false;
 
   try {
     const parsed = JSON.parse(bodyText) as
-      | { error?: { status?: unknown; message?: unknown } }
-      | Array<{ error?: { status?: unknown; message?: unknown } }>;
+      | {
+          error?: {
+            status?: unknown;
+            message?: unknown;
+            details?: Array<{ reason?: unknown; metadata?: { service?: unknown } }>;
+          };
+        }
+      | Array<{
+          error?: {
+            status?: unknown;
+            message?: unknown;
+            details?: Array<{ reason?: unknown; metadata?: { service?: unknown } }>;
+          };
+        }>;
     const errObj = Array.isArray(parsed) ? parsed[0]?.error : parsed?.error;
     grpcStatus = typeof errObj?.status === 'string' ? errObj.status : '';
     apiMessage = typeof errObj?.message === 'string' ? errObj.message : '';
+    if (Array.isArray(errObj?.details)) {
+      isStructuredFirestoreDisabled = errObj.details.some(
+        (detail) =>
+          detail?.reason === 'SERVICE_DISABLED' &&
+          detail?.metadata?.service === 'firestore.googleapis.com'
+      );
+    }
   } catch {
     // Non-JSON response
   }
@@ -309,9 +492,9 @@ export function classifyFirestoreRestError(
     message = 'Cloud Firestore rejected the Worker OAuth access token.';
   } else if (status === 403 || grpcStatus === 'PERMISSION_DENIED') {
     if (
+      isStructuredFirestoreDisabled ||
       msgLower.includes('service_disabled') ||
       msgLower.includes('has not been used in project') ||
-      msgLower.includes('firestore.googleapis.com') ||
       msgLower.includes('it is disabled')
     ) {
       code = 'FIRESTORE_API_DISABLED';
@@ -423,10 +606,17 @@ export async function getGoogleAccessToken(
 
   const assertion = `${signingInput}.${bytesToBase64Url(new Uint8Array(sigBuf))}`;
 
+  const tokenUrl = assertTrustedGoogleApiUrl(
+    GOOGLE_TOKEN_URL,
+    GOOGLE_TOKEN_ORIGIN,
+    '/token'
+  ).toString();
+
   let tokenRes: Response;
   try {
-    tokenRes = await fetchFn(GOOGLE_TOKEN_URL, {
+    tokenRes = await fetchFn(tokenUrl, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
@@ -440,6 +630,16 @@ export async function getGoogleAccessToken(
       503,
       undefined,
       'OAUTH_NETWORK_ERROR'
+    );
+  }
+
+  if (tokenRes.status >= 300 && tokenRes.status < 400) {
+    console.error('[worker-oauth]', JSON.stringify({ code: 'OAUTH_REDIRECT_BLOCKED' }));
+    throw new WorkerHttpError(
+      'Unexpected redirect from Google OAuth2 token endpoint.',
+      503,
+      undefined,
+      'OAUTH_REDIRECT_BLOCKED'
     );
   }
 
@@ -495,7 +695,8 @@ function buildRestWrite(
   docRootName: string,
   op: TransactionWriteOp
 ): Record<string, unknown> {
-  const fullName = `${docRootName}/${op.path}`;
+  const safePath = encodeFirestoreDocumentPath(op.path);
+  const fullName = `${docRootName}/${safePath}`;
   const currentDocument = op.precondition
     ? {
         ...(typeof op.precondition.exists === 'boolean'
@@ -541,10 +742,16 @@ export function createFirestoreRestStore(
   const { docRootName, baseUrl, dbRootUrl } = buildFirestoreEndpoints(projectId, databaseId);
 
   async function authedFetch(url: string, init: RequestInit): Promise<Response> {
+    const validatedUrl = assertTrustedGoogleApiUrl(
+      url,
+      FIRESTORE_API_ORIGIN,
+      `/v1/${docRootName}`
+    ).toString();
     let token = await getGoogleAccessToken(env, fetchFn, false);
     const perform = (bearer: string) =>
-      fetchFn(url, {
+      fetchFn(validatedUrl, {
         ...init,
+        redirect: 'error',
         headers: {
           Authorization: `Bearer ${bearer}`,
           'Content-Type': 'application/json',
@@ -565,6 +772,16 @@ export function createFirestoreRestStore(
       );
     }
 
+    if (res.status >= 300 && res.status < 400) {
+      console.error('[worker-firestore]', JSON.stringify({ code: 'FIRESTORE_REDIRECT_BLOCKED' }));
+      throw new WorkerHttpError(
+        'Unexpected redirect from Cloud Firestore REST API.',
+        503,
+        undefined,
+        'FIRESTORE_REDIRECT_BLOCKED'
+      );
+    }
+
     if (res.status === 401) {
       cachedToken = null;
       token = await getGoogleAccessToken(env, fetchFn, true);
@@ -579,6 +796,15 @@ export function createFirestoreRestStore(
           'FIRESTORE_NETWORK_ERROR'
         );
       }
+      if (res.status >= 300 && res.status < 400) {
+        console.error('[worker-firestore]', JSON.stringify({ code: 'FIRESTORE_REDIRECT_BLOCKED' }));
+        throw new WorkerHttpError(
+          'Unexpected redirect from Cloud Firestore REST API.',
+          503,
+          undefined,
+          'FIRESTORE_REDIRECT_BLOCKED'
+        );
+      }
     }
 
     return res;
@@ -588,8 +814,9 @@ export function createFirestoreRestStore(
     path: string,
     transaction?: string
   ): Promise<DocSnapshot<T> | null> {
+    const safePath = encodeFirestoreDocumentPath(path);
     const qs = transaction ? `?transaction=${encodeURIComponent(transaction)}` : '';
-    const res = await authedFetch(`${baseUrl}/${path}${qs}`, { method: 'GET' });
+    const res = await authedFetch(`${baseUrl}/${safePath}${qs}`, { method: 'GET' });
     if (res.status === 404) {
       const errText = await res.text().catch(() => '');
       if (
@@ -685,6 +912,7 @@ export function createFirestoreRestStore(
         limit?: number;
       }
     ): Promise<Array<DocSnapshot<T>>> {
+      const safeCollectionId = assertValidCollectionId(collectionId);
       const restFilters = filters.map((f) => ({
         fieldFilter: {
           field: { fieldPath: f.field },
@@ -694,7 +922,7 @@ export function createFirestoreRestStore(
       }));
 
       const structuredQuery: Record<string, unknown> = {
-        from: [{ collectionId }],
+        from: [{ collectionId: safeCollectionId }],
       };
       if (restFilters.length === 1) {
         structuredQuery.where = restFilters[0];

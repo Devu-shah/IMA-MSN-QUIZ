@@ -20,14 +20,13 @@ import {
   limit,
   orderBy,
   query,
-  setDoc,
   startAfter,
-  updateDoc,
   where,
   writeBatch,
   type DocumentData,
   type DocumentReference,
   type Query,
+  type WriteBatch,
 } from 'firebase/firestore';
 import { generateCsv } from '../../shared/csv';
 import { parseAndValidateFlyerUrl } from '../../shared/flyerUrl';
@@ -57,10 +56,12 @@ import type {
 import { ApiError, triggerCsvDownload } from '../lib/api';
 import { handleFirestoreError, OperationType } from '../lib/firebase';
 import { provisionAuthUserViaSecondaryApp } from '../lib/firebaseAuth';
+import { cachedFetch, invalidateCache } from '../lib/requestCache';
 import { workerPost } from '../lib/workerClient';
 import {
   buildAuditLogEntry,
   deleteDocsInBatches,
+  fetchDocsByIds,
   genId,
   genParticipantCode,
   getDbOrThrow,
@@ -119,71 +120,138 @@ function createDefaultExamConfig(
   };
 }
 
-export async function getAdminOverviewStats(): Promise<AdminOverviewStats> {
+const ADMIN_OVERVIEW_COUNTS_KEY = 'admin:overview_counts';
+const ADMIN_USER_COUNTS_KEY = 'admin:user_directory_counts';
+const ADMIN_QUIZ_MASTERS_KEY = 'admin:quiz_masters';
+const ADMIN_COUNTS_TTL_MS = 30 * 1000;
+const QUIZ_TITLE_CACHE_TTL_MS = 60 * 1000;
+
+const quizTitleCache = new Map<string, { title: string; expiresAt: number }>();
+
+function invalidateQuizTitleCache(quizId?: string): void {
+  if (quizId) {
+    quizTitleCache.delete(quizId);
+    return;
+  }
+  quizTitleCache.clear();
+}
+
+export async function getAdminOverviewStats(
+  prefetchedQuizzes?: Array<Pick<QuizEvent, 'status'>>,
+  options?: { forceRefresh?: boolean }
+): Promise<AdminOverviewStats> {
   const db = getDbOrThrow();
   try {
-    const [
-      totalQuizzes,
-      upcomingQuizzes,
-      activeQuizzes,
-      completedQuizzes,
-      registeredParticipants,
-      quizzesUnderPreparation,
-      resultsAwaitingApproval,
-      totalUsers,
-    ] = await Promise.all([
-      safeCountQuery(collection(db, 'quizzes')),
-      safeCountQuery(query(collection(db, 'quizzes'), where('status', 'in', ['PUBLISHED', 'READY']))),
-      safeCountQuery(query(collection(db, 'quizzes'), where('status', 'in', ['LIVE', 'PAUSED']))),
-      safeCountQuery(
-        query(collection(db, 'quizzes'), where('status', 'in', ['COMPLETED', 'ARCHIVED']))
+    const [quizCounts, secondaryCounts] = await Promise.all([
+      prefetchedQuizzes
+        ? Promise.resolve({
+            totalQuizzes: prefetchedQuizzes.length,
+            upcomingQuizzes: prefetchedQuizzes.filter((q) =>
+              q.status === 'PUBLISHED' || q.status === 'READY'
+            ).length,
+            activeQuizzes: prefetchedQuizzes.filter((q) =>
+              q.status === 'LIVE' || q.status === 'PAUSED'
+            ).length,
+            completedQuizzes: prefetchedQuizzes.filter((q) =>
+              q.status === 'COMPLETED' || q.status === 'ARCHIVED'
+            ).length,
+            quizzesUnderPreparation: prefetchedQuizzes.filter((q) =>
+              q.status === 'DRAFT' || q.status === 'PREPARATION'
+            ).length,
+          })
+        : Promise.all([
+            safeCountQuery(collection(db, 'quizzes')),
+            safeCountQuery(
+              query(collection(db, 'quizzes'), where('status', 'in', ['PUBLISHED', 'READY']))
+            ),
+            safeCountQuery(
+              query(collection(db, 'quizzes'), where('status', 'in', ['LIVE', 'PAUSED']))
+            ),
+            safeCountQuery(
+              query(collection(db, 'quizzes'), where('status', 'in', ['COMPLETED', 'ARCHIVED']))
+            ),
+            safeCountQuery(
+              query(collection(db, 'quizzes'), where('status', 'in', ['DRAFT', 'PREPARATION']))
+            ),
+          ]).then(
+            ([
+              totalQuizzes,
+              upcomingQuizzes,
+              activeQuizzes,
+              completedQuizzes,
+              quizzesUnderPreparation,
+            ]) => ({
+              totalQuizzes,
+              upcomingQuizzes,
+              activeQuizzes,
+              completedQuizzes,
+              quizzesUnderPreparation,
+            })
+          ),
+      cachedFetch(
+        ADMIN_OVERVIEW_COUNTS_KEY,
+        ADMIN_COUNTS_TTL_MS,
+        async () => {
+          const [registeredParticipants, resultsAwaitingApproval, totalUsers] = await Promise.all([
+            safeCountQuery(collection(db, 'participants')),
+            safeCountQuery(
+              query(collection(db, 'quiz_reports'), where('approvalStatus', '==', 'AWAITING_APPROVAL'))
+            ),
+            safeCountQuery(collection(db, 'users')),
+          ]);
+          return { registeredParticipants, resultsAwaitingApproval, totalUsers };
+        },
+        { forceRefresh: options?.forceRefresh }
       ),
-      safeCountQuery(collection(db, 'participants')),
-      safeCountQuery(
-        query(collection(db, 'quizzes'), where('status', 'in', ['DRAFT', 'PREPARATION']))
-      ),
-      safeCountQuery(
-        query(collection(db, 'quiz_reports'), where('approvalStatus', '==', 'AWAITING_APPROVAL'))
-      ),
-      safeCountQuery(collection(db, 'users')),
     ]);
 
     return {
-      totalQuizzes,
-      upcomingQuizzes,
-      activeQuizzes,
-      completedQuizzes,
-      registeredParticipants,
-      quizzesUnderPreparation,
-      resultsAwaitingApproval,
-      totalUsers,
+      ...quizCounts,
+      ...secondaryCounts,
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'quizzes');
   }
 }
 
-export async function listQuizMasters(): Promise<PublicUser[]> {
-  const db = getDbOrThrow();
-  try {
-    const snap = await getDocs(
-      query(collection(db, 'users'), where('role', '==', 'QUIZ_MASTER'), limit(200))
-    );
-    return snap.docs.map((d) => toPublicUser(d.data() as UserRecord));
-  } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, 'users?role=QUIZ_MASTER');
-  }
+export async function listQuizMasters(options?: { forceRefresh?: boolean }): Promise<PublicUser[]> {
+  return cachedFetch(
+    ADMIN_QUIZ_MASTERS_KEY,
+    ADMIN_COUNTS_TTL_MS,
+    async () => {
+      const db = getDbOrThrow();
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'users'), where('role', '==', 'QUIZ_MASTER'), limit(200))
+        );
+        return snap.docs.map((d) => toPublicUser(d.data() as UserRecord));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.LIST, 'users?role=QUIZ_MASTER');
+      }
+    },
+    { forceRefresh: options?.forceRefresh }
+  );
 }
 
-async function getUserDirectoryCounts(db: ReturnType<typeof getDbOrThrow>): Promise<UserDirectoryCounts> {
-  const [total, admins, quizMasters, participants, banned] = await Promise.all([
-    safeCountQuery(collection(db, 'users')),
-    safeCountQuery(query(collection(db, 'users'), where('role', '==', 'ADMIN'))),
-    safeCountQuery(query(collection(db, 'users'), where('role', '==', 'QUIZ_MASTER'))),
-    safeCountQuery(query(collection(db, 'users'), where('role', '==', 'PARTICIPANT'))),
-    safeCountQuery(query(collection(db, 'users'), where('isBanned', '==', true))),
-  ]);
-  return { total, admins, quizMasters, participants, banned };
+async function getUserDirectoryCounts(
+  db: ReturnType<typeof getDbOrThrow>,
+  options?: { forceRefresh?: boolean }
+): Promise<UserDirectoryCounts> {
+  return cachedFetch(
+    ADMIN_USER_COUNTS_KEY,
+    ADMIN_COUNTS_TTL_MS,
+    async () => {
+      const [total, admins, quizMasters, participants, banned] = await Promise.all([
+        safeCountQuery(collection(db, 'users')),
+        safeCountQuery(query(collection(db, 'users'), where('role', '==', 'ADMIN'))),
+        safeCountQuery(query(collection(db, 'users'), where('role', '==', 'QUIZ_MASTER'))),
+        safeCountQuery(query(collection(db, 'users'), where('role', '==', 'PARTICIPANT'))),
+        safeCountQuery(query(collection(db, 'users'), where('isBanned', '==', true))),
+      ]);
+      return { total, admins, quizMasters, participants, banned };
+    },
+    { forceRefresh: options?.forceRefresh }
+  );
 }
 
 export async function listAdminUsersPage(options?: {
@@ -283,6 +351,13 @@ export async function listAdminUsersPage(options?: {
       getUserDirectoryCounts(db),
     ]);
 
+    const participantIds = page.items.filter((u) => u.role === 'PARTICIPANT').map((u) => u.id);
+    const participantMap = await fetchDocsByIds<ParticipantProfile>(
+      db,
+      'participants',
+      participantIds
+    );
+
     const entries: AdminUserDirectoryEntry[] = await Promise.all(
       page.items.map(async (u) => {
         if (u.role !== 'PARTICIPANT') {
@@ -294,8 +369,7 @@ export async function listAdminUsersPage(options?: {
             sessionCount: 0,
           };
         }
-        const pSnap = await getDoc(doc(db, 'participants', u.id));
-        const pData = pSnap.exists() ? (pSnap.data() as ParticipantProfile) : null;
+        const pData = participantMap.get(u.id) ?? null;
         const [regCount, sessCount] = await Promise.all([
           typeof pData?.registrationCount === 'number'
             ? Promise.resolve(pData.registrationCount)
@@ -448,6 +522,7 @@ export async function createAdminUser(
     }
     batch.set(auditEntry.ref, auditEntry.data);
     await batch.commit();
+    invalidateCache('admin:');
 
     return {
       ...toPublicUser({ ...userDoc, passwordHash: '', passwordSalt: '' }),
@@ -590,6 +665,7 @@ export async function updateAdminUser(
     }
     batch.set(auditEntry.ref, auditEntry.data);
     await batch.commit();
+    invalidateCache('admin:');
 
     const [regCount, sessCount] =
       updatedUser.role === 'PARTICIPANT'
@@ -672,6 +748,7 @@ export async function banOrUnbanAdminUser(
     batch.set(doc(db, 'users', userId), stripUndefined(updated));
     batch.set(auditEntry.ref, auditEntry.data);
     await batch.commit();
+    invalidateCache(ADMIN_USER_COUNTS_KEY);
 
     return toPublicUser(updated);
   } catch (err) {
@@ -764,11 +841,9 @@ export async function deleteAdminUser(userId: string, actor: PublicUser): Promis
     const quizCounterPatches: Array<{ id: string; patch: Record<string, number> }> = [];
     if (quizCounterDeltas.size > 0) {
       const affectedIds = Array.from(quizCounterDeltas.keys());
-      const quizSnaps = await Promise.all(affectedIds.map((id) => getDoc(doc(db, 'quizzes', id))));
-      for (const qSnap of quizSnaps) {
-        if (!qSnap.exists()) continue;
-        const qData = qSnap.data() as QuizEvent;
-        const delta = quizCounterDeltas.get(qSnap.id);
+      const quizzesMap = await fetchDocsByIds<QuizEvent>(db, 'quizzes', affectedIds);
+      for (const [qId, qData] of quizzesMap.entries()) {
+        const delta = quizCounterDeltas.get(qId);
         if (!delta) continue;
         const patch: Record<string, number> = {};
         if (delta.registered > 0 && typeof qData.registeredCount === 'number') {
@@ -782,7 +857,7 @@ export async function deleteAdminUser(userId: string, actor: PublicUser): Promis
         }
         if (Object.keys(patch).length > 0) {
           patch.updatedAt = now;
-          quizCounterPatches.push({ id: qSnap.id, patch });
+          quizCounterPatches.push({ id: qId, patch });
         }
       }
     }
@@ -798,27 +873,20 @@ export async function deleteAdminUser(userId: string, actor: PublicUser): Promis
       timestamp: now,
     });
 
-    if (refs.length + quizCounterPatches.length < 399) {
-      const batch = writeBatch(db);
-      for (const ref of refs) batch.delete(ref);
-      for (const { id, patch } of quizCounterPatches) {
-        batch.update(doc(db, 'quizzes', id), patch);
-      }
-      batch.set(auditEntry.ref, auditEntry.data);
-      await batch.commit();
-    } else {
-      await deleteDocsInBatches(db, refs);
-      if (quizCounterPatches.length > 0) {
-        for (let i = 0; i < quizCounterPatches.length; i += 400) {
-          const patchBatch = writeBatch(db);
-          for (const { id, patch } of quizCounterPatches.slice(i, i + 400)) {
-            patchBatch.update(doc(db, 'quizzes', id), patch);
-          }
-          await patchBatch.commit();
-        }
-      }
-      await setDoc(auditEntry.ref, auditEntry.data);
+    const CHUNK = 400;
+    const ops: Array<(batch: WriteBatch) => void> = [];
+    for (const ref of refs) ops.push((batch) => batch.delete(ref));
+    for (const { id, patch } of quizCounterPatches) {
+      ops.push((batch) => batch.update(doc(db, 'quizzes', id), patch));
     }
+    ops.push((batch) => batch.set(auditEntry.ref, auditEntry.data));
+    for (let i = 0; i < ops.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      for (const op of ops.slice(i, i + CHUNK)) op(batch);
+      await batch.commit();
+    }
+    invalidateCache('admin:');
+    invalidateQuizTitleCache();
   } catch (err) {
     if (err instanceof ApiError) throw err;
     handleFirestoreError(err, OperationType.DELETE, `users/${userId}`);
@@ -1028,6 +1096,11 @@ export async function createQuizEvent(
       batch.set(flyerAudit.ref, flyerAudit.data);
     }
     await batch.commit();
+    invalidateCache(ADMIN_OVERVIEW_COUNTS_KEY);
+    quizTitleCache.set(quiz.id, {
+      title: quiz.title,
+      expiresAt: Date.now() + QUIZ_TITLE_CACHE_TTL_MS,
+    });
     return quiz;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `quizzes/${quiz.id}`);
@@ -1235,6 +1308,8 @@ export async function updateQuizEvent(
     }
 
     await batch.commit();
+    invalidateCache(ADMIN_OVERVIEW_COUNTS_KEY);
+    invalidateQuizTitleCache(updated.id);
     return updated;
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `quizzes/${quiz.id}`);
@@ -1250,13 +1325,10 @@ export async function assignQuizMasters(
   const quiz = await getQuizByIdOrThrow(quizId);
 
   const uniqueIds = Array.from(new Set(assignedQuizMasterIds.filter((v) => typeof v === 'string')));
-  const userSnaps = await Promise.all(uniqueIds.map((id) => getDoc(doc(db, 'users', id))));
+  const userMap = await fetchDocsByIds<UserRecord>(db, 'users', uniqueIds);
   const validIds: string[] = [];
-  for (const snap of userSnaps) {
-    if (snap.exists()) {
-      const u = snap.data() as UserRecord;
-      if (u.role === 'QUIZ_MASTER' && u.isActive) validIds.push(u.id);
-    }
+  for (const u of userMap.values()) {
+    if (u.role === 'QUIZ_MASTER' && u.isActive) validIds.push(u.id);
   }
 
   const now = Date.now();
@@ -1278,6 +1350,8 @@ export async function assignQuizMasters(
     });
     batch.set(auditEntry.ref, auditEntry.data);
     await batch.commit();
+    invalidateCache(ADMIN_OVERVIEW_COUNTS_KEY);
+    invalidateQuizTitleCache(quiz.id);
     return { ...quiz, assignedQuizMasterIds: validIds, updatedAt: now };
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `quizzes/${quiz.id}`);
@@ -1324,15 +1398,11 @@ export async function deleteQuizEvent(quizId: string, actor: PublicUser): Promis
       summary: `Deleted quiz event "${quiz.title}"`,
     });
 
-    if (refs.length < 399) {
-      const batch = writeBatch(db);
-      for (const ref of refs) batch.delete(ref);
-      batch.set(auditEntry.ref, auditEntry.data);
-      await batch.commit();
-    } else {
-      await deleteDocsInBatches(db, refs);
-      await setDoc(auditEntry.ref, auditEntry.data);
-    }
+    await deleteDocsInBatches(db, refs, {
+      onLastBatch: (batch) => batch.set(auditEntry.ref, auditEntry.data),
+    });
+    invalidateCache(ADMIN_OVERVIEW_COUNTS_KEY);
+    invalidateQuizTitleCache(quizId);
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `quizzes/${quizId}`);
   }
@@ -1343,19 +1413,32 @@ async function resolveQuizTitlesForIds(
   quizIds: string[],
   knownQuiz?: QuizEvent | null
 ): Promise<Map<string, string>> {
+  const now = Date.now();
   const map = new Map<string, string>();
   if (knownQuiz) {
     map.set(knownQuiz.id, knownQuiz.title);
+    quizTitleCache.set(knownQuiz.id, {
+      title: knownQuiz.title,
+      expiresAt: now + QUIZ_TITLE_CACHE_TTL_MS,
+    });
   }
-  const missing = Array.from(new Set(quizIds)).filter((id) => Boolean(id) && !map.has(id));
+  const missing: string[] = [];
+  for (const id of new Set(quizIds)) {
+    if (!id || map.has(id)) continue;
+    const cached = quizTitleCache.get(id);
+    if (cached && cached.expiresAt > now) {
+      map.set(id, cached.title);
+    } else {
+      missing.push(id);
+    }
+  }
   if (missing.length === 0) return map;
 
-  const snaps = await Promise.all(missing.map((id) => getDoc(doc(db, 'quizzes', id))));
-  for (const snap of snaps) {
-    if (snap.exists()) {
-      const q = snap.data() as QuizEvent;
-      map.set(q.id, q.title);
-    }
+  const quizzesMap = await fetchDocsByIds<QuizEvent>(db, 'quizzes', missing);
+  const fetchedAt = Date.now();
+  for (const [id, q] of quizzesMap.entries()) {
+    map.set(id, q.title);
+    quizTitleCache.set(id, { title: q.title, expiresAt: fetchedAt + QUIZ_TITLE_CACHE_TTL_MS });
   }
   return map;
 }
@@ -1608,10 +1691,12 @@ export async function decideAdminQuizReport(
   notes: string,
   _actor: PublicUser
 ): Promise<{ report: QuizReportRecord; quiz: QuizEvent }> {
-  return workerPost<{ report: QuizReportRecord; quiz: QuizEvent }>(
+  const result = await workerPost<{ report: QuizReportRecord; quiz: QuizEvent }>(
     `/api/admin/reports/${encodeURIComponent(quizId)}/decide`,
     { decision, notes }
   );
+  invalidateCache(ADMIN_OVERVIEW_COUNTS_KEY);
+  return result;
 }
 
 export async function listAdminAuditLogsPage(options?: {

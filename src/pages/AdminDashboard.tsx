@@ -51,12 +51,13 @@ import {
 } from '../services/integrityService';
 import { exportQuizResultsCsv } from '../services/quizCatalogService';
 import { AppealsManagementPanel } from '../components/admin/AppealsManagementPanel';
+import { ContactInquiriesPanel } from '../components/admin/ContactInquiriesPanel';
 import { EventFormModal } from '../components/admin/EventFormModal';
 import { IntegritySessionDrawer } from '../components/admin/IntegritySessionDrawer';
+import { TeamManagementPanel } from '../components/admin/TeamManagementPanel';
 import { UserManagementSection } from '../components/admin/UserManagementSection';
 import { EmptyState } from '../components/common/EmptyState';
 import { FlyerImage } from '../components/common/FlyerImage';
-import { DocsPage } from './DocsPage';
 
 type AdminTab =
   | 'overview'
@@ -66,8 +67,9 @@ type AdminTab =
   | 'registrations'
   | 'oversight'
   | 'approvals'
-  | 'audit'
-  | 'docs';
+  | 'team'
+  | 'inquiries'
+  | 'audit';
 
 interface EnrichedAdminQuiz extends QuizEvent {
   questionCount: number;
@@ -147,18 +149,18 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   const [qmDesignation, setQmDesignation] = useState('Quiz Master');
   const [creatingQm, setCreatingQm] = useState(false);
 
-  const loadCoreData = useCallback(async () => {
+  const loadCoreData = useCallback(async (forceRefresh = false) => {
     if (!user || user.role !== 'ADMIN') return;
     setLoading(true);
     try {
-      const [ov, qz, qms] = await Promise.all([
-        getAdminOverviewStats(),
+      const [qz, qms] = await Promise.all([
         listAdminQuizzes(),
-        listQuizMasters(),
+        listQuizMasters({ forceRefresh }),
       ]);
-      setStats(ov);
+      const ov = await getAdminOverviewStats(qz, { forceRefresh });
       setQuizzes(qz);
       setQuizMasters(qms);
+      setStats(ov);
     } catch (err) {
       setBanner({
         type: 'error',
@@ -377,7 +379,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   );
 
   const loadAllData = useCallback(async () => {
-    await loadCoreData();
+    await loadCoreData(true);
     if (activeTab === 'users') {
       await loadUsersPage({ reset: true });
     } else if (activeTab === 'registrations') {
@@ -674,8 +676,9 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     { id: 'registrations', label: 'Registrations' },
     { id: 'oversight', label: 'Oversight & Security' },
     { id: 'approvals', label: 'Result Approval' },
+    { id: 'team', label: 'Team' },
+    { id: 'inquiries', label: 'Inquiries' },
     { id: 'audit', label: 'Audit Trail' },
-    { id: 'docs', label: 'Documentation' },
   ];
 
   const inputClass =
@@ -807,8 +810,20 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         />
       )}
 
-      {/* TAB: ADMIN DOCUMENTATION */}
-      {activeTab === 'docs' && <DocsPage embedded />}
+      {/* TAB: IMA & IMA MSN TEAM MANAGEMENT */}
+      {activeTab === 'team' && (
+        <TeamManagementPanel
+          actor={user}
+          onFeedback={(type, text) => setBanner({ type, text })}
+        />
+      )}
+
+      {/* TAB: CONTACT US INQUIRIES */}
+      {activeTab === 'inquiries' && (
+        <ContactInquiriesPanel
+          onFeedback={(type, text) => setBanner({ type, text })}
+        />
+      )}
 
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && (

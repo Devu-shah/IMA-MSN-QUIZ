@@ -19,8 +19,18 @@ import { QuizMasterDashboard } from './pages/QuizMasterDashboard';
 import { ParticipantPortal } from './pages/ParticipantPortal';
 import { UpcomingQuizzesPage } from './pages/UpcomingQuizzesPage';
 import { PreviousQuizzesPage } from './pages/PreviousQuizzesPage';
+import { TeamPage } from './pages/TeamPage';
+import { ContactPage } from './pages/ContactPage';
 import { DocsPage } from './pages/DocsPage';
 import { ScrollDownArrow } from './components/common/ScrollDownArrow';
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (target.isContentEditable) return true;
+  return Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
+}
 
 function AppShell() {
   const { user, loadingStatus } = useAuth();
@@ -33,6 +43,34 @@ function AppShell() {
       setMinSplashElapsed(true);
     }, 620);
     return () => window.clearTimeout(timer);
+  }, []);
+
+  // Global anti-copy/anti-drag protection across text and images.
+  // Intentionally omits stopPropagation() so useIntegrityMonitor still observes exam events.
+  useEffect(() => {
+    const preventCopyAction = (e: Event) => {
+      if (isEditableElement(e.target)) return;
+      e.preventDefault();
+    };
+    const preventImageDrag = (e: DragEvent) => {
+      if (isEditableElement(e.target)) return;
+      e.preventDefault();
+    };
+    const preventContextMenu = (e: MouseEvent) => {
+      if (isEditableElement(e.target)) return;
+      e.preventDefault();
+    };
+
+    document.addEventListener('copy', preventCopyAction);
+    document.addEventListener('cut', preventCopyAction);
+    document.addEventListener('dragstart', preventImageDrag);
+    document.addEventListener('contextmenu', preventContextMenu);
+    return () => {
+      document.removeEventListener('copy', preventCopyAction);
+      document.removeEventListener('cut', preventCopyAction);
+      document.removeEventListener('dragstart', preventImageDrag);
+      document.removeEventListener('contextmenu', preventContextMenu);
+    };
   }, []);
 
   const showBootSplash = !minSplashElapsed || loadingStatus;
@@ -62,6 +100,12 @@ function AppShell() {
     }
     if (route === '/previous-quizzes') {
       return <PreviousQuizzesPage onNavigate={navigate} />;
+    }
+    if (route === '/team') {
+      return <TeamPage onNavigate={navigate} />;
+    }
+    if (route === '/contact') {
+      return <ContactPage onNavigate={navigate} />;
     }
     if (route === '/docs') {
       if (user?.role === 'ADMIN') return <DocsPage />;

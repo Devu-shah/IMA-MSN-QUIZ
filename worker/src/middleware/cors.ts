@@ -20,7 +20,24 @@ export function parseAllowedOrigins(env: WorkerEnv): Set<string> {
         .map((s) => s.trim())
         .filter(Boolean)
     : DEFAULT_ALLOWED_ORIGINS;
-  return new Set(list);
+  const allowed = new Set<string>();
+  for (const entry of list) {
+    if (entry === '*') continue;
+    try {
+      const parsed = new URL(entry);
+      if (parsed.username || parsed.password) continue;
+      if (parsed.origin !== entry) continue;
+      const isLocalHttp =
+        parsed.protocol === 'http:' &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+      if (parsed.protocol === 'https:' || isLocalHttp) {
+        allowed.add(parsed.origin);
+      }
+    } catch {
+      // Skip malformed origin entries
+    }
+  }
+  return allowed;
 }
 
 export function resolveCorsHeaders(

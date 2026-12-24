@@ -17,7 +17,6 @@ import {
   query,
   setDoc,
   startAfter,
-  updateDoc,
   where,
   writeBatch,
   type Query,
@@ -56,6 +55,7 @@ import {
   assertQuizMasterOrAdminAccess,
   buildAuditLogEntry,
   commitSetsInBatches,
+  fetchDocsByIds,
   genId,
   getDbOrThrow,
   getQuizByIdOrThrow,
@@ -288,9 +288,15 @@ export async function getParticipantQuizFeed(params: {
     let mySessions: QuizSessionRecord[] = [];
 
     if (params.userId && quizIds.length > 0) {
-      if (quizIds.length <= 15) {
-        const [regSnaps, sessSnap] = await Promise.all([
-          Promise.all(quizIds.map((qid) => getDoc(doc(db, 'registrations', `${qid}_${params.userId}`)))),
+      if (quizIds.length <= 30) {
+        const [regSnap, sessSnap] = await Promise.all([
+          getDocs(
+            query(
+              collection(db, 'registrations'),
+              where('userId', '==', params.userId),
+              where('quizId', 'in', quizIds)
+            )
+          ),
           getDocs(
             query(
               collection(db, 'quiz_sessions'),
@@ -299,9 +305,7 @@ export async function getParticipantQuizFeed(params: {
             )
           ),
         ]);
-        myRegs = regSnaps
-          .filter((s) => s.exists())
-          .map((s) => s.data() as RegistrationRecord);
+        myRegs = regSnap.docs.map((d) => d.data() as RegistrationRecord);
         mySessions = sessSnap.docs.map((d) => d.data() as QuizSessionRecord);
       } else {
         [myRegs, mySessions] = await Promise.all([
@@ -1546,9 +1550,20 @@ export async function importBankItemsToQuiz(
   }
 
   try {
-    const [existingCount, bankSnaps] = await Promise.all([
+    const [existingCount, bankItems] = await Promise.all([
       safeCountQuery(query(collection(db, 'questions'), where('quizId', '==', quiz.id))),
-      Promise.all(uniqueBankIds.map((bid) => getDoc(doc(db, 'question_bank', bid)))),
+      actor.role === 'ADMIN'
+        ? fetchDocsByIds<QuestionBankItem>(db, 'question_bank', uniqueBankIds).then((map) =>
+            uniqueBankIds
+              .map((id) => map.get(id))
+              .filter((item): item is QuestionBankItem => Boolean(item))
+          )
+        : Promise.all(uniqueBankIds.map((bid) => getDoc(doc(db, 'question_bank', bid)))).then(
+            (snaps) =>
+              snaps
+                .filter((s) => s.exists())
+                .map((s) => s.data() as QuestionBankItem)
+          ),
     ]);
 
     let nextOrder = existingCount;
@@ -1556,9 +1571,7 @@ export async function importBankItemsToQuiz(
     const entries: Array<{ ref: ReturnType<typeof doc>; data: DocumentData }> = [];
     let importedCount = 0;
 
-    for (const snap of bankSnaps) {
-      if (!snap.exists()) continue;
-      const item = snap.data() as QuestionBankItem;
+    for (const item of bankItems) {
       const canAccess =
         actor.role === 'ADMIN' || item.ownerId === actor.id || item.isSharedWithCouncil;
       if (!canAccess) continue;
@@ -1595,32 +1608,19 @@ export async function importBankItemsToQuiz(
     }
 
     if (entries.length > 0) {
-      if (entries.length < 400) {
-        const quizPatch = stripUndefined({
-          questionCount: existingCount + importedCount,
-          ...(quiz.status === 'DRAFT' ? { status: 'PREPARATION' } : {}),
-          updatedAt: now,
-        });
-        const batch = writeBatch(db);
-        for (const entry of entries) {
-          batch.set(entry.ref, stripUndefined(entry.data));
-        }
-        batch.update(doc(db, 'quizzes', quiz.id), quizPatch);
-        await batch.commit();
-      } else {
-        await commitSetsInBatches(db, entries);
-        await updateDoc(
-          doc(db, 'quizzes', quiz.id),
-          stripUndefined({
-            questionCount:
-              typeof quiz.questionCount === 'number'
-                ? increment(importedCount)
-                : existingCount + importedCount,
-            ...(quiz.status === 'DRAFT' ? { status: 'PREPARATION' } : {}),
-            updatedAt: now,
-          })
-        );
-      }
+      const quizPatch = stripUndefined({
+        questionCount:
+          entries.length < 400
+            ? existingCount + importedCount
+            : typeof quiz.questionCount === 'number'
+              ? increment(importedCount)
+              : existingCount + importedCount,
+        ...(quiz.status === 'DRAFT' ? { status: 'PREPARATION' } : {}),
+        updatedAt: now,
+      });
+      await commitSetsInBatches(db, entries, {
+        onLastBatch: (batch) => batch.update(doc(db, 'quizzes', quiz.id), quizPatch),
+      });
     }
 
     return {

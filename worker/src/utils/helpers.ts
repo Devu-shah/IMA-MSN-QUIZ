@@ -32,6 +32,8 @@ export function genId(prefix: string): string {
   return `${prefix}_${hex}`;
 }
 
+const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function stripUndefined<T>(value: T): T {
   if (value === null || value === undefined) return value;
   if (Array.isArray(value)) {
@@ -40,8 +42,13 @@ export function stripUndefined<T>(value: T): T {
   if (typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (v !== undefined) {
-        out[k] = stripUndefined(v);
+      if (v !== undefined && !FORBIDDEN_OBJECT_KEYS.has(k)) {
+        Object.defineProperty(out, k, {
+          value: stripUndefined(v),
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
       }
     }
     return out as T;

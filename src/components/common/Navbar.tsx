@@ -29,30 +29,40 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
   const navItems: Array<{ label: string; route: AppRoute }> = !user
     ? [
         { label: 'Arena', route: '/' },
+        { label: 'Team', route: '/team' },
+        { label: 'Contact', route: '/contact' },
         { label: 'Sign In', route: '/login' },
       ]
     : user.role === 'ADMIN'
       ? [
           { label: 'Arena', route: '/' },
-          { label: 'Admin Console', route: '/admin' },
+          { label: 'Team', route: '/team' },
+          { label: 'Contact', route: '/contact' },
+          { label: 'Admin', route: '/admin' },
           { label: 'Quiz Master', route: '/quiz-master' },
         ]
       : user.role === 'QUIZ_MASTER'
         ? [
             { label: 'Arena', route: '/' },
+            { label: 'Team', route: '/team' },
+            { label: 'Contact', route: '/contact' },
             { label: 'Quiz Master', route: '/quiz-master' },
           ]
         : [
             { label: 'Arena', route: '/' },
             { label: 'My Quizzes', route: '/participant' },
+            { label: 'Team', route: '/team' },
+            { label: 'Contact', route: '/contact' },
           ];
 
   const drawerNavItems: Array<{ label: string; route: AppRoute }> = isParticipant
-      ? [
+    ? [
         { label: 'Arena', route: '/' },
         { label: 'My Quizzes', route: '/participant' },
         { label: 'Upcoming Quizzes', route: '/upcoming-quizzes' },
         { label: 'Previous Quizzes', route: '/previous-quizzes' },
+        { label: 'IMA & MSN Team', route: '/team' },
+        { label: 'Contact Us', route: '/contact' },
       ]
     : navItems;
 

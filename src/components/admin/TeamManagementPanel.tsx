@@ -1,0 +1,468 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Edit3, Plus, RefreshCw, Trash2, Users, X } from 'lucide-react';
+import { parseAndValidateFlyerUrl } from '../../../shared/flyerUrl';
+import type { PublicUser, TeamGroup, TeamMemberRecord } from '../../../shared/types';
+import { ApiError } from '../../lib/api';
+import { deleteTeamMember, listTeamMembers, saveTeamMember } from '../../services/teamService';
+import { EmptyState } from '../common/EmptyState';
+
+interface TeamManagementPanelProps {
+  actor: PublicUser;
+  onFeedback: (type: 'success' | 'error', text: string) => void;
+}
+
+interface MemberFormState {
+  id?: string;
+  createdAt?: number;
+  name: string;
+  designation: string;
+  group: TeamGroup;
+  photoUrl: string;
+  state: string;
+  college: string;
+  bio: string;
+  orderIndex: number;
+}
+
+function emptyForm(group: TeamGroup, nextOrder: number): MemberFormState {
+  return {
+    name: '',
+    designation: '',
+    group,
+    photoUrl: '',
+    state: '',
+    college: '',
+    bio: '',
+    orderIndex: nextOrder,
+  };
+}
+
+function previewPhotoUrl(raw: string): { url: string | null; error: string | null } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { url: null, error: null };
+  const parsed = parseAndValidateFlyerUrl(trimmed);
+  if (!parsed.isValid) {
+    return { url: null, error: parsed.error || 'Enter a valid HTTPS or Google Drive URL.' };
+  }
+  return { url: parsed.displayUrl || null, error: null };
+}
+
+export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelProps) {
+  const [members, setMembers] = useState<TeamMemberRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [groupFilter, setGroupFilter] = useState<'ALL' | TeamGroup>('ALL');
+  const [form, setForm] = useState<MemberFormState | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+
+  const load = useCallback(
+    async (forceRefresh = false) => {
+      setLoading(true);
+      try {
+        const list = await listTeamMembers({ forceRefresh });
+        setMembers(list);
+      } catch (err) {
+        onFeedback(
+          'error',
+          err instanceof Error ? err.message : 'Failed to load team directory.'
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [onFeedback]
+  );
+
+  useEffect(() => {
+    void load(false);
+  }, [load]);
+
+  const photoPreview = form ? previewPhotoUrl(form.photoUrl) : { url: null, error: null };
+
+  useEffect(() => {
+    setPreviewFailed(false);
+  }, [photoPreview.url]);
+
+  const openAdd = (group: TeamGroup) => {
+    const groupMembers = members.filter((m) => m.group === group);
+    const maxOrder = groupMembers.reduce((max, m) => Math.max(max, m.orderIndex ?? 0), -1);
+    setForm(emptyForm(group, maxOrder + 1));
+  };
+
+  const openEdit = (member: TeamMemberRecord) => {
+    setForm({
+      id: member.id,
+      createdAt: member.createdAt,
+      name: member.name,
+      designation: member.designation,
+      group: member.group,
+      photoUrl: member.photoUrl ?? '',
+      state: member.state ?? '',
+      college: member.college ?? '',
+      bio: member.bio ?? '',
+      orderIndex: member.orderIndex ?? 0,
+    });
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form) return;
+    if (photoPreview.error) {
+      onFeedback('error', photoPreview.error);
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveTeamMember(
+        {
+          id: form.id,
+          name: form.name,
+          designation: form.designation,
+          group: form.group,
+          photoUrl: form.photoUrl || undefined,
+          state: form.state || undefined,
+          college: form.college || undefined,
+          bio: form.bio || undefined,
+          orderIndex: form.orderIndex,
+        },
+        actor,
+        form.createdAt
+      );
+      onFeedback('success', form.id ? 'Team member updated.' : 'Team member added.');
+      setForm(null);
+      await load(true);
+    } catch (err) {
+      onFeedback(
+        'error',
+        err instanceof ApiError || err instanceof Error ? err.message : 'Failed to save member.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (member: TeamMemberRecord) => {
+    try {
+      await deleteTeamMember(member, actor);
+      onFeedback('success', `Removed "${member.name}" from the team directory.`);
+      await load(true);
+    } catch (err) {
+      onFeedback(
+        'error',
+        err instanceof Error ? err.message : 'Failed to remove team member.'
+      );
+    }
+  };
+
+  const filtered = members.filter((m) => (groupFilter === 'ALL' ? true : m.group === groupFilter));
+  const inputClass =
+    'mt-1 w-full min-h-[42px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-3 text-sm text-[#111B20] placeholder:text-[#5A6870] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/35 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:placeholder:text-[#93A0A6] dark:focus:border-[#66D6CB]';
+
+  return (
+    <section className="space-y-5">
+      <div className="flex flex-col gap-3 rounded-sm border border-[#111B20]/15 bg-white p-5 sm:flex-row sm:items-center sm:justify-between dark:border-[#75838A]/30 dark:bg-[#172329]">
+        <div className="space-y-1">
+          <h2 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+            IMA &amp; IMA MSN Team Directory
+          </h2>
+          <p className="text-xs text-[#5A6870] dark:text-[#93A0A6]">
+            Manage names, designations, photos (HTTPS or Google Drive links), and order shown on
+            the public Team page.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void load(true)}
+            disabled={loading}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 px-3 text-xs font-semibold text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => openAdd('IMA')}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#0F766E]/40 bg-[#0F766E]/10 px-3.5 text-xs font-semibold text-[#0F766E] hover:bg-[#0F766E]/20 dark:border-[#66D6CB]/40 dark:bg-[#66D6CB]/10 dark:text-[#66D6CB]"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Add IMA Member
+          </button>
+          <button
+            type="button"
+            onClick={() => openAdd('IMA_MSN')}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-3.5 text-xs font-bold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Add IMA MSN Member
+          </button>
+        </div>
+      </div>
+
+      {/* Add / Edit Inline Panel */}
+      {form && (
+        <form
+          onSubmit={handleSave}
+          className="rounded-sm border border-[#0F766E]/40 bg-white p-5 shadow-sm space-y-4 dark:border-[#66D6CB]/40 dark:bg-[#0C1317]"
+        >
+          <div className="flex items-center justify-between border-b border-[#111B20]/12 pb-3 dark:border-[#75838A]/25">
+            <h3 className="type-sub-title text-[#111B20] dark:text-[#E8E8DE]">
+              {form.id ? 'Edit Team Member' : 'Add Team Member'}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setForm(null)}
+              aria-label="Close member form"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-[#5A6870] hover:text-[#111B20] dark:text-[#93A0A6] dark:hover:text-[#E8E8DE]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+              Full Name *
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={120}
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="Dr. Full Name"
+                className={inputClass}
+              />
+            </label>
+
+            <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+              Designation / Role *
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={120}
+                value={form.designation}
+                onChange={(e) => setForm({ ...form, designation: e.target.value })}
+                placeholder="e.g., National Convener"
+                className={inputClass}
+              />
+            </label>
+
+            <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+              Group *
+              <select
+                value={form.group}
+                onChange={(e) => setForm({ ...form, group: e.target.value as TeamGroup })}
+                className={inputClass}
+              >
+                <option value="IMA">Indian Medical Association (IMA)</option>
+                <option value="IMA_MSN">IMA Medical Students Network (MSN)</option>
+              </select>
+            </label>
+
+            <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+              State / Branch (optional)
+              <input
+                type="text"
+                maxLength={80}
+                value={form.state}
+                onChange={(e) => setForm({ ...form, state: e.target.value })}
+                placeholder="e.g., Gujarat"
+                className={inputClass}
+              />
+            </label>
+
+            <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+              Institution / College (optional)
+              <input
+                type="text"
+                maxLength={160}
+                value={form.college}
+                onChange={(e) => setForm({ ...form, college: e.target.value })}
+                placeholder="Medical College / Hospital"
+                className={inputClass}
+              />
+            </label>
+
+            <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+              Display Order
+              <input
+                type="number"
+                min={0}
+                max={10000}
+                value={form.orderIndex}
+                onChange={(e) => setForm({ ...form, orderIndex: Number(e.target.value) || 0 })}
+                className={inputClass}
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="space-y-3 lg:col-span-9">
+              <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+                Photo URL (optional — HTTPS or public Google Drive sharing link)
+                <input
+                  type="url"
+                  value={form.photoUrl}
+                  onChange={(e) => setForm({ ...form, photoUrl: e.target.value })}
+                  placeholder="https://drive.google.com/file/d/.../view or https://..."
+                  className={inputClass}
+                />
+              </label>
+              {photoPreview.error && (
+                <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                  {photoPreview.error}
+                </p>
+              )}
+
+              <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+                Short Bio (optional)
+                <textarea
+                  rows={2}
+                  maxLength={400}
+                  value={form.bio}
+                  onChange={(e) => setForm({ ...form, bio: e.target.value })}
+                  placeholder="Brief 1-2 line introduction..."
+                  className={`${inputClass} py-2.5 min-h-[72px] resize-y`}
+                />
+              </label>
+            </div>
+
+            <div className="lg:col-span-3 flex flex-col items-start lg:items-center justify-center rounded-sm border border-[#111B20]/15 bg-[#EAECE4] p-3 dark:border-[#75838A]/30 dark:bg-[#172329]">
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#5A6870] dark:text-[#93A0A6]">
+                Photo Preview
+              </p>
+              {photoPreview.url && !previewFailed ? (
+                <img
+                  src={photoPreview.url}
+                  alt="Preview"
+                  draggable={false}
+                  referrerPolicy="no-referrer"
+                  onError={() => setPreviewFailed(true)}
+                  className="h-28 w-28 rounded-sm object-cover object-top border border-[#111B20]/15"
+                />
+              ) : (
+                <div className="flex h-28 w-28 items-center justify-center rounded-sm border border-dashed border-[#111B20]/25 bg-white/70 text-[11px] font-medium text-[#5A6870] text-center px-2 dark:border-[#75838A]/40 dark:bg-[#0C1317] dark:text-[#93A0A6]">
+                  {previewFailed ? 'Image could not load' : 'Initials fallback'}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex min-h-[42px] items-center justify-center rounded-sm bg-[#B9D96B] px-5 text-sm font-bold text-[#111B20] hover:bg-[#66D6CB] disabled:opacity-60 transition-colors"
+            >
+              {saving ? 'Saving...' : form.id ? 'Save Changes' : 'Add Member'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setForm(null)}
+              className="inline-flex min-h-[42px] items-center justify-center rounded-sm border border-[#111B20]/20 px-4 text-sm font-semibold text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:text-[#E8E8DE]"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Filter pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            { id: 'ALL', label: `All (${members.length})` },
+            { id: 'IMA', label: `IMA (${members.filter((m) => m.group === 'IMA').length})` },
+            {
+              id: 'IMA_MSN',
+              label: `IMA MSN (${members.filter((m) => m.group === 'IMA_MSN').length})`,
+            },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setGroupFilter(item.id)}
+            className={`min-h-[36px] rounded-sm border px-3.5 text-xs font-semibold transition-colors ${
+              groupFilter === item.id
+                ? 'border-[#0F766E] bg-[#0F766E] text-white dark:border-[#66D6CB] dark:bg-[#66D6CB] dark:text-[#111B20]'
+                : 'border-[#111B20]/15 bg-white text-[#3E4D54] hover:border-[#0F766E]/50 dark:border-[#75838A]/30 dark:bg-[#172329] dark:text-[#A6B1B6]'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Member Grid */}
+      {filtered.length === 0 ? (
+        <EmptyState
+          title="No team members added yet"
+          description="Add IMA and IMA MSN leadership members with their names, designations, and photos to populate the public Team page."
+          actionLabel="Add First Member"
+          onAction={() => openAdd('IMA_MSN')}
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((member) => (
+            <div
+              key={member.id}
+              className="flex flex-col justify-between gap-4 rounded-sm border border-[#111B20]/15 bg-white p-4 dark:border-[#75838A]/30 dark:bg-[#172329]"
+            >
+              <div className="flex items-start gap-3.5">
+                {member.photoUrl ? (
+                  <img
+                    src={member.photoUrl}
+                    alt={member.name}
+                    draggable={false}
+                    referrerPolicy="no-referrer"
+                    className="h-14 w-14 shrink-0 rounded-sm border border-[#111B20]/15 object-cover object-top"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-sm bg-[#EAECE4] text-[#0F766E] dark:bg-[#0C1317] dark:text-[#66D6CB]">
+                    <Users className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate font-display text-base font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+                      {member.name}
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB]">
+                    {member.designation}
+                  </p>
+                  <p className="text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
+                    {member.group === 'IMA' ? 'IMA' : 'IMA MSN'} · Order #{member.orderIndex}
+                    {member.state ? ` · ${member.state}` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-[#111B20]/10 pt-3 dark:border-[#75838A]/20">
+                <button
+                  type="button"
+                  onClick={() => openEdit(member)}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 px-3 text-xs font-semibold text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:text-[#E8E8DE]"
+                >
+                  <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDelete(member)}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-sm border border-rose-500/35 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/35"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Delete
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

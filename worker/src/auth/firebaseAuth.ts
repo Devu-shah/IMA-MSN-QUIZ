@@ -112,7 +112,10 @@ export async function fetchGoogleSecureTokenJwks(forceRefresh = false): Promise<
     return cachedJwks.keysByKid;
   }
 
-  const res = await fetch(GOOGLE_JWK_URL);
+  const res = await fetch(GOOGLE_JWK_URL, { redirect: 'error' });
+  if (res.status >= 300 && res.status < 400) {
+    throw new WorkerHttpError('Unexpected redirect while fetching Firebase verification keys.', 503);
+  }
   if (!res.ok) {
     throw new WorkerHttpError('Unable to fetch Firebase authentication verification keys.', 503);
   }

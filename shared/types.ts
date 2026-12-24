@@ -562,8 +562,12 @@ export interface AuditLogRecord {
     | 'APPEAL_SUBMITTED'
     | 'APPEAL_APPROVED'
     | 'APPEAL_REJECTED'
-    | 'APPEALS_CLEANED_UP';
-  targetType: 'QUIZ' | 'USER' | 'REPORT' | 'SESSION' | 'SYSTEM';
+    | 'APPEALS_CLEANED_UP'
+    | 'TEAM_MEMBER_SAVED'
+    | 'TEAM_MEMBER_DELETED'
+    | 'CONTACT_MESSAGE_REVIEWED'
+    | 'CONTACT_MESSAGE_DELETED';
+  targetType: 'QUIZ' | 'USER' | 'REPORT' | 'SESSION' | 'SYSTEM' | 'TEAM' | 'CONTACT';
   targetId: string;
   summary: string;
   metadata?: Record<string, string | number | boolean | null>;
@@ -785,4 +789,62 @@ export interface PlatformStatusResponse {
     completedQuizzes: number;
     registeredParticipants: number;
   };
+}
+
+// ============================================================================
+// PUBLIC TEAM DIRECTORY (IMA & IMA MSN LEADERSHIP)
+// Collection: "team_members" — Publicly readable (no PII), Admin-only writes
+// ============================================================================
+
+export type TeamGroup = 'IMA' | 'IMA_MSN';
+
+export interface TeamMemberRecord {
+  id: string;
+  name: string;
+  designation: string;
+  group: TeamGroup;
+  photoUrl?: string;
+  fallbackPhotoUrl?: string;
+  state?: string;
+  college?: string;
+  bio?: string;
+  orderIndex: number;
+  updatedBy?: string;
+  updatedAt: number;
+  createdAt: number;
+}
+
+// ============================================================================
+// CONTACT US / SUPPORT INQUIRIES
+// Collection: "contact_messages" — Worker-write-only, Admin-read-only
+// ============================================================================
+
+export type ContactIssueCategory =
+  | 'TECHNICAL_ISSUE'
+  | 'LOGIN_ACCOUNT'
+  | 'REGISTRATION_ELIGIBILITY'
+  | 'QUIZ_RULES_APPEAL'
+  | 'SCORING_RESULTS'
+  | 'CONTENT_QUESTION'
+  | 'GENERAL_INQUIRY';
+
+export type ContactMessageStatus = 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | 'ARCHIVED';
+
+export interface ContactMessageRecord {
+  id: string;
+  name: string;
+  email: string;
+  category: ContactIssueCategory;
+  subject: string;
+  message: string;
+  quizTitle?: string;
+  participantId?: string;
+  userId?: string;
+  status: ContactMessageStatus;
+  adminNotes?: string;
+  reviewedBy?: string;
+  reviewedByName?: string;
+  reviewedAt?: number;
+  createdAt: number;
+  updatedAt: number;
 }

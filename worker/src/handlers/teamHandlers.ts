@@ -46,6 +46,7 @@ function projectPublicTeamMember(raw: TeamMemberRecord): TeamMemberRecord | null
     ...(typeof raw.college === 'string' && raw.college.trim() ? { college: raw.college } : {}),
     ...(typeof raw.bio === 'string' && raw.bio.trim() ? { bio: raw.bio } : {}),
     orderIndex: typeof raw.orderIndex === 'number' && Number.isFinite(raw.orderIndex) ? raw.orderIndex : 0,
+    ...(raw.manualOrder === true ? { manualOrder: true } : {}),
     updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0,
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0,
   };
@@ -120,17 +121,43 @@ export async function handleSaveTeamMember(params: {
 
   const id = isUpdate ? rawId : genId('team');
   let existingCreatedAt = now;
+  let existingRecord: TeamMemberRecord | null = null;
   if (isUpdate) {
     const existingSnap = await store.getDoc<TeamMemberRecord>(`team_members/${id}`);
-    if (existingSnap && typeof existingSnap.data.createdAt === 'number') {
-      existingCreatedAt = existingSnap.data.createdAt;
+    if (existingSnap) {
+      existingRecord = existingSnap.data;
+      if (typeof existingSnap.data.createdAt === 'number') {
+        existingCreatedAt = existingSnap.data.createdAt;
+      }
     }
   }
 
-  const orderIndex =
-    typeof body.orderIndex === 'number' && Number.isFinite(body.orderIndex)
-      ? Math.max(0, Math.min(10000, Math.round(body.orderIndex)))
-      : 0;
+  let orderIndex: number;
+  let manualOrder: boolean | undefined;
+
+  if (existingRecord && existingRecord.group === group) {
+    // Preserve server-managed order when editing details within the same committee.
+    orderIndex =
+      typeof existingRecord.orderIndex === 'number' && Number.isFinite(existingRecord.orderIndex)
+        ? existingRecord.orderIndex
+        : 1;
+    manualOrder = existingRecord.manualOrder === true ? true : undefined;
+  } else {
+    // Dynamically allocate next 1-based position at the end of the target committee.
+    const allSnaps = await store.queryCollection<TeamMemberRecord>('team_members', [], {
+      limit: 200,
+    });
+    const groupMembers = allSnaps
+      .map((s) => s.data)
+      .filter((m) => m && m.id !== id && (normalizeTeamGroup(m.group) ?? 'IMA_MSN') === group);
+    const maxOrder = groupMembers.reduce(
+      (max, m) => Math.max(max, typeof m.orderIndex === 'number' ? m.orderIndex : 0),
+      0
+    );
+    const hasManualOrder = groupMembers.some((m) => m.manualOrder === true);
+    orderIndex = Math.max(groupMembers.length, maxOrder) + 1;
+    manualOrder = hasManualOrder ? true : undefined;
+  }
 
   const actorName = actor.user.fullName?.trim() || 'Administrator';
   const record: TeamMemberRecord = {
@@ -144,6 +171,7 @@ export async function handleSaveTeamMember(params: {
     ...(college ? { college } : {}),
     ...(bio ? { bio } : {}),
     orderIndex,
+    ...(manualOrder ? { manualOrder: true } : {}),
     updatedBy: actorName,
     updatedAt: now,
     createdAt: existingCreatedAt,
@@ -210,4 +238,123 @@ export async function handleDeleteTeamMember(params: {
   ]);
 
   return { deleted: true, id: memberId };
+}
+
+export async function handleReorderTeamMembers(params: {
+  store: FirestoreStore;
+  actor: AuthenticatedActor;
+  body: Record<string, unknown>;
+  now: number;
+}): Promise<{ members: TeamMemberRecord[] }> {
+  const { store, actor, body, now } = params;
+  assertGlobalAdmin(actor);
+
+  const parsedGroup = normalizeTeamGroup(typeof body.group === 'string' ? body.group.trim() : '');
+  if (!parsedGroup) {
+    throw new WorkerHttpError(
+      'Committee level must be Developer (DEVELOPER), IMA HQs (IMA), IMA MSN Standing Committee (IMA_MSN_STANDING), or IMA MSN National Council (IMA_MSN).',
+      400
+    );
+  }
+
+  if (!Array.isArray(body.orderedIds) || body.orderedIds.length === 0) {
+    throw new WorkerHttpError('orderedIds must be a non-empty array of team member IDs.', 400);
+  }
+  if (body.orderedIds.length > 200) {
+    throw new WorkerHttpError('Cannot reorder more than 200 members at once.', 400);
+  }
+
+  const requestedIds: string[] = [];
+  const seenRequested = new Set<string>();
+  for (const rawId of body.orderedIds) {
+    if (typeof rawId !== 'string' || !rawId.trim()) {
+      throw new WorkerHttpError('Each ID in orderedIds must be a valid string.', 400);
+    }
+    const cleanId = rawId.trim();
+    assertValidDocId(cleanId, 'Team Member ID');
+    if (seenRequested.has(cleanId)) {
+      throw new WorkerHttpError('Duplicate member ID in orderedIds.', 400);
+    }
+    seenRequested.add(cleanId);
+    requestedIds.push(cleanId);
+  }
+
+  const allSnaps = await store.queryCollection<TeamMemberRecord>('team_members', [], {
+    limit: 200,
+  });
+  const allMembers = allSnaps
+    .map((s) => s.data)
+    .filter((m): m is TeamMemberRecord => Boolean(m && typeof m.id === 'string'));
+
+  const groupMembers = sortTeamMembersByHierarchy(
+    allMembers.filter((m) => (normalizeTeamGroup(m.group) ?? 'IMA_MSN') === parsedGroup)
+  );
+  const groupMemberById = new Map(groupMembers.map((m) => [m.id, m]));
+
+  for (const reqId of requestedIds) {
+    if (!groupMemberById.has(reqId)) {
+      throw new WorkerHttpError(
+        `Team member "${reqId}" does not belong to ${getTeamCommitteeMeta(parsedGroup).title}.`,
+        400
+      );
+    }
+  }
+
+  // Build final 1..N sequence preserving any concurrent members missing from requestedIds.
+  const finalOrdered: TeamMemberRecord[] = [];
+  for (const reqId of requestedIds) {
+    const m = groupMemberById.get(reqId);
+    if (m) finalOrdered.push(m);
+  }
+  for (const m of groupMembers) {
+    if (!seenRequested.has(m.id)) {
+      finalOrdered.push(m);
+    }
+  }
+
+  const actorName = actor.user.fullName?.trim() || 'Administrator';
+  const ops: Parameters<FirestoreStore['batchWrite']>[0] = [];
+  const updatedById = new Map<string, TeamMemberRecord>();
+
+  for (let i = 0; i < finalOrdered.length; i += 1) {
+    const existing = finalOrdered[i];
+    const nextOrder = i + 1;
+    const updated: TeamMemberRecord = {
+      ...existing,
+      group: parsedGroup,
+      orderIndex: nextOrder,
+      manualOrder: true,
+      updatedBy: actorName,
+      updatedAt: now,
+    };
+    updatedById.set(updated.id, updated);
+    ops.push({
+      type: 'set',
+      path: `team_members/${updated.id}`,
+      data: stripUndefined(updated) as unknown as Record<string, unknown>,
+    });
+  }
+
+  ops.push(
+    buildAuditLogOp({
+      actorId: actor.uid,
+      actorName,
+      actorRole: actor.role,
+      action: 'TEAM_MEMBERS_REORDERED',
+      targetType: 'TEAM',
+      targetId: parsedGroup,
+      summary: `Reordered ${finalOrdered.length} member(s) in ${getTeamCommitteeMeta(parsedGroup).title}.`,
+      metadata: { group: parsedGroup, count: finalOrdered.length },
+      now,
+    })
+  );
+
+  await store.batchWrite(ops);
+
+  const projected = allMembers
+    .map((m) => updatedById.get(m.id) ?? m)
+    .map((m) => projectPublicTeamMember(m))
+    .filter((m): m is TeamMemberRecord => m !== null);
+
+  return { members: sortTeamMembersByHierarchy(projected) };
 }

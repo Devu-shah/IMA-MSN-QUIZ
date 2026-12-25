@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Edit3, Plus, Trash2, Users, X } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowDown, ArrowUp, Edit3, Plus, Trash2, Users, X } from 'lucide-react';
 import { parseAndValidateFlyerUrl } from '../../../shared/flyerUrl';
 import {
   DEVELOPER_DESIGNATION_PRESETS,
@@ -12,7 +13,12 @@ import {
 } from '../../../shared/teamHierarchy';
 import type { PublicUser, TeamGroup, TeamMemberRecord } from '../../../shared/types';
 import { ApiError } from '../../lib/api';
-import { deleteTeamMember, listTeamMembers, saveTeamMember } from '../../services/teamService';
+import {
+  deleteTeamMember,
+  listTeamMembers,
+  reorderTeamMembers,
+  saveTeamMember,
+} from '../../services/teamService';
 import { EmptyState } from '../common/EmptyState';
 
 interface TeamManagementPanelProps {
@@ -30,10 +36,9 @@ interface MemberFormState {
   state: string;
   college: string;
   bio: string;
-  orderIndex: number;
 }
 
-function emptyForm(group: TeamGroup, nextOrder: number): MemberFormState {
+function emptyForm(group: TeamGroup): MemberFormState {
   return {
     name: '',
     designation: '',
@@ -42,14 +47,7 @@ function emptyForm(group: TeamGroup, nextOrder: number): MemberFormState {
     state: '',
     college: '',
     bio: '',
-    orderIndex: Math.max(1, nextOrder),
   };
-}
-
-function getNextOrderForGroup(items: TeamMemberRecord[], group: TeamGroup): number {
-  const groupMembers = items.filter((m) => m.group === group);
-  const maxOrder = groupMembers.reduce((max, m) => Math.max(max, m.orderIndex ?? 0), 0);
-  return Math.max(groupMembers.length, maxOrder) + 1;
 }
 
 function previewPhotoUrl(raw: string): { url: string | null; error: string | null } {
@@ -66,9 +64,13 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
   const [members, setMembers] = useState<TeamMemberRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [reorderingGroup, setReorderingGroup] = useState<TeamGroup | null>(null);
   const [groupFilter, setGroupFilter] = useState<'ALL' | TeamGroup>('ALL');
   const [form, setForm] = useState<MemberFormState | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const savingRef = useRef(false);
+  savingRef.current = saving;
+  const isModalOpen = Boolean(form);
 
   const load = useCallback(
     async (forceRefresh = false) => {
@@ -99,11 +101,11 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
   }, [photoPreview.url]);
 
   useEffect(() => {
-    if (!form) return;
+    if (!isModalOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) {
+      if (e.key === 'Escape' && !savingRef.current) {
         setForm(null);
       }
     };
@@ -112,24 +114,23 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [form, saving]);
+  }, [isModalOpen]);
 
   const openAdd = (group: TeamGroup) => {
-    setForm(emptyForm(group, getNextOrderForGroup(members, group)));
+    setForm(emptyForm(group));
   };
 
   const openEdit = (member: TeamMemberRecord) => {
     setForm({
       id: member.id,
       createdAt: member.createdAt,
-      name: member.name,
-      designation: member.designation,
-      group: member.group,
+      name: member.name ?? '',
+      designation: member.designation ?? '',
+      group: member.group ?? 'IMA_MSN',
       photoUrl: member.photoUrl ?? '',
       state: member.state ?? '',
       college: member.college ?? '',
       bio: member.bio ?? '',
-      orderIndex: member.orderIndex > 0 ? member.orderIndex : 1,
     });
   };
 
@@ -152,7 +153,6 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
           state: form.state || undefined,
           college: form.college || undefined,
           bio: form.bio || undefined,
-          orderIndex: form.orderIndex,
         },
         actor,
         form.createdAt
@@ -167,6 +167,43 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleMove = async (member: TeamMemberRecord, direction: -1 | 1) => {
+    if (reorderingGroup) return;
+    const allSorted = sortTeamMembersByHierarchy(members);
+    const groupMembers = allSorted.filter((m) => m.group === member.group);
+    const currentIndex = groupMembers.findIndex((m) => m.id === member.id);
+    const targetIndex = currentIndex + direction;
+    if (currentIndex === -1 || targetIndex < 0 || targetIndex >= groupMembers.length) return;
+
+    const reorderedGroup = [...groupMembers];
+    const [moved] = reorderedGroup.splice(currentIndex, 1);
+    reorderedGroup.splice(targetIndex, 0, moved);
+    const orderedIds = reorderedGroup.map((m) => m.id);
+
+    const previousMembers = members;
+    const optimisticById = new Map<string, TeamMemberRecord>();
+    reorderedGroup.forEach((m, idx) => {
+      optimisticById.set(m.id, { ...m, orderIndex: idx + 1, manualOrder: true });
+    });
+    setMembers(sortTeamMembersByHierarchy(members.map((m) => optimisticById.get(m.id) ?? m)));
+    setReorderingGroup(member.group);
+
+    try {
+      const serverMembers = await reorderTeamMembers(member.group, orderedIds, actor);
+      setMembers(serverMembers);
+    } catch (err) {
+      setMembers(previousMembers);
+      onFeedback(
+        'error',
+        err instanceof ApiError || err instanceof Error
+          ? err.message
+          : 'Failed to update committee order.'
+      );
+    } finally {
+      setReorderingGroup(null);
     }
   };
 
@@ -187,10 +224,10 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
     members.filter((m) => (groupFilter === 'ALL' ? true : m.group === groupFilter))
   );
   const committeePositionById = new Map<string, number>();
-  const committeeRunningCount: Partial<Record<TeamGroup, number>> = {};
+  const committeeTotalByGroup: Partial<Record<TeamGroup, number>> = {};
   for (const m of filtered) {
-    const nextPos = (committeeRunningCount[m.group] ?? 0) + 1;
-    committeeRunningCount[m.group] = nextPos;
+    const nextPos = (committeeTotalByGroup[m.group] ?? 0) + 1;
+    committeeTotalByGroup[m.group] = nextPos;
     committeePositionById.set(m.id, nextPos);
   }
   const designationPresets =
@@ -254,55 +291,58 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
         </div>
       </div>
 
-      {/* Add / Edit Modal Card */}
-      {form && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111B20]/70 p-4 overflow-y-auto backdrop-blur-sm dark:bg-[#0C1317]/80"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="team-member-modal-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !saving) setForm(null);
-          }}
-        >
-          <div className="my-6 flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-sm border border-[#111B20]/20 bg-white shadow-2xl dark:border-[#75838A]/40 dark:bg-[#172329]">
-            <div className="flex items-center justify-between border-b border-[#111B20]/15 bg-[#EAECE4] px-6 py-4 dark:border-[#75838A]/30 dark:bg-[#0C1317]">
-              <h3
-                id="team-member-modal-title"
-                className="type-card-title text-[#111B20] dark:text-[#E8E8DE]"
-              >
-                {form.id ? 'Edit Team Member' : 'Add Team Member'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setForm(null)}
-                disabled={saving}
-                aria-label="Close member form"
-                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-sm text-[#5A6870] hover:bg-white hover:text-[#111B20] disabled:opacity-50 dark:text-[#93A0A6] dark:hover:bg-[#172329] dark:hover:text-[#E8E8DE]"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
+      {/* Add / Edit Modal Card (portaled to body so viewport centering is never trapped by parent transforms) */}
+      {form &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-[#111B20]/70 p-3 sm:p-4 backdrop-blur-sm dark:bg-[#0C1317]/80"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="team-member-modal-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !saving) setForm(null);
+            }}
+          >
+            <div className="flex max-h-[calc(100dvh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-sm border border-[#111B20]/20 bg-white shadow-2xl dark:border-[#75838A]/40 dark:bg-[#172329]">
+              <div className="flex shrink-0 items-center justify-between border-b border-[#111B20]/15 bg-[#EAECE4] px-5 py-3.5 sm:px-6 sm:py-4 dark:border-[#75838A]/30 dark:bg-[#0C1317]">
+                <h3
+                  id="team-member-modal-title"
+                  className="type-card-title text-[#111B20] dark:text-[#E8E8DE]"
+                >
+                  {form.id ? 'Edit Team Member' : 'Add Team Member'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setForm(null)}
+                  disabled={saving}
+                  aria-label="Close member form"
+                  className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-sm text-[#5A6870] hover:bg-white hover:text-[#111B20] disabled:opacity-50 dark:text-[#93A0A6] dark:hover:bg-[#172329] dark:hover:text-[#E8E8DE]"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
 
-            <form
-              onSubmit={handleSave}
-              className="flex flex-1 flex-col overflow-hidden"
-            >
-              <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
-                    Full Name *
-                    <input
-                      type="text"
-                      required
-                      minLength={2}
-                      maxLength={120}
-                      value={form.name}
-                      onChange={(e) => setForm({ ...form, name: e.target.value })}
-                      placeholder="Dr. Full Name"
-                      className={inputClass}
-                    />
-                  </label>
+              <form
+                onSubmit={handleSave}
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
+              >
+                <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5 space-y-5">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+                      Full Name *
+                      <input
+                        type="text"
+                        required
+                        autoFocus
+                        minLength={2}
+                        maxLength={120}
+                        value={form.name}
+                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+                        placeholder="Dr. Full Name"
+                        className={inputClass}
+                      />
+                    </label>
 
                   <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
                     Post / Designation *
@@ -334,13 +374,9 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
                     <select
                       value={form.group}
                       onChange={(e) => {
-                        const nextGroup = e.target.value as TeamGroup;
                         setForm({
                           ...form,
-                          group: nextGroup,
-                          orderIndex: form.id
-                            ? form.orderIndex
-                            : getNextOrderForGroup(members, nextGroup),
+                          group: e.target.value as TeamGroup,
                         });
                       }}
                       className={inputClass}
@@ -365,7 +401,7 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
                     />
                   </label>
 
-                  <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+                  <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE] sm:col-span-2">
                     Institution / College (optional)
                     <input
                       type="text"
@@ -376,24 +412,10 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
                       className={inputClass}
                     />
                   </label>
-
-                  <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
-                    Order in Committee (starts from 1)
-                    <input
-                      type="number"
-                      min={1}
-                      max={10000}
-                      value={form.orderIndex}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          orderIndex: Math.max(1, Math.min(10000, Number(e.target.value) || 1)),
-                        })
-                      }
-                      className={inputClass}
-                    />
-                  </label>
                 </div>
+                <p className="text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
+                  Display order is allocated dynamically starting from 1 per committee. Use the Move Up / Move Down buttons on each member card to rearrange.
+                </p>
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                   <div className="space-y-3 lg:col-span-9">
@@ -448,7 +470,7 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#111B20]/15 bg-[#F4F5EF] px-6 py-3.5 dark:border-[#75838A]/30 dark:bg-[#0C1317]">
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-[#111B20]/15 bg-[#F4F5EF] px-5 py-3.5 sm:px-6 dark:border-[#75838A]/30 dark:bg-[#0C1317]">
                 <button
                   type="button"
                   onClick={() => setForm(null)}
@@ -467,8 +489,9 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
       {/* Filter tabs */}
       <div className="flex flex-wrap items-center gap-2">
@@ -554,23 +577,55 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 border-t border-[#111B20]/10 pt-3 dark:border-[#75838A]/20">
-                <button
-                  type="button"
-                  onClick={() => openEdit(member)}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 px-3 text-xs font-semibold text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:text-[#E8E8DE]"
-                >
-                  <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDelete(member)}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-sm border border-rose-500/35 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/35"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Delete
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#111B20]/10 pt-3 dark:border-[#75838A]/20">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={`Move ${member.name} up`}
+                    title="Move up"
+                    disabled={
+                      reorderingGroup !== null ||
+                      (committeePositionById.get(member.id) ?? 1) <= 1
+                    }
+                    onClick={() => void handleMove(member, -1)}
+                    className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-sm border border-[#111B20]/20 px-2 text-xs font-semibold text-[#111B20] hover:border-[#0F766E] disabled:opacity-40 dark:border-[#75838A]/40 dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Move ${member.name} down`}
+                    title="Move down"
+                    disabled={
+                      reorderingGroup !== null ||
+                      (committeePositionById.get(member.id) ?? 1) >=
+                        (committeeTotalByGroup[member.group] ?? 1)
+                    }
+                    onClick={() => void handleMove(member, 1)}
+                    className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-sm border border-[#111B20]/20 px-2 text-xs font-semibold text-[#111B20] hover:border-[#0F766E] disabled:opacity-40 dark:border-[#75838A]/40 dark:text-[#E8E8DE] dark:hover:border-[#66D6CB]"
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openEdit(member)}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 px-3 text-xs font-semibold text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:text-[#E8E8DE]"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(member)}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-sm border border-rose-500/35 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/35"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Delete
+                  </button>
+                </div>
               </div>
             </div>
           ))}

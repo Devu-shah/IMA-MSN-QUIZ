@@ -25,7 +25,6 @@ export interface SaveTeamMemberInput {
   state?: string;
   college?: string;
   bio?: string;
-  orderIndex?: number;
 }
 
 export async function listTeamMembers(options?: {
@@ -91,14 +90,26 @@ export async function saveTeamMember(
     ...(input.state?.trim() ? { state: input.state.trim() } : {}),
     ...(input.college?.trim() ? { college: input.college.trim() } : {}),
     ...(input.bio?.trim() ? { bio: input.bio.trim() } : {}),
-    orderIndex:
-      typeof input.orderIndex === 'number' && Number.isFinite(input.orderIndex)
-        ? Math.max(0, Math.min(10000, Math.round(input.orderIndex)))
-        : 0,
   });
 
   invalidateCache(TEAM_CACHE_KEY);
   return res.member;
+}
+
+export async function reorderTeamMembers(
+  group: TeamGroup,
+  orderedIds: string[],
+  actor: PublicUser
+): Promise<TeamMemberRecord[]> {
+  if (actor.role !== 'ADMIN') {
+    throw new ApiError('Administrator privileges are required to reorder team members.', 403);
+  }
+  const res = await workerPost<{ members: TeamMemberRecord[] }>('/api/admin/team/reorder', {
+    group,
+    orderedIds,
+  });
+  invalidateCache(TEAM_CACHE_KEY);
+  return sortTeamMembersByHierarchy(Array.isArray(res?.members) ? res.members : []);
 }
 
 export async function deleteTeamMember(member: TeamMemberRecord, actor: PublicUser): Promise<void> {

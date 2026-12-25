@@ -35,6 +35,7 @@ import {
 import {
   handleDeleteTeamMember,
   handleListPublicTeamMembers,
+  handleReorderTeamMembers,
   handleSaveTeamMember,
 } from './handlers/teamHandlers';
 import {
@@ -157,6 +158,7 @@ function matchPath(
   | { handler: 'ADMIN_CONTACT_DELETE'; messageId: string }
   | { handler: 'TEAM_LIST' }
   | { handler: 'ADMIN_TEAM_SAVE' }
+  | { handler: 'ADMIN_TEAM_REORDER' }
   | { handler: 'ADMIN_TEAM_DELETE'; memberId: string }
   | { handler: 'PII_MOBILE_ENCRYPT' }
   | { handler: 'PII_MOBILE_UPDATE' }
@@ -288,6 +290,10 @@ function matchPath(
 
   if (normalized === '/api/admin/team' && method === 'POST') {
     return { handler: 'ADMIN_TEAM_SAVE' };
+  }
+
+  if (normalized === '/api/admin/team/reorder' && method === 'POST') {
+    return { handler: 'ADMIN_TEAM_REORDER' };
   }
 
   const adminTeamDelete = /^\/api\/admin\/team\/([^/]+)\/delete$/.exec(normalized);
@@ -722,6 +728,16 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
         case 'ADMIN_TEAM_SAVE': {
           const body = await readJsonBody(request);
           const data = await handleSaveTeamMember({
+            store,
+            actor,
+            body,
+            now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'ADMIN_TEAM_REORDER': {
+          const body = await readJsonBody(request);
+          const data = await handleReorderTeamMembers({
             store,
             actor,
             body,

@@ -198,6 +198,17 @@ export function sortTeamMembersByHierarchy(items: TeamMemberRecord[]): TeamMembe
     if (a.group !== b.group) {
       return getTeamCommitteeRank(a.group) - getTeamCommitteeRank(b.group);
     }
+    const aManual = a.manualOrder === true;
+    const bManual = b.manualOrder === true;
+    if (aManual && bManual) {
+      const orderDiff = (a.orderIndex ?? 0) - (b.orderIndex ?? 0);
+      if (orderDiff !== 0) return orderDiff;
+      return a.name.localeCompare(b.name);
+    }
+    if (aManual !== bManual) {
+      return aManual ? -1 : 1;
+    }
+
     const rankDiff =
       getTeamHierarchyRank(a.designation, a.group) - getTeamHierarchyRank(b.designation, b.group);
     if (rankDiff !== 0) return rankDiff;

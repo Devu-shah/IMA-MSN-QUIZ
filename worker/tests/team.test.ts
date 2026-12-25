@@ -317,6 +317,85 @@ test('GET /api/team is publicly readable without login and Admin team routes enf
     assert.equal('updatedBy' in member, false, 'public team projection must omit updatedBy');
   }
 
+  // 5b) Reordering within a committee assigns dynamic 1..N orderIndex and overrides title ranking
+  const imaByName = new Map(
+    listBody.members.filter((m) => m.group === 'IMA').map((m) => [m.name, m.id])
+  );
+  const standingId = listBody.members.find((m) => m.group === 'IMA_MSN_STANDING')!.id;
+
+  const studentReorder = await handler(
+    new Request('https://worker.example/api/admin/team/reorder', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${studentToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        group: 'IMA',
+        orderedIds: [imaByName.get('Dr. Jt Sec'), imaByName.get('Dr. VP'), imaByName.get('Dr. Pres')],
+      }),
+    }),
+    ENV
+  );
+  assert.equal(studentReorder.status, 403);
+
+  const crossGroupReorder = await handler(
+    new Request('https://worker.example/api/admin/team/reorder', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        group: 'IMA',
+        orderedIds: [imaByName.get('Dr. Jt Sec'), standingId],
+      }),
+    }),
+    ENV
+  );
+  assert.equal(crossGroupReorder.status, 400);
+
+  const reorderRes = await handler(
+    new Request('https://worker.example/api/admin/team/reorder', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        group: 'IMA',
+        orderedIds: [imaByName.get('Dr. Jt Sec'), imaByName.get('Dr. VP'), imaByName.get('Dr. Pres')],
+      }),
+    }),
+    ENV
+  );
+  assert.equal(reorderRes.status, 200);
+  const reorderBody = (await reorderRes.json()) as { members: TeamMemberRecord[] };
+  const reorderedIma = reorderBody.members.filter((m) => m.group === 'IMA');
+  assert.deepEqual(
+    reorderedIma.map((m) => [m.name, m.orderIndex, m.manualOrder]),
+    [
+      ['Dr. Jt Sec', 1, true],
+      ['Dr. VP', 2, true],
+      ['Dr. Pres', 3, true],
+    ]
+  );
+
+  // Adding a new member to a manually-ordered committee appends dynamically at #4
+  const appendRes = await save({ name: 'Dr. Treasurer', designation: 'Hony. Finance Secretary', group: 'IMA' });
+  assert.equal(appendRes.status, 200);
+  const appendBody = (await appendRes.json()) as { member: TeamMemberRecord };
+  assert.equal(appendBody.member.orderIndex, 4);
+  assert.equal(appendBody.member.manualOrder, true);
+
+  // Remove appended member so remaining assertions stay clean
+  await handler(
+    new Request(`https://worker.example/api/admin/team/${appendBody.member.id}/delete`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    }),
+    ENV
+  );
+
+  // GET /api/team reflects exact manual order within IMA
+  const afterReorderList = await handler(new Request('https://worker.example/api/team', { method: 'GET' }), ENV);
+  const afterReorderBody = (await afterReorderList.json()) as { members: TeamMemberRecord[] };
+  assert.deepEqual(
+    afterReorderBody.members.map((m) => m.name),
+    ['Dev Lead', 'Dr. Jt Sec', 'Dr. VP', 'Dr. Pres', 'Dr. Standing Chair', 'Dr. Council Sec']
+  );
+
   // 6) Admin delete removes member and logs audit; non-admin delete is 403
   const studentDel = await handler(
     new Request(`https://worker.example/api/admin/team/${presBody.member.id}/delete`, {
@@ -340,6 +419,6 @@ test('GET /api/team is publicly readable without login and Admin team routes enf
   const afterDelBody = (await afterDel.json()) as { members: TeamMemberRecord[] };
   assert.deepEqual(
     afterDelBody.members.map((m) => m.name),
-    ['Dev Lead', 'Dr. VP', 'Dr. Jt Sec', 'Dr. Standing Chair', 'Dr. Council Sec']
+    ['Dev Lead', 'Dr. Jt Sec', 'Dr. VP', 'Dr. Standing Chair', 'Dr. Council Sec']
   );
 });

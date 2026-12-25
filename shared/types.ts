@@ -580,6 +580,7 @@ export interface AuditLogRecord {
     | 'APPEALS_CLEANED_UP'
     | 'TEAM_MEMBER_SAVED'
     | 'TEAM_MEMBER_DELETED'
+    | 'TEAM_MEMBERS_REORDERED'
     | 'CONTACT_MESSAGE_REVIEWED'
     | 'CONTACT_MESSAGE_DELETED'
     | 'MOBILE_NUMBER_REVEALED'
@@ -834,6 +835,7 @@ export interface TeamMemberRecord {
   college?: string;
   bio?: string;
   orderIndex: number;
+  manualOrder?: boolean;
   updatedBy?: string;
   updatedAt: number;
   createdAt: number;

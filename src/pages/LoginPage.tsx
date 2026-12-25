@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { OAuthCredential } from 'firebase/auth';
 import { ArrowRight, KeyRound, Mail, ShieldCheck, Trophy, UserPlus } from 'lucide-react';
+import { normalizeMobileToE164 } from '../../shared/mobilePii';
 import { useAuth } from '../context/AuthContext';
 import { getRouteForRole, type AppRoute } from '../hooks/useRouter';
 import { ApiError } from '../lib/api';
@@ -165,6 +166,12 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
     }
     if (!college.trim()) {
       setError('Please select your Medical College from the dropdown.');
+      return;
+    }
+    try {
+      normalizeMobileToE164(mobileNumber.trim());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Enter a valid mobile number.');
       return;
     }
 

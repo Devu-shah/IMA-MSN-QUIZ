@@ -123,7 +123,7 @@ service cloud.firestore {
           'organization', 'designation', 'college', 'batchYear', 'mobile', 'participantId',
           'accountStatus', 'authProviders', 'createdAt', 'updatedAt', 'lastLoginAt',
           'isActive', 'isBanned', 'banReason', 'bannedAt', 'bannedBy', 'isSuperAdmin',
-          'dashboardTourCompletedAt', 'dashboardTourVersion'
+          'adminStateScope', 'dashboardTourCompletedAt', 'dashboardTourVersion'
         ])
         && isValidId(data.id)
         && data.email is string && data.email.size() > 0 && data.email.size() <= 254
@@ -136,13 +136,25 @@ service cloud.firestore {
         && (!('college' in data) || (data.college is string && data.college.size() <= 250))
         && (!('batchYear' in data) || (data.batchYear is string && data.batchYear.size() <= 20))
         && (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 24))
+        && (!('adminStateScope' in data) || (data.adminStateScope is string && data.adminStateScope.size() <= 100))
         && (!('authProviders' in data) || (data.authProviders is list && data.authProviders.size() <= 10 && (data.authProviders.size() == 0 || (data.authProviders[0] is string && data.authProviders[0].size() <= 64))));
+    }
+
+    function isValidEncryptedMobile(payload) {
+      return payload is map
+        && payload.keys().hasAll(['ciphertext', 'iv', 'keyVersion', 'algorithm'])
+        && payload.keys().hasOnly(['ciphertext', 'iv', 'keyVersion', 'algorithm'])
+        && payload.algorithm == 'AES-256-GCM'
+        && payload.keyVersion is int && payload.keyVersion >= 1
+        && payload.ciphertext is string && payload.ciphertext.size() >= 20 && payload.ciphertext.size() <= 512
+        && payload.iv is string && payload.iv.size() >= 16 && payload.iv.size() <= 64;
     }
 
     function isValidParticipantPayload(data) {
       return data.keys().hasAll(['id', 'participantId', 'fullName', 'email', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'id', 'uid', 'participantId', 'fullName', 'email', 'mobileNumber',
+          'mobileEncrypted', 'mobileLookupHmac', 'mobileLookupVersion', 'mobileLast4',
           'college', 'batchYear', 'state', 'studentId', 'phoneVerified',
           'registrationCount', 'sessionCount', 'createdAt', 'updatedAt'
         ])
@@ -153,6 +165,10 @@ service cloud.firestore {
         && data.createdAt is number
         && data.updatedAt is number
         && (!('mobileNumber' in data) || (data.mobileNumber is string && data.mobileNumber.size() <= 24))
+        && (!('mobileEncrypted' in data) || isValidEncryptedMobile(data.mobileEncrypted))
+        && (!('mobileLookupHmac' in data) || (data.mobileLookupHmac is string && data.mobileLookupHmac.size() == 64 && data.mobileLookupHmac.matches('^[0-9a-f]{64}$')))
+        && (!('mobileLookupVersion' in data) || (data.mobileLookupVersion is int && data.mobileLookupVersion >= 1))
+        && (!('mobileLast4' in data) || (data.mobileLast4 is string && data.mobileLast4.size() == 4 && data.mobileLast4.matches('^\\d{4}$')))
         && (!('college' in data) || (data.college is string && data.college.size() <= 250))
         && (!('batchYear' in data) || (data.batchYear is string && data.batchYear.size() <= 20))
         && (!('state' in data) || (data.state is string && data.state.size() <= 100))
@@ -243,7 +259,8 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'quizId', 'userId', 'status', 'registeredAt'])
         && data.keys().hasOnly([
           'id', 'quizId', 'userId', 'uid', 'participantId', 'fullName', 'participantName',
-          'email', 'mobileNumber', 'college', 'batchYear', 'state', 'studentId', 'status', 'registeredAt',
+          'email', 'mobileNumber', 'mobileEncrypted', 'mobileLookupHmac', 'mobileLookupVersion', 'mobileLast4',
+          'college', 'batchYear', 'state', 'studentId', 'status', 'registeredAt',
           'consentId', 'consentPolicyVersion', 'consentPolicyHash', 'consentAcceptedAt'
         ])
         && isValidId(data.id)
@@ -254,6 +271,10 @@ service cloud.firestore {
         && (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 200))
         && (!('email' in data) || (data.email is string && data.email.size() <= 254))
         && (!('mobileNumber' in data) || (data.mobileNumber is string && data.mobileNumber.size() <= 24))
+        && (!('mobileEncrypted' in data) || isValidEncryptedMobile(data.mobileEncrypted))
+        && (!('mobileLookupHmac' in data) || (data.mobileLookupHmac is string && data.mobileLookupHmac.size() == 64 && data.mobileLookupHmac.matches('^[0-9a-f]{64}$')))
+        && (!('mobileLookupVersion' in data) || (data.mobileLookupVersion is int && data.mobileLookupVersion >= 1))
+        && (!('mobileLast4' in data) || (data.mobileLast4 is string && data.mobileLast4.size() == 4 && data.mobileLast4.matches('^\\d{4}$')))
         && (!('college' in data) || (data.college is string && data.college.size() <= 250))
         && (!('batchYear' in data) || (data.batchYear is string && data.batchYear.size() <= 20))
         && (!('state' in data) || (data.state is string && data.state.size() <= 100))
@@ -449,8 +470,8 @@ service cloud.firestore {
            ))
       );
       allow list: if isAdmin();
-      allow create: if isValidId(userId) && isValidUserPayload(incoming()) && (
-        isAdmin()
+      allow create: if isValidId(userId) && isValidUserPayload(incoming()) && !('mobile' in incoming()) && (
+        (isAdmin() && (isSuperAdmin() || !('adminStateScope' in incoming())))
         || (isSignedIn()
             && request.auth.uid == userId
             && incoming().id == request.auth.uid
@@ -461,6 +482,7 @@ service cloud.firestore {
             && !('bannedAt' in incoming())
             && !('bannedBy' in incoming())
             && !('banReason' in incoming())
+            && !('adminStateScope' in incoming())
             && (!('accountStatus' in incoming()) || incoming().accountStatus == 'ACTIVE')
             && incoming().role == 'PARTICIPANT'
             && incoming().isActive == true
@@ -468,12 +490,14 @@ service cloud.firestore {
             && (!('isSuperAdmin' in incoming()) || incoming().isSuperAdmin == false))
       );
       allow update: if isValidId(userId) && isValidUserPayload(incoming()) && (
-        isAdmin()
+        (isAdmin()
+            && !incoming().diff(existing()).affectedKeys().hasAny(['mobile'])
+            && (isSuperAdmin() || !incoming().diff(existing()).affectedKeys().hasAny(['adminStateScope'])))
         || (isSignedIn()
             && isNotBanned()
             && (request.auth.uid == userId || ('uid' in existing() && existing().uid == request.auth.uid))
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'fullName', 'name', 'college', 'batchYear', 'mobile',
+              'fullName', 'name', 'college', 'batchYear',
               'participantId', 'authProviders', 'uid', 'updatedAt', 'lastLoginAt',
               'dashboardTourCompletedAt', 'dashboardTourVersion'
             ])
@@ -492,6 +516,7 @@ service cloud.firestore {
 
     // ------------------------------------------------------------------------
     // 2. participants — Protected participant personal details (PII)
+    // Mobile encryption fields and plaintext mobileNumber are strictly Worker-only.
     // ------------------------------------------------------------------------
     match /participants/{userId} {
       allow get: if isValidId(userId) && (
@@ -502,30 +527,36 @@ service cloud.firestore {
            ))
       );
       allow list: if isAdmin();
-      allow create: if isValidId(userId) && isValidParticipantPayload(incoming()) && (
-        isAdmin()
-        || (isSignedIn()
-            && request.auth.uid == userId
-            && incoming().id == request.auth.uid
-            && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
-            && (!('email' in request.auth.token) || !(request.auth.token.email is string) || incoming().email == request.auth.token.email.lower())
-            && (!('phoneVerified' in incoming()) || incoming().phoneVerified == false)
-            && (!('registrationCount' in incoming()) || incoming().registrationCount == 0)
-            && (!('sessionCount' in incoming()) || incoming().sessionCount == 0))
-      );
-      allow update: if isValidId(userId) && isValidParticipantPayload(incoming()) && (
-        isAdmin()
-        || (isSignedIn()
-            && isNotBanned()
-            && (request.auth.uid == userId || ('uid' in existing() && existing().uid == request.auth.uid))
-            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'mobileNumber', 'college', 'batchYear', 'state', 'studentId', 'updatedAt'])
-            && incoming().participantId == existing().participantId
-            && incoming().createdAt == existing().createdAt
-            && incoming().id == existing().id
-            && incoming().email == existing().email
-            && (!('uid' in existing()) || ('uid' in incoming() && incoming().uid == existing().uid))
-            && incoming().updatedAt >= existing().updatedAt)
-      );
+      allow create: if isValidId(userId)
+        && isValidParticipantPayload(incoming())
+        && !incoming().keys().hasAny(['mobileNumber', 'mobileEncrypted', 'mobileLookupHmac', 'mobileLookupVersion', 'mobileLast4'])
+        && (
+          isAdmin()
+          || (isSignedIn()
+              && request.auth.uid == userId
+              && incoming().id == request.auth.uid
+              && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
+              && (!('email' in request.auth.token) || !(request.auth.token.email is string) || incoming().email == request.auth.token.email.lower())
+              && (!('phoneVerified' in incoming()) || incoming().phoneVerified == false)
+              && (!('registrationCount' in incoming()) || incoming().registrationCount == 0)
+              && (!('sessionCount' in incoming()) || incoming().sessionCount == 0))
+        );
+      allow update: if isValidId(userId)
+        && isValidParticipantPayload(incoming())
+        && !incoming().diff(existing()).affectedKeys().hasAny(['mobileNumber', 'mobileEncrypted', 'mobileLookupHmac', 'mobileLookupVersion', 'mobileLast4'])
+        && (
+          isAdmin()
+          || (isSignedIn()
+              && isNotBanned()
+              && (request.auth.uid == userId || ('uid' in existing() && existing().uid == request.auth.uid))
+              && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'college', 'batchYear', 'state', 'studentId', 'updatedAt'])
+              && incoming().participantId == existing().participantId
+              && incoming().createdAt == existing().createdAt
+              && incoming().id == existing().id
+              && incoming().email == existing().email
+              && (!('uid' in existing()) || ('uid' in incoming() && incoming().uid == existing().uid))
+              && incoming().updatedAt >= existing().updatedAt)
+        );
       allow delete: if isValidId(userId) && isAdmin();
     }
 
@@ -900,6 +931,13 @@ service cloud.firestore {
       allow get: if isValidId(messageId) && isAdmin();
       allow list: if isAdmin();
       allow create, update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // 19. phone_index — Blind HMAC-SHA256 mobile uniqueness index (Worker ONLY)
+    // ------------------------------------------------------------------------
+    match /phone_index/{digest} {
+      allow read, write: if false;
     }
   }
 }

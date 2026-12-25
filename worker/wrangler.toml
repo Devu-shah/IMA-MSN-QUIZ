@@ -19,4 +19,7 @@ ALLOWED_ORIGINS = "https://ima-msn-national.web.app,https://ima-msn-national.fir
 #   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_EMAIL
 #   npx wrangler secret put FIREBASE_PRIVATE_KEY
 #   npx wrangler secret put WORKER_HEALTH_CHECK_SECRET
-
+#   npx wrangler secret put PHONE_ENCRYPTION_KEY_V1
+#   npx wrangler secret put PHONE_LOOKUP_HMAC_KEY_V1
+#   npx wrangler secret put PHONE_ENCRYPTION_ACTIVE_VERSION
+#   npx wrangler secret put PHONE_LOOKUP_ACTIVE_VERSION

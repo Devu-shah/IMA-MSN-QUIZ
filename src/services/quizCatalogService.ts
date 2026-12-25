@@ -30,7 +30,9 @@ import {
   type ParticipantQuizSummary,
 } from '../../shared/quizFeeds';
 import { getIntegrityPolicyForSecurityMode } from '../../shared/integrity';
+import { formatMaskedMobile } from '../../shared/mobilePii';
 import { evaluateExamReadiness } from '../../shared/readiness';
+import { batchDecryptMobilesPaginated } from './piiService';
 import type {
   AnswerKeyRecord,
   ExaminationConfig,
@@ -1693,10 +1695,21 @@ export async function prepareQuizResults(
   );
 }
 
-export async function exportQuizResultsCsv(quizId: string, actor: PublicUser): Promise<void> {
+export async function exportQuizResultsCsv(
+  quizId: string,
+  actor: PublicUser,
+  options?: { includeFullMobile?: boolean }
+): Promise<void> {
   const db = getDbOrThrow();
   const quiz = await getQuizByIdOrThrow(quizId);
   assertQuizMasterOrAdminAccess(quiz, actor);
+  const includeFullMobile = options?.includeFullMobile === true;
+  if (includeFullMobile && actor.role !== 'ADMIN') {
+    throw new ApiError(
+      'Administrator privileges are required to export full participant mobile numbers.',
+      403
+    );
+  }
 
   try {
     const [reportSnap, registrations, sessions, questions] = await Promise.all([
@@ -1718,6 +1731,14 @@ export async function exportQuizResultsCsv(quizId: string, actor: PublicUser): P
     const regByUserId = new Map(activeRegistrations.map((r) => [r.userId, r]));
     const regByParticipantId = new Map(activeRegistrations.map((r) => [r.participantId, r]));
     const sessionById = new Map(sessions.map((s) => [s.id, s]));
+
+    const decryptedMap = includeFullMobile
+      ? await batchDecryptMobilesPaginated(
+          'registrations',
+          activeRegistrations.map((r) => r.id),
+          'quiz_results_csv_export'
+        )
+      : {};
 
     const totalQuestions = questions.length;
     const maxPossibleScore =
@@ -1757,7 +1778,11 @@ export async function exportQuizResultsCsv(quizId: string, actor: PublicUser): P
         entry.participantId,
         entry.participantName,
         reg?.email ?? '',
-        reg?.mobileNumber ?? '',
+        reg
+          ? includeFullMobile
+            ? decryptedMap[reg.id]?.mobileNumber ?? formatMaskedMobile(reg)
+            : formatMaskedMobile(reg)
+          : '',
         entry.college,
         entry.batchYear,
         reg?.state ?? '',
@@ -1787,7 +1812,9 @@ export async function exportQuizResultsCsv(quizId: string, actor: PublicUser): P
       r.participantId,
       r.fullName,
       r.email,
-      r.mobileNumber,
+      includeFullMobile
+        ? decryptedMap[r.id]?.mobileNumber ?? formatMaskedMobile(r)
+        : formatMaskedMobile(r),
       r.college,
       r.batchYear,
       r.state,

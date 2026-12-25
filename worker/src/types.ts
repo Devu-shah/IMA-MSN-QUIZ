@@ -11,6 +11,12 @@ export interface WorkerEnv {
   FIREBASE_PRIVATE_KEY?: string;
   ALLOWED_ORIGINS?: string;
   WORKER_HEALTH_CHECK_SECRET?: string;
+  PHONE_ENCRYPTION_KEY_V1?: string;
+  PHONE_ENCRYPTION_KEY_V2?: string;
+  PHONE_ENCRYPTION_ACTIVE_VERSION?: string;
+  PHONE_LOOKUP_HMAC_KEY_V1?: string;
+  PHONE_LOOKUP_HMAC_KEY_V2?: string;
+  PHONE_LOOKUP_ACTIVE_VERSION?: string;
 }
 
 export interface DecodedFirebaseToken {

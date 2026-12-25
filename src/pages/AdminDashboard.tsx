@@ -11,6 +11,7 @@ import {
   UserPlus,
   XCircle,
 } from 'lucide-react';
+import { formatMaskedMobile } from '../../shared/mobilePii';
 import type {
   AdminOverviewStats,
   AdminUserDirectoryEntry,
@@ -596,10 +597,15 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     }
   };
 
-  const handleExportCsv = async () => {
+  const handleExportCsv = async (includeFullMobile = false) => {
     try {
-      await exportAdminRegistrationsCsv(regQuizFilter || undefined);
-      setBanner({ type: 'success', text: 'Registrations exported to CSV.' });
+      await exportAdminRegistrationsCsv(regQuizFilter || undefined, { includeFullMobile });
+      setBanner({
+        type: 'success',
+        text: includeFullMobile
+          ? 'Registrations exported with decrypted mobile numbers (audit logged).'
+          : 'Registrations exported to CSV (mobile numbers masked).',
+      });
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : 'CSV export failed.' });
     }
@@ -1269,15 +1275,26 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               </select>
             </div>
 
-            <button
-              type="button"
-              onClick={() => void handleExportCsv()}
-              disabled={filteredRegistrations.length === 0}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-sm bg-[#66D6CB] px-4 text-sm font-semibold text-[#111B20] hover:bg-[#B9D96B] disabled:opacity-50 transition-colors"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              Export CSV
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleExportCsv(false)}
+                disabled={filteredRegistrations.length === 0}
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-sm bg-[#66D6CB] px-4 text-sm font-semibold text-[#111B20] hover:bg-[#B9D96B] disabled:opacity-50 transition-colors"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Export CSV (Masked)
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleExportCsv(true)}
+                disabled={filteredRegistrations.length === 0}
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-sm border border-[#0F766E]/45 bg-[#F4F5EF] px-3.5 text-xs font-semibold text-[#0F766E] hover:bg-[#0F766E]/10 disabled:opacity-50 dark:border-[#66D6CB]/50 dark:bg-[#111B20] dark:text-[#66D6CB]"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Export Full Mobile CSV
+              </button>
+            </div>
           </div>
 
           {filteredRegistrations.length === 0 ? (
@@ -1314,7 +1331,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                         </td>
                         <td className="px-4 py-3 text-[#3E4D54] dark:text-[#A6B1B6]">{reg.state}</td>
                         <td className="px-4 py-3 text-[#5A6870] dark:text-[#93A0A6]">
-                          {reg.email} · {reg.mobileNumber}
+                          {reg.email} · {formatMaskedMobile(reg)}
                         </td>
                         <td className="px-4 py-3 text-[#111B20] dark:text-[#E8E8DE]">{reg.quizTitle}</td>
                         <td className="px-4 py-3 font-mono text-[#5A6870] dark:text-[#93A0A6] whitespace-nowrap tabular-nums">

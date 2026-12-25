@@ -11,6 +11,12 @@ import {
   computePolicyContentHash,
 } from '../../../shared/integrityPolicy';
 import { createInitialLiveState } from '../../../shared/liveEngine';
+import {
+  extractMobileLast4,
+  isEncryptedMobilePayload,
+  normalizeMobileToE164,
+  type MobilePiiFields,
+} from '../../../shared/mobilePii';
 import { evaluateExamReadiness } from '../../../shared/readiness';
 import {
   buildRankedLeaderboard,
@@ -31,7 +37,8 @@ import type {
   ReadinessResult,
   RegistrationRecord,
 } from '../../../shared/types';
-import type { AuthenticatedActor, FirestoreStore, TransactionWriteOp } from '../types';
+import { buildEncryptedMobileFields } from '../crypto/mobileCrypto';
+import type { AuthenticatedActor, FirestoreStore, TransactionWriteOp, WorkerEnv } from '../types';
 import {
   buildParticipantCounterPatch,
   buildQuizSessionCounterPatch,
@@ -54,12 +61,13 @@ import { deleteAppealsForQuiz } from './integrityHandlers';
 
 export async function handleRegisterForQuiz(params: {
   store: FirestoreStore;
+  env?: WorkerEnv;
   actor: AuthenticatedActor;
   quizId: string;
   body?: Record<string, unknown>;
   now?: number;
 }): Promise<{ registration: RegistrationRecord; consent: EnrollmentConsentRecord }> {
-  const { store, actor, quizId, body = {} } = params;
+  const { store, env, actor, quizId, body = {} } = params;
   const now = params.now ?? Date.now();
   assertValidDocId(quizId, 'Quiz ID');
 
@@ -140,6 +148,41 @@ export async function handleRegisterForQuiz(params: {
     }
     const profile = profileSnap.data;
 
+    // Never copy plaintext mobileNumber into registrations; carry encrypted fields or last4 only.
+    let regMobileFields: MobilePiiFields = {};
+    if (isEncryptedMobilePayload(profile.mobileEncrypted)) {
+      regMobileFields = {
+        mobileEncrypted: profile.mobileEncrypted,
+        ...(profile.mobileLookupHmac ? { mobileLookupHmac: profile.mobileLookupHmac } : {}),
+        ...(typeof profile.mobileLookupVersion === 'number'
+          ? { mobileLookupVersion: profile.mobileLookupVersion }
+          : {}),
+        ...(profile.mobileLast4 ? { mobileLast4: profile.mobileLast4 } : {}),
+      };
+    } else if (typeof profile.mobileNumber === 'string' && profile.mobileNumber.trim()) {
+      let normalizedLegacy = '';
+      try {
+        normalizedLegacy = normalizeMobileToE164(profile.mobileNumber);
+      } catch {
+        normalizedLegacy = '';
+      }
+      if (normalizedLegacy && env?.PHONE_ENCRYPTION_KEY_V1 && env?.PHONE_LOOKUP_HMAC_KEY_V1) {
+        const encrypted = await buildEncryptedMobileFields(normalizedLegacy, env);
+        regMobileFields = {
+          mobileEncrypted: encrypted.mobileEncrypted,
+          mobileLookupHmac: encrypted.mobileLookupHmac,
+          mobileLookupVersion: encrypted.mobileLookupVersion,
+          mobileLast4: encrypted.mobileLast4,
+        };
+      } else if (normalizedLegacy) {
+        regMobileFields = {
+          mobileLast4: extractMobileLast4(normalizedLegacy),
+        };
+      }
+    } else if (profile.mobileLast4) {
+      regMobileFields = { mobileLast4: profile.mobileLast4 };
+    }
+
     const consentRecord: EnrollmentConsentRecord = {
       id: regId,
       quizId,
@@ -159,7 +202,7 @@ export async function handleRegisterForQuiz(params: {
       participantId: profile.participantId,
       fullName: profile.fullName,
       email: profile.email,
-      mobileNumber: profile.mobileNumber,
+      ...regMobileFields,
       college: profile.college,
       batchYear: profile.batchYear,
       state: profile.state,

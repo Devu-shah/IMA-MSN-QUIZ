@@ -38,6 +38,14 @@ import {
   handleSaveTeamMember,
 } from './handlers/teamHandlers';
 import {
+  handleBatchDecryptMobiles,
+  handleEncryptOrUpdateMobile,
+  handleGetMaskedMobile,
+  handleLookupByExactMobile,
+  handleMigrateMobilePii,
+  handleRevealMobile,
+} from './handlers/piiHandlers';
+import {
   handleControlQuiz,
   handleDecideQuizReport,
   handleGetParticipantResults,
@@ -129,6 +137,13 @@ function matchPath(
   | { handler: 'TEAM_LIST' }
   | { handler: 'ADMIN_TEAM_SAVE' }
   | { handler: 'ADMIN_TEAM_DELETE'; memberId: string }
+  | { handler: 'PII_MOBILE_ENCRYPT' }
+  | { handler: 'PII_MOBILE_UPDATE' }
+  | { handler: 'PII_MOBILE_MASKED'; userId: string }
+  | { handler: 'PII_MOBILE_REVEAL' }
+  | { handler: 'PII_MOBILE_LOOKUP' }
+  | { handler: 'PII_MOBILE_BATCH_DECRYPT' }
+  | { handler: 'PII_MOBILE_MIGRATE' }
   | null {
   const normalized = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 
@@ -258,6 +273,29 @@ function matchPath(
       handler: 'ADMIN_TEAM_DELETE',
       memberId: decodeURIComponent(adminTeamDelete[1]),
     };
+  }
+
+  if (normalized === '/api/pii/mobile/encrypt' && method === 'POST') {
+    return { handler: 'PII_MOBILE_ENCRYPT' };
+  }
+  if (normalized === '/api/pii/mobile/update' && method === 'POST') {
+    return { handler: 'PII_MOBILE_UPDATE' };
+  }
+  const piiMasked = /^\/api\/pii\/mobile\/([^/]+)\/masked$/.exec(normalized);
+  if (piiMasked && method === 'GET') {
+    return { handler: 'PII_MOBILE_MASKED', userId: decodeURIComponent(piiMasked[1]) };
+  }
+  if (normalized === '/api/pii/mobile/reveal' && method === 'POST') {
+    return { handler: 'PII_MOBILE_REVEAL' };
+  }
+  if (normalized === '/api/pii/mobile/lookup' && method === 'POST') {
+    return { handler: 'PII_MOBILE_LOOKUP' };
+  }
+  if (normalized === '/api/pii/mobile/batch-decrypt' && method === 'POST') {
+    return { handler: 'PII_MOBILE_BATCH_DECRYPT' };
+  }
+  if (normalized === '/api/pii/mobile/migrate' && method === 'POST') {
+    return { handler: 'PII_MOBILE_MIGRATE' };
   }
 
   return null;
@@ -478,6 +516,7 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
           const body = await readJsonBody(request);
           const data = await handleRegisterForQuiz({
             store,
+            env,
             actor,
             quizId: route.quizId,
             body,
@@ -582,6 +621,36 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
             memberId: route.memberId,
             now,
           });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'PII_MOBILE_ENCRYPT':
+        case 'PII_MOBILE_UPDATE': {
+          const body = await readJsonBody(request);
+          const data = await handleEncryptOrUpdateMobile({ store, env, actor, body, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'PII_MOBILE_MASKED': {
+          const data = await handleGetMaskedMobile({ store, actor, userId: route.userId, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'PII_MOBILE_REVEAL': {
+          const body = await readJsonBody(request);
+          const data = await handleRevealMobile({ store, env, actor, body, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'PII_MOBILE_LOOKUP': {
+          const body = await readJsonBody(request);
+          const data = await handleLookupByExactMobile({ store, env, actor, body, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'PII_MOBILE_BATCH_DECRYPT': {
+          const body = await readJsonBody(request);
+          const data = await handleBatchDecryptMobiles({ store, env, actor, body, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'PII_MOBILE_MIGRATE': {
+          const body = await readJsonBody(request);
+          const data = await handleMigrateMobilePii({ store, env, actor, body, now });
           return jsonResponse(data, 200, corsHeaders);
         }
       }

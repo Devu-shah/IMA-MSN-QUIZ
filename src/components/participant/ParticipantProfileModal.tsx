@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { CheckCircle2, UserCheck, X } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, Lock, UserCheck, X } from 'lucide-react';
+import { formatMaskedMobile, hasStoredMobile, normalizeMobileToE164 } from '../../../shared/mobilePii';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../lib/api';
+import { revealMobile } from '../../services/piiService';
 import { SearchableSelect } from '../common/SearchableSelect';
 import {
   INDIAN_STATES,
@@ -20,6 +22,8 @@ export function ParticipantProfileModal({ open, onClose }: ParticipantProfileMod
 
   const [fullName, setFullName] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
+  const [revealedMobile, setRevealedMobile] = useState<string | null>(null);
+  const [revealing, setRevealing] = useState(false);
   const [college, setCollege] = useState('');
   const [batchYear, setBatchYear] = useState('2023');
   const [stateUt, setStateUt] = useState('');
@@ -28,12 +32,16 @@ export function ParticipantProfileModal({ open, onClose }: ParticipantProfileMod
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  const hasExistingMobile = hasStoredMobile(participantProfile);
+  const maskedDisplay = formatMaskedMobile(participantProfile);
+
   useEffect(() => {
     if (!open) return;
     setError(null);
     setSuccess(null);
+    setRevealedMobile(null);
     setFullName(participantProfile?.fullName || user?.fullName || '');
-    setMobileNumber(participantProfile?.mobileNumber || '');
+    setMobileNumber('');
     setCollege(participantProfile?.college || '');
     setBatchYear(participantProfile?.batchYear || '2023');
     setStateUt(participantProfile?.state || '');
@@ -61,10 +69,48 @@ export function ParticipantProfileModal({ open, onClose }: ParticipantProfileMod
   const labelClass =
     'block text-sm font-semibold text-[#111B20]/90 dark:text-[#E8E8DE]/90 mb-1.5';
 
+  const handleToggleReveal = async () => {
+    if (revealedMobile) {
+      setRevealedMobile(null);
+      return;
+    }
+    setRevealing(true);
+    setError(null);
+    try {
+      const res = await revealMobile({
+        targetType: 'participant',
+        targetId: user.id,
+        reason: 'participant_profile_view',
+      });
+      setRevealedMobile(res.mobileNumber);
+    } catch (err) {
+      setError(
+        err instanceof ApiError || err instanceof Error
+          ? err.message
+          : 'Unable to reveal your mobile number right now.'
+      );
+    } finally {
+      setRevealing(false);
+    }
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
     setSuccess(null);
+    const trimmedMobile = mobileNumber.trim();
+    if (!hasExistingMobile && !trimmedMobile) {
+      setError('Please enter your mobile number.');
+      return;
+    }
+    if (trimmedMobile) {
+      try {
+        normalizeMobileToE164(trimmedMobile);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Enter a valid mobile number.');
+        return;
+      }
+    }
     if (!stateUt.trim()) {
       setError('Please select your State / UT from the dropdown.');
       return;
@@ -77,12 +123,14 @@ export function ParticipantProfileModal({ open, onClose }: ParticipantProfileMod
     try {
       await updateParticipantProfile({
         fullName: fullName.trim(),
-        mobileNumber: mobileNumber.trim(),
+        ...(trimmedMobile ? { mobileNumber: trimmedMobile } : {}),
         college: college.trim(),
         batchYear: batchYear.trim(),
         state: stateUt.trim(),
         studentId: studentId.trim() || undefined,
       });
+      setMobileNumber('');
+      setRevealedMobile(null);
       setSuccess('Participant profile saved and synchronized across your session.');
     } catch (err) {
       setError(
@@ -172,17 +220,49 @@ export function ParticipantProfileModal({ open, onClose }: ParticipantProfileMod
               />
             </div>
 
-            <div>
-              <label htmlFor="profile-mobile" className={labelClass}>
-                Mobile Number *
-              </label>
+            <div className="sm:col-span-2">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label htmlFor="profile-mobile" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#111B20]/90 dark:text-[#E8E8DE]/90">
+                  <Lock className="h-3.5 w-3.5 text-[#0F766E] dark:text-[#66D6CB]" aria-hidden="true" />
+                  <span>{hasExistingMobile ? 'Replace Mobile Number (Optional)' : 'Mobile Number *'}</span>
+                </label>
+                {hasExistingMobile && (
+                  <button
+                    type="button"
+                    disabled={revealing}
+                    onClick={() => void handleToggleReveal()}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] hover:underline dark:text-[#66D6CB]"
+                  >
+                    {revealedMobile ? (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Hide</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{revealing ? 'Revealing...' : 'Reveal current'}</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+              {hasExistingMobile && (
+                <p className="mb-1.5 font-mono text-xs text-[#5A6870] dark:text-[#93A0A6]">
+                  Stored (encrypted): {revealedMobile ?? maskedDisplay}
+                </p>
+              )}
               <input
                 id="profile-mobile"
                 type="tel"
-                required
+                required={!hasExistingMobile}
                 value={mobileNumber}
                 onChange={(e) => setMobileNumber(e.target.value)}
-                placeholder="10-digit Mobile Number"
+                placeholder={
+                  hasExistingMobile
+                    ? 'Leave blank to keep existing encrypted number'
+                    : '10-digit Mobile Number (e.g. 9876543210)'
+                }
                 className={inputClass}
               />
             </div>

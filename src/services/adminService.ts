@@ -32,7 +32,9 @@ import { generateCsv } from '../../shared/csv';
 import { parseAndValidateFlyerUrl } from '../../shared/flyerUrl';
 import { DEFAULT_INTEGRITY_POLICY } from '../../shared/integrity';
 import { getIntegrityPolicyForSecurityMode } from '../../shared/integrity';
+import { formatMaskedMobile } from '../../shared/mobilePii';
 import { evaluateExamReadiness } from '../../shared/readiness';
+import { batchDecryptMobilesPaginated, saveEncryptedMobile } from './piiService';
 import type {
   AdminOverviewStats,
   AdminUserDirectoryEntry,
@@ -507,7 +509,6 @@ export async function createAdminUser(
         participantId: participantCode,
         fullName: userDoc.fullName,
         email: normEmail,
-        mobileNumber: payload.mobileNumber?.trim() || '0000000000',
         college: payload.college?.trim() || userDoc.organization || 'IMA Medical Students Network',
         batchYear: payload.batchYear?.trim() || '2024',
         state: payload.state?.trim() || 'Not Specified',
@@ -522,6 +523,28 @@ export async function createAdminUser(
     }
     batch.set(auditEntry.ref, auditEntry.data);
     await batch.commit();
+
+    if (typedRole === 'PARTICIPANT' && payload.mobileNumber?.trim()) {
+      await saveEncryptedMobile(
+        {
+          userId,
+          mobileNumber: payload.mobileNumber.trim(),
+          state: profile?.state,
+          fullName: userDoc.fullName,
+          email: normEmail,
+          college: profile?.college,
+          batchYear: profile?.batchYear,
+          participantId: participantCode,
+          reason: 'admin_create_user',
+        },
+        'encrypt'
+      );
+      const refreshed = await getDoc(doc(db, 'participants', userId));
+      if (refreshed.exists()) {
+        profile = refreshed.data() as ParticipantProfile;
+      }
+    }
+
     invalidateCache('admin:');
 
     return {
@@ -645,7 +668,10 @@ export async function updateAdminUser(
         participantId: nextParticipantId || genParticipantCode(),
         fullName: updatedUser.fullName,
         email: updatedUser.email,
-        mobileNumber: payload.mobileNumber?.trim() || profile?.mobileNumber || '0000000000',
+        ...(profile?.mobileEncrypted ? { mobileEncrypted: profile.mobileEncrypted } : {}),
+        ...(profile?.mobileLookupHmac ? { mobileLookupHmac: profile.mobileLookupHmac } : {}),
+        ...(profile?.mobileLookupVersion ? { mobileLookupVersion: profile.mobileLookupVersion } : {}),
+        ...(profile?.mobileLast4 ? { mobileLast4: profile.mobileLast4 } : {}),
         college:
           payload.college?.trim() ||
           profile?.college ||
@@ -665,6 +691,28 @@ export async function updateAdminUser(
     }
     batch.set(auditEntry.ref, auditEntry.data);
     await batch.commit();
+
+    if (nextRole === 'PARTICIPANT' && payload.mobileNumber?.trim()) {
+      await saveEncryptedMobile(
+        {
+          userId: target.id,
+          mobileNumber: payload.mobileNumber.trim(),
+          state: profile?.state,
+          fullName: updatedUser.fullName,
+          email: updatedUser.email,
+          college: profile?.college,
+          batchYear: profile?.batchYear,
+          participantId: profile?.participantId,
+          reason: 'admin_update_user',
+        },
+        'update'
+      );
+      const refreshed = await getDoc(doc(db, 'participants', target.id));
+      if (refreshed.exists()) {
+        profile = refreshed.data() as ParticipantProfile;
+      }
+    }
+
     invalidateCache('admin:');
 
     const [regCount, sessCount] =
@@ -1570,8 +1618,12 @@ export async function listAdminRegistrationsPage(options?: {
   }
 }
 
-export async function exportAdminRegistrationsCsv(quizId?: string): Promise<void> {
+export async function exportAdminRegistrationsCsv(
+  quizId?: string,
+  options?: { includeFullMobile?: boolean }
+): Promise<void> {
   const db = getDbOrThrow();
+  const includeFullMobile = options?.includeFullMobile === true;
   try {
     const regs = await withIndexFallback<RegistrationRecord[]>(
       async () => {
@@ -1603,6 +1655,14 @@ export async function exportAdminRegistrationsCsv(quizId?: string): Promise<void
       regs.map((r) => r.quizId)
     );
 
+    const decryptedMap = includeFullMobile
+      ? await batchDecryptMobilesPaginated(
+          'registrations',
+          regs.map((r) => r.id),
+          'admin_registrations_csv_export'
+        )
+      : {};
+
     const csv = generateCsv(
       [
         'Participant ID',
@@ -1621,7 +1681,9 @@ export async function exportAdminRegistrationsCsv(quizId?: string): Promise<void
         r.participantId,
         r.fullName,
         r.email,
-        r.mobileNumber,
+        includeFullMobile
+          ? decryptedMap[r.id]?.mobileNumber ?? formatMaskedMobile(r)
+          : formatMaskedMobile(r),
         r.college,
         r.batchYear,
         r.state,
@@ -1632,8 +1694,14 @@ export async function exportAdminRegistrationsCsv(quizId?: string): Promise<void
       ])
     );
 
-    triggerCsvDownload(csv, 'imamsn-2026-registrations.csv');
+    triggerCsvDownload(
+      csv,
+      includeFullMobile
+        ? 'imamsn-2026-registrations-full-mobile.csv'
+        : 'imamsn-2026-registrations.csv'
+    );
   } catch (err) {
+    if (err instanceof ApiError) throw err;
     handleFirestoreError(err, OperationType.LIST, 'registrations');
   }
 }

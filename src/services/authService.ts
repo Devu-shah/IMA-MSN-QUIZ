@@ -22,6 +22,7 @@ import type {
   PublicUser,
   UserRecord,
 } from '../../shared/types';
+import { hasStoredMobile } from '../../shared/mobilePii';
 import { ApiError } from '../lib/api';
 import {
   FIREBASE_DATABASE_ID,
@@ -38,6 +39,7 @@ import {
   stripUndefined,
   toPublicUser,
 } from './firestoreCore';
+import { saveEncryptedMobile } from './piiService';
 
 export interface SyncedUserResult {
   user: PublicUser;
@@ -394,7 +396,6 @@ async function syncAuthenticatedUserInternal(
         organization: college || 'IMA Medical Students Network',
         ...(college ? { college } : {}),
         ...(batchYear ? { batchYear } : {}),
-        ...(mobileNumber ? { mobile: mobileNumber } : {}),
         participantId,
         accountStatus: 'ACTIVE',
         authProviders: [providerId],
@@ -412,7 +413,6 @@ async function syncAuthenticatedUserInternal(
         participantId,
         fullName: resolvedName,
         email: rawEmail,
-        mobileNumber,
         college,
         batchYear,
         state,
@@ -433,6 +433,24 @@ async function syncAuthenticatedUserInternal(
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
       }
+
+      // Encrypt & store mobile number exclusively server-side (never falls back to plaintext)
+      if (mobileNumber) {
+        await saveEncryptedMobile(
+          {
+            userId: uid,
+            mobileNumber,
+            state,
+            fullName: resolvedName,
+            email: rawEmail,
+            college,
+            batchYear,
+            participantId,
+            reason: 'registration',
+          },
+          'encrypt'
+        );
+      }
     }
   }
 
@@ -450,7 +468,6 @@ async function syncAuthenticatedUserInternal(
           participantId,
           fullName: user.fullName,
           email: user.email,
-          mobileNumber: user.mobile ?? '',
           college: user.college ?? user.organization ?? '',
           batchYear: user.batchYear ?? '',
           state: '',
@@ -475,7 +492,7 @@ async function syncAuthenticatedUserInternal(
   const needsProfileCompletion =
     user!.role === 'PARTICIPANT' &&
     (!participantProfile?.college ||
-      !participantProfile?.mobileNumber ||
+      !hasStoredMobile(participantProfile) ||
       !participantProfile?.batchYear ||
       !participantProfile?.state);
 
@@ -490,7 +507,7 @@ export async function updateParticipantProfile(
   uid: string,
   payload: {
     fullName: string;
-    mobileNumber: string;
+    mobileNumber?: string;
     college: string;
     batchYear: string;
     state: string;
@@ -502,12 +519,7 @@ export async function updateParticipantProfile(
   if (typeof payload.fullName !== 'string' || payload.fullName.trim().length < 2) {
     throw new ApiError('Full name is required (minimum 2 characters).', 400);
   }
-  if (
-    typeof payload.mobileNumber !== 'string' ||
-    !/^[0-9+\-\s]{10,15}$/.test(payload.mobileNumber.trim())
-  ) {
-    throw new ApiError('Enter a valid 10-digit mobile number.', 400);
-  }
+  const trimmedMobile = typeof payload.mobileNumber === 'string' ? payload.mobileNumber.trim() : '';
   if (typeof payload.college !== 'string' || payload.college.trim().length < 2) {
     throw new ApiError('Medical college name is required.', 400);
   }
@@ -530,13 +542,16 @@ export async function updateParticipantProfile(
 
     const existingUser = uSnap.data() as UserRecord;
     const existingProfile = pSnap.exists() ? (pSnap.data() as ParticipantProfile) : null;
+    if (!trimmedMobile && !hasStoredMobile(existingProfile)) {
+      throw new ApiError('Enter a valid 10-digit mobile number or E.164 international number.', 400);
+    }
+
     const participantId =
       existingProfile?.participantId || existingUser.participantId || genParticipantCode();
     const now = Date.now();
     const trimmedName = payload.fullName.trim();
     const trimmedCollege = payload.college.trim();
     const trimmedBatch = payload.batchYear.trim();
-    const trimmedMobile = payload.mobileNumber.trim();
     const trimmedState = payload.state.trim();
     const trimmedStudentId = payload.studentId?.trim() || undefined;
 
@@ -548,7 +563,6 @@ export async function updateParticipantProfile(
         name: trimmedName,
         college: trimmedCollege,
         batchYear: trimmedBatch,
-        mobile: trimmedMobile,
         updatedAt: now,
       })
     );
@@ -559,7 +573,10 @@ export async function updateParticipantProfile(
       participantId,
       fullName: trimmedName,
       email: existingUser.email,
-      mobileNumber: trimmedMobile,
+      ...(existingProfile?.mobileEncrypted ? { mobileEncrypted: existingProfile.mobileEncrypted } : {}),
+      ...(existingProfile?.mobileLookupHmac ? { mobileLookupHmac: existingProfile.mobileLookupHmac } : {}),
+      ...(existingProfile?.mobileLookupVersion ? { mobileLookupVersion: existingProfile.mobileLookupVersion } : {}),
+      ...(existingProfile?.mobileLast4 ? { mobileLast4: existingProfile.mobileLast4 } : {}),
       college: trimmedCollege,
       batchYear: trimmedBatch,
       state: trimmedState,
@@ -574,7 +591,6 @@ export async function updateParticipantProfile(
         doc(db, 'participants', uid),
         stripUndefined({
           fullName: trimmedName,
-          mobileNumber: trimmedMobile,
           college: trimmedCollege,
           batchYear: trimmedBatch,
           state: trimmedState,
@@ -588,6 +604,29 @@ export async function updateParticipantProfile(
 
     await batch.commit();
 
+    // If a new mobile number was supplied, encrypt and store strictly via Worker (fail-closed)
+    let finalProfile = updatedProfile;
+    if (trimmedMobile) {
+      await saveEncryptedMobile(
+        {
+          userId: uid,
+          mobileNumber: trimmedMobile,
+          state: trimmedState,
+          fullName: trimmedName,
+          email: existingUser.email,
+          college: trimmedCollege,
+          batchYear: trimmedBatch,
+          participantId,
+          reason: 'self_profile_update',
+        },
+        'update'
+      );
+      const refreshedSnap = await getDoc(doc(db, 'participants', uid));
+      if (refreshedSnap.exists()) {
+        finalProfile = refreshedSnap.data() as ParticipantProfile;
+      }
+    }
+
     const updatedUser: UserRecord = {
       ...existingUser,
       fullName: trimmedName,
@@ -595,14 +634,13 @@ export async function updateParticipantProfile(
       organization: trimmedCollege,
       college: trimmedCollege,
       batchYear: trimmedBatch,
-      mobile: trimmedMobile,
       participantId,
       updatedAt: now,
     };
 
     return {
       user: toPublicUser(updatedUser),
-      participantProfile: updatedProfile,
+      participantProfile: finalProfile,
     };
   } catch (err) {
     if (err instanceof ApiError) throw err;

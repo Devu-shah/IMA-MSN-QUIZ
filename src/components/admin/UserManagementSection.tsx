@@ -4,12 +4,14 @@ import {
   CheckCircle2,
   Edit3,
   Eye,
+  EyeOff,
   Search,
   Shield,
   Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
+import { formatMaskedMobile } from '../../../shared/mobilePii';
 import type {
   AdminUserDirectoryEntry,
   UserDirectoryCounts,
@@ -24,6 +26,11 @@ import {
   deleteAdminUser,
   updateAdminUser,
 } from '../../services/adminService';
+import {
+  lookupByExactMobile,
+  revealMobile,
+  type ExactMobileLookupMatch,
+} from '../../services/piiService';
 
 interface UserManagementSectionProps {
   users: AdminUserDirectoryEntry[];
@@ -101,6 +108,14 @@ export function UserManagementSection({
   const [deleteTarget, setDeleteTarget] = useState<AdminUserDirectoryEntry | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
+  const [exactMobileQuery, setExactMobileQuery] = useState('');
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [lookupMatches, setLookupMatches] = useState<ExactMobileLookupMatch[] | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+
+  const [revealedMobile, setRevealedMobile] = useState<string | null>(null);
+  const [revealingMobile, setRevealingMobile] = useState(false);
+
   const counts = useMemo(() => {
     if (serverCounts) return serverCounts;
     return {
@@ -126,14 +141,57 @@ export function UserManagementSection({
         (u.participantId ?? '').toLowerCase().includes(q) ||
         (u.organization ?? '').toLowerCase().includes(q) ||
         (u.participantProfile?.college ?? '').toLowerCase().includes(q) ||
-        (u.participantProfile?.mobileNumber ?? '').toLowerCase().includes(q) ||
         (u.participantProfile?.state ?? '').toLowerCase().includes(q)
       );
     });
   }, [users, search, roleFilter, statusFilter]);
 
+  const handleExactMobileLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = exactMobileQuery.trim();
+    if (!cleaned) return;
+    setLookupBusy(true);
+    setLookupError(null);
+    setLookupMatches(null);
+    try {
+      const res = await lookupByExactMobile(cleaned);
+      setLookupMatches(res.matches);
+    } catch (err) {
+      setLookupError(
+        err instanceof ApiError || err instanceof Error ? err.message : 'Mobile lookup failed.'
+      );
+    } finally {
+      setLookupBusy(false);
+    }
+  };
+
+  const handleRevealSelectedMobile = async () => {
+    if (!selectedUser) return;
+    if (revealedMobile) {
+      setRevealedMobile(null);
+      return;
+    }
+    setRevealingMobile(true);
+    setModalError(null);
+    try {
+      const res = await revealMobile({
+        targetType: 'participant',
+        targetId: selectedUser.id,
+        reason: 'admin_user_inspect',
+      });
+      setRevealedMobile(res.mobileNumber);
+    } catch (err) {
+      setModalError(
+        err instanceof ApiError || err instanceof Error ? err.message : 'Unable to reveal mobile number.'
+      );
+    } finally {
+      setRevealingMobile(false);
+    }
+  };
+
   const openCreateModal = () => {
     setSelectedUser(null);
+    setRevealedMobile(null);
     setForm(EMPTY_FORM);
     setModalError(null);
     setModalMode('create');
@@ -141,6 +199,7 @@ export function UserManagementSection({
 
   const openInspectOrEdit = (entry: AdminUserDirectoryEntry, mode: 'view' | 'edit') => {
     setSelectedUser(entry);
+    setRevealedMobile(null);
     setForm({
       fullName: entry.fullName,
       email: entry.email,
@@ -149,7 +208,7 @@ export function UserManagementSection({
       organization: entry.organization ?? '',
       designation: entry.designation ?? '',
       isActive: entry.isActive,
-      mobileNumber: entry.participantProfile?.mobileNumber ?? '',
+      mobileNumber: '',
       college: entry.participantProfile?.college ?? entry.organization ?? '',
       batchYear: entry.participantProfile?.batchYear ?? '2024',
       state: entry.participantProfile?.state ?? '',
@@ -319,7 +378,7 @@ export function UserManagementSection({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, email, ID, college, mobile..."
+              placeholder="Search by name, email, ID, college, state..."
               className="w-full min-h-[40px] rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] pl-9 pr-3 text-sm text-[#111B20] placeholder:text-[#5A6870] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/35 dark:bg-[#111B20] dark:text-[#E8E8DE] dark:placeholder:text-[#93A0A6] dark:focus:border-[#66D6CB]"
             />
           </div>
@@ -359,6 +418,75 @@ export function UserManagementSection({
           Add user account
         </button>
       </div>
+
+      {/* Exact Encrypted Mobile Lookup Bar (Server-side HMAC-SHA256) */}
+      <form
+        onSubmit={(e) => void handleExactMobileLookup(e)}
+        className="flex flex-col gap-2.5 rounded-sm border border-[#0F766E]/25 bg-[#F4F5EF] p-3.5 sm:flex-row sm:items-center dark:border-[#66D6CB]/30 dark:bg-[#111B20]"
+      >
+        <div className="flex-1">
+          <label htmlFor="exact-mobile-lookup" className="block text-xs font-semibold text-[#0F766E] dark:text-[#66D6CB]">
+            Exact Mobile Number Lookup (encrypted HMAC index — audit logged)
+          </label>
+          <input
+            id="exact-mobile-lookup"
+            type="tel"
+            value={exactMobileQuery}
+            onChange={(e) => setExactMobileQuery(e.target.value)}
+            placeholder="Enter full 10-digit or E.164 mobile number"
+            className="mt-1 w-full min-h-[38px] rounded-sm border border-[#111B20]/20 bg-white px-3 text-sm text-[#111B20] placeholder:text-[#5A6870] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/35 dark:bg-[#172329] dark:text-[#E8E8DE] dark:placeholder:text-[#93A0A6] dark:focus:border-[#66D6CB]"
+          />
+        </div>
+        <div className="flex items-end gap-2 sm:pt-4">
+          <button
+            type="submit"
+            disabled={lookupBusy || !exactMobileQuery.trim()}
+            className="min-h-[38px] rounded-sm bg-[#0F766E] px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 dark:bg-[#66D6CB] dark:text-[#111B20]"
+          >
+            {lookupBusy ? 'Searching...' : 'Lookup exact match'}
+          </button>
+          {lookupMatches !== null && (
+            <button
+              type="button"
+              onClick={() => {
+                setLookupMatches(null);
+                setLookupError(null);
+                setExactMobileQuery('');
+              }}
+              className="min-h-[38px] rounded-sm border border-[#111B20]/20 px-3 text-xs font-semibold text-[#3E4D54] dark:border-[#75838A]/40 dark:text-[#A6B1B6]"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      </form>
+      {lookupError && (
+        <p role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">
+          {lookupError}
+        </p>
+      )}
+      {lookupMatches !== null && (
+        <div className="rounded-sm border border-[#0F766E]/30 bg-white p-3.5 text-xs dark:border-[#66D6CB]/35 dark:bg-[#172329]">
+          <p className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">
+            Exact mobile lookup results: {lookupMatches.length} match{lookupMatches.length === 1 ? '' : 'es'}
+          </p>
+          {lookupMatches.length > 0 && (
+            <ul className="mt-2 divide-y divide-[#111B20]/10 dark:divide-[#75838A]/20">
+              {lookupMatches.map((m) => (
+                <li key={m.userId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <div>
+                    <span className="font-semibold text-[#111B20] dark:text-[#E8E8DE]">{m.fullName}</span>{' '}
+                    <span className="text-[#5A6870] dark:text-[#93A0A6]">({m.email})</span>
+                    <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
+                      {m.participantId} · {m.college} · {m.state} · {m.maskedMobile}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {/* Directory Table */}
       <div className="overflow-hidden rounded-sm border border-[#111B20]/15 bg-white dark:border-[#75838A]/30 dark:bg-[#172329]">
@@ -430,7 +558,7 @@ export function UserManagementSection({
                             {entry.participantProfile.state}
                           </p>
                           <p className="font-mono text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
-                            Mobile: {entry.participantProfile.mobileNumber}
+                            Mobile: {formatMaskedMobile(entry.participantProfile)}
                             {entry.participantProfile.studentId
                               ? ` · MSN ID: ${entry.participantProfile.studentId}`
                               : ''}
@@ -660,11 +788,29 @@ export function UserManagementSection({
                           {selectedUser.participantProfile.participantId}
                         </span>
                       </p>
-                      <p>
-                        <span className="text-[#5A6870] dark:text-[#93A0A6]">Mobile:</span>{' '}
+                      <p className="flex flex-wrap items-center gap-2">
+                        <span className="text-[#5A6870] dark:text-[#93A0A6]">Mobile:</span>
                         <span className="font-mono text-[#111B20] dark:text-[#E8E8DE]">
-                          {selectedUser.participantProfile.mobileNumber}
+                          {revealedMobile ?? formatMaskedMobile(selectedUser.participantProfile)}
                         </span>
+                        <button
+                          type="button"
+                          disabled={revealingMobile}
+                          onClick={() => void handleRevealSelectedMobile()}
+                          className="inline-flex items-center gap-1 rounded-sm border border-[#0F766E]/40 px-2 py-0.5 text-[11px] font-semibold text-[#0F766E] hover:bg-[#0F766E]/10 dark:border-[#66D6CB]/45 dark:text-[#66D6CB]"
+                        >
+                          {revealedMobile ? (
+                            <>
+                              <EyeOff className="h-3 w-3" aria-hidden="true" />
+                              <span>Hide</span>
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="h-3 w-3" aria-hidden="true" />
+                              <span>{revealingMobile ? 'Revealing...' : 'Reveal'}</span>
+                            </>
+                          )}
+                        </button>
                       </p>
                       <p className="col-span-2">
                         <span className="text-[#5A6870] dark:text-[#93A0A6]">Medical college:</span>{' '}
@@ -844,13 +990,18 @@ export function UserManagementSection({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
                         <label htmlFor="adm-u-mobile" className={labelClass}>
-                          Mobile Number
+                          {modalMode === 'edit' ? 'Replace Mobile Number (optional)' : 'Mobile Number'}
                         </label>
                         <input
                           id="adm-u-mobile"
                           type="tel"
                           value={form.mobileNumber}
                           onChange={(e) => setForm({ ...form, mobileNumber: e.target.value })}
+                          placeholder={
+                            modalMode === 'edit'
+                              ? 'Leave blank to keep existing encrypted number'
+                              : '10-digit or E.164 mobile number'
+                          }
                           className="mt-1 w-full min-h-[38px] rounded-sm border border-[#111B20]/20 bg-white px-3 text-sm text-[#111B20] focus:border-[#0F766E] focus:outline-none dark:border-[#75838A]/35 dark:bg-[#172329] dark:text-[#E8E8DE] dark:focus:border-[#66D6CB]"
                         />
                       </div>

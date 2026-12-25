@@ -3,6 +3,10 @@
 // Mirrors all 11+ Firestore collections for strict end-to-end type safety.
 // ============================================================================
 
+import type { EncryptedMobilePayload, MaskedMobileSummary, PhoneIndexRecord } from './mobilePii';
+
+export type { EncryptedMobilePayload, MaskedMobileSummary, PhoneIndexRecord };
+
 export type UserRole = 'ADMIN' | 'QUIZ_MASTER' | 'PARTICIPANT';
 
 export type QuizStatus =
@@ -123,6 +127,7 @@ export interface UserRecord {
   bannedAt?: number | null;
   bannedBy?: string | null;
   isSuperAdmin?: boolean;
+  adminStateScope?: string; // Optional state restriction for non-super ADMIN mobile PII access
   dashboardTourCompletedAt?: number | null;
   dashboardTourVersion?: string;
 }
@@ -161,7 +166,11 @@ export interface ParticipantProfile {
   participantId: string; // Unique institutional ID e.g. IMAMSN-2026-XXXXXX
   fullName: string;
   email: string;
-  mobileNumber: string;
+  mobileNumber?: string; // Legacy plaintext field — read-only compatibility; never written in new code
+  mobileEncrypted?: EncryptedMobilePayload;
+  mobileLookupHmac?: string;
+  mobileLookupVersion?: number;
+  mobileLast4?: string;
   college: string;
   batchYear: string;
   state: string;
@@ -340,7 +349,11 @@ export interface RegistrationRecord {
   participantId: string;
   fullName: string;
   email: string;
-  mobileNumber: string;
+  mobileNumber?: string; // Legacy plaintext field — read-only compatibility; never written in new code
+  mobileEncrypted?: EncryptedMobilePayload;
+  mobileLookupHmac?: string;
+  mobileLookupVersion?: number;
+  mobileLast4?: string;
   college: string;
   batchYear: string;
   state: string;
@@ -566,7 +579,14 @@ export interface AuditLogRecord {
     | 'TEAM_MEMBER_SAVED'
     | 'TEAM_MEMBER_DELETED'
     | 'CONTACT_MESSAGE_REVIEWED'
-    | 'CONTACT_MESSAGE_DELETED';
+    | 'CONTACT_MESSAGE_DELETED'
+    | 'MOBILE_NUMBER_REVEALED'
+    | 'MOBILE_NUMBER_CHANGED'
+    | 'MOBILE_NUMBER_EXPORTED'
+    | 'MOBILE_LOOKUP_EXECUTED'
+    | 'MOBILE_ACCESS_DENIED'
+    | 'MOBILE_MIGRATION_EXECUTED'
+    | 'PII_KEY_VERSION_CHANGED';
   targetType: 'QUIZ' | 'USER' | 'REPORT' | 'SESSION' | 'SYSTEM' | 'TEAM' | 'CONTACT';
   targetId: string;
   summary: string;

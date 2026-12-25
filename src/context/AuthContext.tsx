@@ -60,7 +60,7 @@ interface AuthContextValue {
   }) => Promise<{ user: PublicUser; participantProfile: ParticipantProfile }>;
   updateParticipantProfile: (params: {
     fullName: string;
-    mobileNumber: string;
+    mobileNumber?: string;
     college: string;
     batchYear: string;
     state: string;
@@ -283,7 +283,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const updateParticipantProfile = useCallback(
     async (params: {
       fullName: string;
-      mobileNumber: string;
+      mobileNumber?: string;
       college: string;
       batchYear: string;
       state: string;

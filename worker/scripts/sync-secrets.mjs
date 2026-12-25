@@ -98,13 +98,34 @@ export function resolveWorkerSecretsFromEnv(env = process.env) {
     throw new Error('Missing GitHub secret WORKER_HEALTH_CHECK_SECRET.');
   }
 
+  const secrets = {
+    FIREBASE_SERVICE_ACCOUNT_EMAIL: serviceAccountEmail,
+    FIREBASE_PRIVATE_KEY: privateKey,
+    WORKER_HEALTH_CHECK_SECRET: healthCheckSecret,
+  };
+
+  // Optionally sync versioned PII encryption/HMAC secrets when supplied (never fail existing deploys if omitted)
+  const optionalSecretKeys = [
+    'PHONE_ENCRYPTION_ACTIVE_VERSION',
+    'PHONE_LOOKUP_ACTIVE_VERSION',
+  ];
+  for (const key of Object.keys(env)) {
+    if (
+      /^PHONE_ENCRYPTION_KEY_V\d+$/.test(key) ||
+      /^PHONE_LOOKUP_HMAC_KEY_V\d+$/.test(key) ||
+      optionalSecretKeys.includes(key)
+    ) {
+      const value = stripOuterQuotes(env[key] ?? '');
+      if (value) {
+        maskInActions(value);
+        secrets[key] = value;
+      }
+    }
+  }
+
   return {
     sourceMode,
-    secrets: {
-      FIREBASE_SERVICE_ACCOUNT_EMAIL: serviceAccountEmail,
-      FIREBASE_PRIVATE_KEY: privateKey,
-      WORKER_HEALTH_CHECK_SECRET: healthCheckSecret,
-    },
+    secrets,
   };
 }
 

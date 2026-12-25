@@ -46,7 +46,7 @@ import {
 } from '../utils/counters';
 import { WorkerHttpError } from '../utils/errors';
 import {
-  assertAdminRole,
+  assertGlobalAdmin,
   assertQuizMasterOrAdminAccess,
   assertValidDocId,
   buildAuditLogOp,
@@ -907,7 +907,7 @@ export async function handleDecideQuizReport(params: {
 }): Promise<{ report: QuizReportRecord; quiz: QuizEvent }> {
   const { store, actor, quizId, body } = params;
   const now = params.now ?? Date.now();
-  assertAdminRole(actor);
+  assertGlobalAdmin(actor);
   assertValidDocId(quizId, 'Quiz ID');
 
   const decision = body.decision;

@@ -295,12 +295,22 @@ export function UserManagementSection({
     if (!currentUser) return;
     setBanBusy(true);
     try {
-      await banOrUnbanAdminUser(target.id, shouldBan, reason, currentUser);
+      const res = await banOrUnbanAdminUser(target.id, shouldBan, reason, currentUser);
+      const authNote =
+        res.authSyncStatus === 'preserved_disabled'
+          ? ' Firebase Auth remained disabled because it was disabled independently.'
+          : res.authSyncStatus === 'not_found'
+            ? ' No linked Firebase Auth record was found.'
+            : res.authSyncStatus === 'disabled'
+              ? ' Firebase Auth sign-in disabled.'
+              : res.authSyncStatus === 'enabled'
+                ? ' Firebase Auth sign-in re-enabled.'
+                : '';
       onFeedback(
         'success',
         shouldBan
-          ? `Banned ${target.fullName} (${target.email}) from accessing the portal.`
-          : `Unbanned ${target.fullName} (${target.email}). Portal access restored.`
+          ? `Banned ${target.fullName} (${target.email}) from accessing the portal.${authNote}`
+          : `Unbanned ${target.fullName} (${target.email}). Portal access restored.${authNote}`
       );
       setBanTarget(null);
       setBanReason('');
@@ -319,10 +329,13 @@ export function UserManagementSection({
     if (!deleteTarget || !currentUser) return;
     setDeleteBusy(true);
     try {
-      await deleteAdminUser(deleteTarget.id, currentUser);
+      const res = await deleteAdminUser(deleteTarget.id, currentUser);
+      const authNote = res.authAlreadyMissing
+        ? ' (Auth credentials were already absent).'
+        : ' and removed Firebase Auth credentials.';
       onFeedback(
         'success',
-        `Permanently deleted account ${deleteTarget.fullName} (${deleteTarget.email}).`
+        `Permanently deleted account ${deleteTarget.fullName} (${deleteTarget.email})${authNote}`
       );
       setDeleteTarget(null);
       await onChanged();

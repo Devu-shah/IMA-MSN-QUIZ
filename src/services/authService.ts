@@ -10,6 +10,7 @@ import {
   doc,
   getAggregateFromServer,
   getDoc,
+  getDocFromServer,
   query,
   sum,
   updateDoc,
@@ -175,6 +176,18 @@ export async function getPublicPlatformStatus(
 
 const inflightUserSyncs = new Map<string, Promise<SyncedUserResult>>();
 
+function isOfflineFirestoreError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = String((err as { code?: unknown }).code ?? '').toLowerCase();
+  const msg = String(err instanceof Error ? err.message : err).toLowerCase();
+  return (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    msg.includes('client is offline') ||
+    msg.includes('failed to get document because the client is offline')
+  );
+}
+
 function isTransientFirestoreSyncError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const code = String((err as { code?: unknown }).code ?? '').toLowerCase();
@@ -191,23 +204,47 @@ function isTransientFirestoreSyncError(err: unknown): boolean {
   );
 }
 
+async function getAuthoritativeDoc<T>(
+  ref: ReturnType<typeof doc>
+): Promise<{ exists: boolean; data: T | null }> {
+  try {
+    const serverSnap = await getDocFromServer(ref);
+    return { exists: serverSnap.exists(), data: serverSnap.exists() ? (serverSnap.data() as T) : null };
+  } catch (err) {
+    if (isOfflineFirestoreError(err)) {
+      const cachedSnap = await getDoc(ref);
+      return {
+        exists: cachedSnap.exists(),
+        data: cachedSnap.exists() ? (cachedSnap.data() as T) : null,
+      };
+    }
+    throw err;
+  }
+}
+
 async function waitForTokenAndRetry<T>(
   fbUser: FirebaseUser,
   operation: () => Promise<T>,
-  maxAttempts = 3
+  maxAttempts = 3,
+  forceFreshFirstAttempt = false
 ): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
+      const shouldForceRefresh = attempt > 0 || forceFreshFirstAttempt;
       if (attempt > 0) {
-        await fbUser.getIdToken(true).catch(() => {});
         await new Promise((resolve) => setTimeout(resolve, 250 * Math.pow(2, attempt - 1)));
-      } else {
-        await fbUser.getIdToken(false).catch(() => {});
       }
+      await fbUser.getIdToken(shouldForceRefresh);
       return await operation();
     } catch (err) {
       lastError = err;
+      const code =
+        err && typeof err === 'object' ? String((err as { code?: unknown }).code ?? '').toLowerCase() : '';
+      // Do not loop blindly on persistent permission-denied beyond one forced token refresh
+      if (code === 'permission-denied' && attempt >= 1) {
+        throw err;
+      }
       if (!isTransientFirestoreSyncError(err) || attempt === maxAttempts - 1) {
         throw err;
       }
@@ -219,26 +256,28 @@ async function waitForTokenAndRetry<T>(
 /**
  * Resolves or provisions the Firestore `users/{uid}` and `participants/{uid}` documents
  * immediately after Firebase Auth sign-in or signup. Coalesces concurrent calls per UID
- * and warms up the Firebase ID token to eliminate first-login race conditions.
+ * and reads authoritatively from the server so unbanned users never hit stale cached bans.
  */
 export async function syncAuthenticatedUser(
   fbUser: FirebaseUser,
-  registrationProfile?: RegistrationProfileInput
+  registrationProfile?: RegistrationProfileInput,
+  options?: { forceFreshToken?: boolean }
 ): Promise<SyncedUserResult> {
   const uid = fbUser.uid;
   const hasRegInput = Boolean(
     registrationProfile &&
       Object.values(registrationProfile).some((v) => typeof v === 'string' && v.trim().length > 0)
   );
+  const forceFreshToken = Boolean(options?.forceFreshToken);
 
   // Deduplicate concurrent auth-state + manual-login syncs when no new registration payload is supplied
-  if (!hasRegInput) {
+  if (!hasRegInput && !forceFreshToken) {
     const existing = inflightUserSyncs.get(uid);
     if (existing) return existing;
   }
 
-  const run = syncAuthenticatedUserInternal(fbUser, registrationProfile);
-  if (!hasRegInput) {
+  const run = syncAuthenticatedUserInternal(fbUser, registrationProfile, forceFreshToken);
+  if (!hasRegInput && !forceFreshToken) {
     inflightUserSyncs.set(uid, run);
   }
   try {
@@ -252,7 +291,8 @@ export async function syncAuthenticatedUser(
 
 async function syncAuthenticatedUserInternal(
   fbUser: FirebaseUser,
-  registrationProfile?: RegistrationProfileInput
+  registrationProfile?: RegistrationProfileInput,
+  forceFreshToken = false
 ): Promise<SyncedUserResult> {
   const db = getDbOrThrow();
   const uid = fbUser.uid;
@@ -267,10 +307,15 @@ async function syncAuthenticatedUserInternal(
 
   let user: UserRecord | null = null;
   try {
-    user = await waitForTokenAndRetry(fbUser, async () => {
-      const byUidSnap = await getDoc(doc(db, 'users', uid));
-      return byUidSnap.exists() ? (byUidSnap.data() as UserRecord) : null;
-    });
+    user = await waitForTokenAndRetry(
+      fbUser,
+      async () => {
+        const res = await getAuthoritativeDoc<UserRecord>(doc(db, 'users', uid));
+        return res.exists ? res.data : null;
+      },
+      3,
+      forceFreshToken
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, `users/${uid}`);
   }
@@ -457,9 +502,14 @@ async function syncAuthenticatedUserInternal(
   let participantProfile: ParticipantProfile | null = null;
   if (user && user.role === 'PARTICIPANT') {
     try {
-      const pSnap = await waitForTokenAndRetry(fbUser, () => getDoc(doc(db, 'participants', uid)));
-      if (pSnap.exists()) {
-        participantProfile = pSnap.data() as ParticipantProfile;
+      const pRes = await waitForTokenAndRetry(
+        fbUser,
+        () => getAuthoritativeDoc<ParticipantProfile>(doc(db, 'participants', uid)),
+        3,
+        forceFreshToken
+      );
+      if (pRes.exists && pRes.data) {
+        participantProfile = pRes.data;
       } else {
         const participantId = user.participantId || genParticipantCode();
         const freshProfile: ParticipantProfile = {

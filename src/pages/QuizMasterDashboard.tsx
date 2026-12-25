@@ -6,7 +6,6 @@ import {
   Download,
   Pause,
   Play,
-  RefreshCw,
   SkipForward,
   Square,
   Trophy,
@@ -75,7 +74,6 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
   const [selectedQuizId, setSelectedQuizId] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<QuizWorkspaceData | null>(null);
   const [subTab, setSubTab] = useState<QmSubTab>('live');
-  const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [reviewSessionId, setReviewSessionId] = useState<string | null>(null);
 
@@ -120,7 +118,6 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
 
   const loadAssignedQuizzes = useCallback(async () => {
     if (!user || (user.role !== 'QUIZ_MASTER' && user.role !== 'ADMIN')) return;
-    setLoading(true);
     try {
       const list = await listAssignedQuizzes(user);
       setAssignedQuizzes(list);
@@ -132,8 +129,6 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
       }
     } catch (err) {
       showFeedback('error', err instanceof Error ? err.message : 'Failed to load assigned quizzes.');
-    } finally {
-      setLoading(false);
     }
   }, [user, selectedQuizId, showFeedback]);
 
@@ -390,15 +385,6 @@ export function QuizMasterDashboard({ onNavigate }: QuizMasterDashboardProps) {
               Assigned examinations &amp; question authoring
             </h1>
           </div>
-          <button
-            type="button"
-            onClick={() => void Promise.all([loadAssignedQuizzes(), loadWorkspace()])}
-            disabled={loading}
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#172329] px-4 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] hover:text-[#0F766E] dark:hover:text-[#66D6CB] transition-colors self-start sm:self-auto whitespace-nowrap"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            Refresh workspace
-          </button>
         </div>
       </motion.section>
 

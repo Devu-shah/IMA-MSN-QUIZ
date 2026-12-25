@@ -72,6 +72,31 @@ service cloud.firestore {
       return isSuperAdmin() || hasRole('ADMIN');
     }
 
+    function adminStateScope() {
+      return (userDocExists()
+        && 'adminStateScope' in userDoc().data
+        && userDoc().data.adminStateScope is string)
+        ? userDoc().data.adminStateScope.trim().lower()
+        : '';
+    }
+
+    function isGlobalAdmin() {
+      return isSuperAdmin() || (hasRole('ADMIN') && adminStateScope() == '');
+    }
+
+    function canAccessState(targetState) {
+      return isGlobalAdmin()
+        || (hasRole('ADMIN')
+            && adminStateScope() != ''
+            && targetState is string
+            && targetState.trim().lower() == adminStateScope());
+    }
+
+    function isTargetSuperAdmin(data) {
+      return ('isSuperAdmin' in data && data.isSuperAdmin == true)
+        || ('email' in data && data.email is string && data.email.lower() == 'devanshshah768@gmail.com');
+    }
+
     function isQuizMaster() {
       return hasRole('QUIZ_MASTER');
     }
@@ -122,8 +147,8 @@ service cloud.firestore {
           'id', 'uid', 'email', 'fullName', 'name', 'role', 'passwordHash', 'passwordSalt',
           'organization', 'designation', 'college', 'batchYear', 'mobile', 'participantId',
           'accountStatus', 'authProviders', 'createdAt', 'updatedAt', 'lastLoginAt',
-          'isActive', 'isBanned', 'banReason', 'bannedAt', 'bannedBy', 'isSuperAdmin',
-          'adminStateScope', 'dashboardTourCompletedAt', 'dashboardTourVersion'
+          'isActive', 'isBanned', 'banReason', 'bannedAt', 'bannedBy', 'authDisabledByBan',
+          'isSuperAdmin', 'adminStateScope', 'dashboardTourCompletedAt', 'dashboardTourVersion'
         ])
         && isValidId(data.id)
         && data.email is string && data.email.size() > 0 && data.email.size() <= 254
@@ -446,7 +471,7 @@ service cloud.firestore {
         && isValidId(data.id)
         && data.name is string && data.name.size() > 0 && data.name.size() <= 160
         && data.designation is string && data.designation.size() > 0 && data.designation.size() <= 160
-        && data.group in ['IMA', 'IMA_MSN_STANDING', 'IMA_MSN']
+        && data.group in ['DEVELOPER', 'IMA', 'IMA_MSN_STANDING', 'IMA_MSN']
         && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 10000
         && data.createdAt is number
         && data.updatedAt is number
@@ -463,15 +488,21 @@ service cloud.firestore {
     // ------------------------------------------------------------------------
     match /users/{userId} {
       allow get: if isValidId(userId) && (
-        isAdmin()
+        isGlobalAdmin()
         || (isSignedIn() && (
               request.auth.uid == userId
               || (resource != null && 'uid' in existing() && existing().uid == request.auth.uid)
            ))
       );
-      allow list: if isAdmin();
+      allow list: if isGlobalAdmin();
       allow create: if isValidId(userId) && isValidUserPayload(incoming()) && !('mobile' in incoming()) && (
-        (isAdmin() && (isSuperAdmin() || !('adminStateScope' in incoming())))
+        (isSuperAdmin() && incoming().id == userId)
+        || (isGlobalAdmin()
+            && incoming().id == userId
+            && incoming().role in ['QUIZ_MASTER', 'PARTICIPANT']
+            && (!('isSuperAdmin' in incoming()) || incoming().isSuperAdmin == false)
+            && !('adminStateScope' in incoming())
+            && !('authDisabledByBan' in incoming()))
         || (isSignedIn()
             && request.auth.uid == userId
             && incoming().id == request.auth.uid
@@ -482,6 +513,7 @@ service cloud.firestore {
             && !('bannedAt' in incoming())
             && !('bannedBy' in incoming())
             && !('banReason' in incoming())
+            && !('authDisabledByBan' in incoming())
             && !('adminStateScope' in incoming())
             && (!('accountStatus' in incoming()) || incoming().accountStatus == 'ACTIVE')
             && incoming().role == 'PARTICIPANT'
@@ -490,9 +522,16 @@ service cloud.firestore {
             && (!('isSuperAdmin' in incoming()) || incoming().isSuperAdmin == false))
       );
       allow update: if isValidId(userId) && isValidUserPayload(incoming()) && (
-        (isAdmin()
+        (isSuperAdmin()
             && !incoming().diff(existing()).affectedKeys().hasAny(['mobile'])
-            && (isSuperAdmin() || !incoming().diff(existing()).affectedKeys().hasAny(['adminStateScope'])))
+            && (!isTargetSuperAdmin(existing()) || (incoming().role == 'ADMIN' && incoming().isActive == true && (!('isBanned' in incoming()) || incoming().isBanned == false))))
+        || (isGlobalAdmin()
+            && !isTargetSuperAdmin(existing())
+            && existing().role != 'ADMIN'
+            && incoming().role in ['QUIZ_MASTER', 'PARTICIPANT']
+            && !incoming().diff(existing()).affectedKeys().hasAny([
+              'mobile', 'isSuperAdmin', 'adminStateScope', 'authDisabledByBan'
+            ]))
         || (isSignedIn()
             && isNotBanned()
             && (request.auth.uid == userId || ('uid' in existing() && existing().uid == request.auth.uid))
@@ -511,7 +550,9 @@ service cloud.firestore {
             && incoming().email == existing().email
             && incoming().updatedAt >= existing().updatedAt)
       );
-      allow delete: if isValidId(userId) && isAdmin();
+      // Authoritative user deletion runs exclusively via Worker POST /api/admin/users/:userId/delete
+      // so Firebase Auth credentials and dependent records are removed consistently.
+      allow delete: if false;
     }
 
     // ------------------------------------------------------------------------
@@ -520,18 +561,19 @@ service cloud.firestore {
     // ------------------------------------------------------------------------
     match /participants/{userId} {
       allow get: if isValidId(userId) && (
-        isAdmin()
+        isGlobalAdmin()
+        || (resource != null && canAccessState(existing().state))
         || (isSignedIn() && (
               request.auth.uid == userId
               || (resource != null && 'uid' in existing() && existing().uid == request.auth.uid)
            ))
       );
-      allow list: if isAdmin();
+      allow list: if isGlobalAdmin() || (hasRole('ADMIN') && canAccessState(existing().state));
       allow create: if isValidId(userId)
         && isValidParticipantPayload(incoming())
         && !incoming().keys().hasAny(['mobileNumber', 'mobileEncrypted', 'mobileLookupHmac', 'mobileLookupVersion', 'mobileLast4'])
         && (
-          isAdmin()
+          isGlobalAdmin()
           || (isSignedIn()
               && request.auth.uid == userId
               && incoming().id == request.auth.uid
@@ -545,11 +587,18 @@ service cloud.firestore {
         && isValidParticipantPayload(incoming())
         && !incoming().diff(existing()).affectedKeys().hasAny(['mobileNumber', 'mobileEncrypted', 'mobileLookupHmac', 'mobileLookupVersion', 'mobileLast4'])
         && (
-          isAdmin()
+          isGlobalAdmin()
+          || (hasRole('ADMIN')
+              && canAccessState(existing().state)
+              && incoming().state == existing().state)
           || (isSignedIn()
               && isNotBanned()
               && (request.auth.uid == userId || ('uid' in existing() && existing().uid == request.auth.uid))
               && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'college', 'batchYear', 'state', 'studentId', 'updatedAt'])
+              && (incoming().state == existing().state
+                  || !('state' in existing())
+                  || existing().state == ''
+                  || existing().state == 'Not Specified')
               && incoming().participantId == existing().participantId
               && incoming().createdAt == existing().createdAt
               && incoming().id == existing().id
@@ -557,7 +606,7 @@ service cloud.firestore {
               && (!('uid' in existing()) || ('uid' in incoming() && incoming().uid == existing().uid))
               && incoming().updatedAt >= existing().updatedAt)
         );
-      allow delete: if isValidId(userId) && isAdmin();
+      allow delete: if isValidId(userId) && isGlobalAdmin();
     }
 
     // ------------------------------------------------------------------------
@@ -573,16 +622,19 @@ service cloud.firestore {
         || (existing().status in ['PUBLISHED', 'READY', 'LIVE', 'PAUSED', 'COMPLETED'])
         || (isQuizMaster() && request.auth.uid in existing().assignedQuizMasterIds);
 
-      allow create: if isValidId(quizId) && isValidQuizPayload(incoming()) && isAdmin();
-      allow delete: if isValidId(quizId) && isAdmin();
+      allow create: if isValidId(quizId) && isValidQuizPayload(incoming()) && isGlobalAdmin();
+      allow delete: if isValidId(quizId) && isGlobalAdmin();
 
-      // Assigned Quiz Masters may update quiz configuration & draft question count;
-      // lifecycle transitions (READY/LIVE/PAUSED/COMPLETED), registeredCount, and
+      // Assigned Quiz Masters may update quiz configuration & draft question count ONLY
+      // while the quiz is in DRAFT or PREPARATION; live timer adjustments go through
+      // the authoritative Worker endpoint (`SET_QUESTION_TIME_LIMIT`).
+      // Lifecycle transitions (READY/LIVE/PAUSED/COMPLETED), registeredCount, and
       // resultApprovalStatus are enforced server-side via the Cloudflare Worker.
       allow update: if isValidId(quizId) && (
-        (isAdmin() && isValidQuizPayload(incoming()))
+        (isGlobalAdmin() && isValidQuizPayload(incoming()))
         || (isAssignedQuizMaster(quizId)
             && isValidQuizPayload(incoming())
+            && existing().status in ['DRAFT', 'PREPARATION']
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'title', 'instructions', 'durationMinutes', 'config', 'status',
               'questionCount', 'updatedAt'
@@ -598,7 +650,7 @@ service cloud.firestore {
     // ------------------------------------------------------------------------
     match /questions/{questionId} {
       allow get: if isValidId(questionId) && (
-        isAdmin()
+        isGlobalAdmin()
         || (resource != null && (
               isAssignedQuizMaster(existing().quizId)
               || (isRegisteredForQuiz(existing().quizId) && (
@@ -611,17 +663,24 @@ service cloud.firestore {
                  ))
            ))
       );
-      allow list: if isAdmin()
+      allow list: if isGlobalAdmin()
         || isAssignedQuizMaster(existing().quizId);
 
       allow create: if isValidId(questionId)
         && isValidQuestionPayload(incoming())
-        && (isAdmin() || isAssignedQuizMaster(incoming().quizId));
+        && (isGlobalAdmin()
+            || (isAssignedQuizMaster(incoming().quizId)
+                && quizDoc(incoming().quizId).data.status in ['DRAFT', 'PREPARATION']));
       allow update: if isValidId(questionId)
         && isValidQuestionPayload(incoming())
-        && (isAdmin()
-            || (isAssignedQuizMaster(existing().quizId) && incoming().quizId == existing().quizId));
-      allow delete: if isValidId(questionId) && (isAdmin() || isAssignedQuizMaster(existing().quizId));
+        && (isGlobalAdmin()
+            || (isAssignedQuizMaster(existing().quizId)
+                && incoming().quizId == existing().quizId
+                && quizDoc(existing().quizId).data.status in ['DRAFT', 'PREPARATION']));
+      allow delete: if isValidId(questionId)
+        && (isGlobalAdmin()
+            || (isAssignedQuizMaster(existing().quizId)
+                && quizDoc(existing().quizId).data.status in ['DRAFT', 'PREPARATION']));
     }
 
     // ------------------------------------------------------------------------
@@ -631,28 +690,35 @@ service cloud.firestore {
     // ------------------------------------------------------------------------
     match /answer_keys/{questionId} {
       allow get: if isValidId(questionId) && (
-        isAdmin()
+        isGlobalAdmin()
         || (resource != null && isAssignedQuizMaster(existing().quizId))
       );
-      allow list: if isAdmin()
+      allow list: if isGlobalAdmin()
         || isAssignedQuizMaster(existing().quizId);
 
       allow create: if isValidId(questionId)
         && isValidAnswerKeyPayload(incoming())
         && incoming().id == questionId
         && incoming().questionId == questionId
-        && (isAdmin() || isAssignedQuizMaster(incoming().quizId))
+        && (isGlobalAdmin()
+            || (isAssignedQuizMaster(incoming().quizId)
+                && quizDoc(incoming().quizId).data.status in ['DRAFT', 'PREPARATION']))
         && existsAfter(/databases/$(database)/documents/questions/$(questionId))
         && incoming().correctOptionIndex < getAfter(/databases/$(database)/documents/questions/$(questionId)).data.options.size();
       allow update: if isValidId(questionId)
         && isValidAnswerKeyPayload(incoming())
         && incoming().id == questionId
         && incoming().questionId == questionId
-        && (isAdmin()
-            || (isAssignedQuizMaster(existing().quizId) && incoming().quizId == existing().quizId))
+        && (isGlobalAdmin()
+            || (isAssignedQuizMaster(existing().quizId)
+                && incoming().quizId == existing().quizId
+                && quizDoc(existing().quizId).data.status in ['DRAFT', 'PREPARATION']))
         && existsAfter(/databases/$(database)/documents/questions/$(questionId))
         && incoming().correctOptionIndex < getAfter(/databases/$(database)/documents/questions/$(questionId)).data.options.size();
-      allow delete: if isValidId(questionId) && (isAdmin() || isAssignedQuizMaster(existing().quizId));
+      allow delete: if isValidId(questionId)
+        && (isGlobalAdmin()
+            || (isAssignedQuizMaster(existing().quizId)
+                && quizDoc(existing().quizId).data.status in ['DRAFT', 'PREPARATION']));
     }
 
     // ------------------------------------------------------------------------
@@ -680,19 +746,21 @@ service cloud.firestore {
     // ------------------------------------------------------------------------
     match /registrations/{regId} {
       allow get: if isValidId(regId) && (
-        isAdmin()
+        isGlobalAdmin()
         || (resource == null && isNotBanned() && hasUidSuffix(regId))
         || (resource != null && (
-              (isSignedIn() && isNotBanned() && (existing().userId == request.auth.uid || ('uid' in existing() && existing().uid == request.auth.uid)))
+              (hasRole('ADMIN') && canAccessState(existing().state))
+              || (isSignedIn() && isNotBanned() && (existing().userId == request.auth.uid || ('uid' in existing() && existing().uid == request.auth.uid)))
               || isAssignedQuizMaster(existing().quizId)
            ))
       );
-      allow list: if isAdmin()
+      allow list: if isGlobalAdmin()
+        || (hasRole('ADMIN') && canAccessState(existing().state))
         || (isSignedIn() && isNotBanned() && (existing().userId == request.auth.uid || ('uid' in existing() && existing().uid == request.auth.uid)))
         || isAssignedQuizMaster(existing().quizId);
 
       allow create, update: if false;
-      allow delete: if isValidId(regId) && isAdmin();
+      allow delete: if isValidId(regId) && isGlobalAdmin();
     }
 
     // ------------------------------------------------------------------------
@@ -869,7 +937,7 @@ service cloud.firestore {
     // ------------------------------------------------------------------------
     match /quiz_results/{resultId} {
       allow get: if isValidId(resultId) && (
-        isAdmin()
+        isGlobalAdmin()
         || (resource != null && (
               isAssignedQuizMaster(existing().quizId)
               || (isSignedIn()
@@ -880,7 +948,7 @@ service cloud.firestore {
                   && get(/databases/$(database)/documents/quiz_reports/$(existing().quizId)).data.approvalStatus == 'APPROVED_PUBLISHED')
            ))
       );
-      allow list: if isAdmin()
+      allow list: if isGlobalAdmin()
         || isAssignedQuizMaster(existing().quizId)
         || (isSignedIn()
             && isNotBanned()
@@ -888,14 +956,14 @@ service cloud.firestore {
             && existing().approvalStatus == 'APPROVED_PUBLISHED');
 
       allow create, update: if false;
-      allow delete: if isValidId(resultId) && isAdmin();
+      allow delete: if isValidId(resultId) && isGlobalAdmin();
     }
 
     // ------------------------------------------------------------------------
     // 16. audit_logs — Immutable Admin/QM action log with verified actorRole
     // ------------------------------------------------------------------------
     match /audit_logs/{logId} {
-      allow get, list: if isAdmin();
+      allow get, list: if isGlobalAdmin();
       allow create: if isValidId(logId)
         && isValidAuditLogPayload(incoming())
         && incoming().id == logId
@@ -912,24 +980,24 @@ service cloud.firestore {
       allow get: if isValidId(memberId);
       allow list: if true;
       allow create: if isValidId(memberId)
-        && isAdmin()
+        && isGlobalAdmin()
         && isValidTeamMemberPayload(incoming())
         && incoming().id == memberId;
       allow update: if isValidId(memberId)
-        && isAdmin()
+        && isGlobalAdmin()
         && isValidTeamMemberPayload(incoming())
         && incoming().id == memberId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt >= existing().updatedAt;
-      allow delete: if isValidId(memberId) && isAdmin();
+      allow delete: if isValidId(memberId) && isGlobalAdmin();
     }
 
     // ------------------------------------------------------------------------
     // 18. contact_messages — Support inquiries (Worker writes ONLY, Admin reads)
     // ------------------------------------------------------------------------
     match /contact_messages/{messageId} {
-      allow get: if isValidId(messageId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(messageId) && isGlobalAdmin();
+      allow list: if isGlobalAdmin();
       allow create, update, delete: if false;
     }
 

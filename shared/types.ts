@@ -126,6 +126,7 @@ export interface UserRecord {
   banReason?: string;
   bannedAt?: number | null;
   bannedBy?: string | null;
+  authDisabledByBan?: boolean;
   isSuperAdmin?: boolean;
   adminStateScope?: string; // Optional state restriction for non-super ADMIN mobile PII access
   dashboardTourCompletedAt?: number | null;
@@ -537,7 +538,7 @@ export interface AuditLogRecord {
   id: string;
   actorId: string;
   actorName: string;
-  actorRole: UserRole;
+  actorRole: UserRole | 'SYSTEM' | 'ANONYMOUS';
   action:
     | 'ADMIN_INITIALIZED'
     | 'QUIZ_CREATED'
@@ -558,6 +559,7 @@ export interface AuditLogRecord {
     | 'LIVE_ANSWER_REVEALED'
     | 'LIVE_LEADERBOARD_TOGGLED'
     | 'LIVE_QUESTION_SKIPPED'
+    | 'LIVE_QUESTION_TIMER_UPDATED'
     | 'RESULTS_PREPARED'
     | 'RESULTS_APPROVED_PUBLISHED'
     | 'RESULTS_REJECTED'
@@ -819,7 +821,7 @@ export interface PlatformStatusResponse {
 // Collection: "team_members" — Publicly readable (no PII), Admin-only writes
 // ============================================================================
 
-export type TeamGroup = 'IMA' | 'IMA_MSN_STANDING' | 'IMA_MSN';
+export type TeamGroup = 'DEVELOPER' | 'IMA' | 'IMA_MSN_STANDING' | 'IMA_MSN';
 
 export interface TeamMemberRecord {
   id: string;

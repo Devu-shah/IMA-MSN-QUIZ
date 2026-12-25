@@ -19,7 +19,7 @@ import type {
 import type { AuthenticatedActor, FirestoreStore } from '../types';
 import { WorkerHttpError } from '../utils/errors';
 import {
-  assertAdminRole,
+  assertGlobalAdmin,
   assertValidDocId,
   buildAuditLogOp,
   genId,
@@ -67,8 +67,9 @@ export async function handleSubmitContactMessage(params: {
   actor: AuthenticatedActor | null;
   body: Record<string, unknown>;
   now: number;
+  allowLocalForwardedIp?: boolean;
 }): Promise<{ id: string; status: ContactMessageStatus; createdAt: number; received: true }> {
-  const { store, request, actor, body, now } = params;
+  const { store, request, actor, body, now, allowLocalForwardedIp = false } = params;
 
   // Silent honeypot for automated bots
   const honeypot = typeof body.website === 'string' ? body.website.trim() : '';
@@ -110,7 +111,9 @@ export async function handleSubmitContactMessage(params: {
 
   const clientIp =
     (request.headers.get('CF-Connecting-IP') ?? '').trim().slice(0, 64) ||
-    (request.headers.get('X-Forwarded-For') ?? '').split(',')[0].trim().slice(0, 64);
+    (allowLocalForwardedIp
+      ? (request.headers.get('X-Forwarded-For') ?? '').split(',')[0].trim().slice(0, 64)
+      : '');
 
   // Enforce per-email and per-IP rate limits (in-memory per isolate)
   checkAndRecordRateLimit(`email:${email}`, now);
@@ -155,7 +158,7 @@ export async function handleReviewContactMessage(params: {
   now: number;
 }): Promise<{ message: ContactMessageRecord }> {
   const { store, actor, messageId, body, now } = params;
-  assertAdminRole(actor);
+  assertGlobalAdmin(actor);
   assertValidDocId(messageId, 'Inquiry ID');
 
   const statusRaw = typeof body.status === 'string' ? body.status.trim() : '';
@@ -217,7 +220,7 @@ export async function handleDeleteContactMessage(params: {
   now: number;
 }): Promise<{ deleted: true; id: string }> {
   const { store, actor, messageId, now } = params;
-  assertAdminRole(actor);
+  assertGlobalAdmin(actor);
   assertValidDocId(messageId, 'Inquiry ID');
 
   const existingSnap = await store.getDoc<ContactMessageRecord>(`contact_messages/${messageId}`);

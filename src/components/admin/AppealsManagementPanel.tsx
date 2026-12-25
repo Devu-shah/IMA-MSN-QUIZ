@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, RefreshCw, ShieldAlert, XCircle } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, XCircle } from 'lucide-react';
 import type { QuizAppealRecord, QuizEvent, RetainedViolatorRecord } from '../../../shared/types';
 import {
   listAdminAppealsPage,
@@ -99,15 +99,6 @@ export function AppealsManagementPanel({
             Reinstatement appeals ({pendingCount} pending)
           </h3>
         </div>
-        <button
-          type="button"
-          onClick={() => void loadAppeals()}
-          disabled={loading}
-          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/45 bg-[#F4F5EF] dark:bg-[#111B20] px-3 text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB]"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          Refresh
-        </button>
       </div>
 
       {errorMsg && (

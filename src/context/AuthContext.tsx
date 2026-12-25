@@ -14,6 +14,7 @@ import {
   signInWithEmailPasswordFirebase,
   signOutFirebaseClient,
 } from '../lib/firebaseAuth';
+import { clearAdminCaches } from '../services/adminService';
 import {
   getPublicPlatformStatus,
   syncAuthenticatedUser,
@@ -21,6 +22,12 @@ import {
   updateParticipantProfile as updateParticipantProfileService,
   type RegistrationProfileInput,
 } from '../services/authService';
+
+function isBlockedAccountError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  return msg.includes('banned') || msg.includes('deactivated');
+}
 
 export type FirebaseRegistrationProfileInput = RegistrationProfileInput;
 
@@ -81,8 +88,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [firebaseAuthReady, setFirebaseAuthReady] = useState(false);
 
   const manualSyncDepthRef = useRef(0);
+  const pendingSignOutRef = useRef<Promise<void> | null>(null);
   const userRoleRef = useRef<UserRole | null>(null);
   userRoleRef.current = user?.role ?? null;
+
+  const scheduleSignOut = useCallback((): Promise<void> => {
+    const p = signOutFirebaseClient().finally(() => {
+      if (pendingSignOutRef.current === p) {
+        pendingSignOutRef.current = null;
+      }
+    });
+    pendingSignOutRef.current = p;
+    return p;
+  }, []);
 
   const beginManualAuth = useCallback(() => {
     manualSyncDepthRef.current += 1;
@@ -145,28 +163,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         await refreshStatus(synced.user.role === 'ADMIN');
       } catch (err) {
-        const isAccountBlocked =
-          err instanceof Error &&
-          (err.message.toLowerCase().includes('banned') ||
-            err.message.toLowerCase().includes('deactivated'));
-        if (isAccountBlocked) {
+        if (isBlockedAccountError(err)) {
           setUser(null);
           setParticipantProfile(null);
           setNeedsProfileCompletion(false);
-          void signOutFirebaseClient();
+          clearAdminCaches();
+          await scheduleSignOut();
         }
         await refreshStatus(false);
       }
     });
 
     return () => unsubscribe();
-  }, [refreshStatus]);
+  }, [refreshStatus, scheduleSignOut]);
 
   const syncFirebaseUser = useCallback(
     async (fbUser: FirebaseUser, registrationProfile?: FirebaseRegistrationProfileInput) => {
       beginManualAuth();
       try {
-        const synced = await syncAuthenticatedUser(fbUser, registrationProfile);
+        if (pendingSignOutRef.current) {
+          await pendingSignOutRef.current;
+        }
+        const synced = await syncAuthenticatedUser(fbUser, registrationProfile, {
+          forceFreshToken: true,
+        });
         setUser(synced.user);
         setParticipantProfile(synced.participantProfile);
         setNeedsProfileCompletion(synced.needsProfileCompletion);
@@ -192,6 +212,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       beginManualAuth();
       try {
+        if (pendingSignOutRef.current) {
+          await pendingSignOutRef.current;
+        }
         let fbRes;
         try {
           fbRes = await signInWithEmailPasswordFirebase(
@@ -204,9 +227,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           throw new Error(mapped.message);
         }
 
-        const synced = await syncAuthenticatedUser(fbRes.user);
+        const synced = await syncAuthenticatedUser(fbRes.user, undefined, {
+          forceFreshToken: true,
+        });
         if (params.expectedRole && synced.user.role !== params.expectedRole) {
-          await signOutFirebaseClient();
+          await scheduleSignOut();
           throw new Error(`This sign-in is restricted to ${params.expectedRole.replace('_', ' ')} accounts.`);
         }
 
@@ -216,15 +241,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await refreshStatus(synced.user.role === 'ADMIN');
         return synced.user;
       } catch (err) {
-        if (err instanceof Error && err.message.includes('banned')) {
-          await signOutFirebaseClient();
+        if (isBlockedAccountError(err)) {
+          await scheduleSignOut();
         }
         throw err;
       } finally {
         endManualAuth();
       }
     },
-    [beginManualAuth, endManualAuth, refreshStatus]
+    [beginManualAuth, endManualAuth, refreshStatus, scheduleSignOut]
   );
 
   const registerParticipant = useCallback(
@@ -244,6 +269,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       beginManualAuth();
       try {
+        if (pendingSignOutRef.current) {
+          await pendingSignOutRef.current;
+        }
         let fbRes;
         try {
           fbRes = await registerWithEmailPasswordFirebase(
@@ -256,14 +284,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           throw new Error(mapped.message);
         }
 
-        const synced = await syncAuthenticatedUser(fbRes.user, {
-          fullName: params.fullName,
-          mobileNumber: params.mobileNumber,
-          college: params.college,
-          batchYear: params.batchYear,
-          state: params.state,
-          studentId: params.studentId,
-        });
+        const synced = await syncAuthenticatedUser(
+          fbRes.user,
+          {
+            fullName: params.fullName,
+            mobileNumber: params.mobileNumber,
+            college: params.college,
+            batchYear: params.batchYear,
+            state: params.state,
+            studentId: params.studentId,
+          },
+          { forceFreshToken: true }
+        );
 
         setUser(synced.user);
         setParticipantProfile(synced.participantProfile);
@@ -324,12 +356,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(() => {
-    void signOutFirebaseClient();
+    clearAdminCaches();
+    void scheduleSignOut();
     setUser(null);
     setParticipantProfile(null);
     setNeedsProfileCompletion(false);
     void refreshStatus(false);
-  }, [refreshStatus]);
+  }, [refreshStatus, scheduleSignOut]);
 
   return (
     <AuthContext.Provider

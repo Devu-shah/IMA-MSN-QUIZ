@@ -271,9 +271,7 @@ export function sanitizePublicUser(record: UserRecord): PublicUser {
   const { passwordHash: _ph, passwordSalt: _ps, ...rest } = record;
   return {
     ...rest,
-    isSuperAdmin: Boolean(
-      rest.isSuperAdmin || (rest.email ?? '').trim().toLowerCase() === SUPER_ADMIN_EMAIL
-    ),
+    isSuperAdmin: (rest.email ?? '').trim().toLowerCase() === SUPER_ADMIN_EMAIL,
   };
 }
 
@@ -326,7 +324,7 @@ export async function authenticateRequest(
     id: userData.id || decoded.uid,
     uid: decoded.uid,
     role: authoritativeRole,
-    isSuperAdmin: Boolean(isSuperAdmin || userData.isSuperAdmin),
+    isSuperAdmin,
   };
 
   return {

@@ -16,7 +16,7 @@ import type { TeamGroup, TeamMemberRecord } from '../../../shared/types';
 import type { AuthenticatedActor, FirestoreStore } from '../types';
 import { WorkerHttpError } from '../utils/errors';
 import {
-  assertAdminRole,
+  assertGlobalAdmin,
   assertValidDocId,
   buildAuditLogOp,
   genId,
@@ -46,7 +46,6 @@ function projectPublicTeamMember(raw: TeamMemberRecord): TeamMemberRecord | null
     ...(typeof raw.college === 'string' && raw.college.trim() ? { college: raw.college } : {}),
     ...(typeof raw.bio === 'string' && raw.bio.trim() ? { bio: raw.bio } : {}),
     orderIndex: typeof raw.orderIndex === 'number' && Number.isFinite(raw.orderIndex) ? raw.orderIndex : 0,
-    updatedBy: typeof raw.updatedBy === 'string' ? raw.updatedBy : 'Administrator',
     updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0,
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0,
   };
@@ -72,7 +71,7 @@ export async function handleSaveTeamMember(params: {
   now: number;
 }): Promise<{ member: TeamMemberRecord }> {
   const { store, actor, body, now } = params;
-  assertAdminRole(actor);
+  assertGlobalAdmin(actor);
 
   const rawId = typeof body.id === 'string' ? body.id.trim() : '';
   const isUpdate = rawId.length > 0;
@@ -97,7 +96,7 @@ export async function handleSaveTeamMember(params: {
   const parsedGroup = normalizeTeamGroup(groupRaw);
   if (!parsedGroup) {
     throw new WorkerHttpError(
-      'Committee level must be IMA HQs (IMA), IMA MSN Standing Committee (IMA_MSN_STANDING), or IMA MSN National Council (IMA_MSN).',
+      'Committee level must be Developer (DEVELOPER), IMA HQs (IMA), IMA MSN Standing Committee (IMA_MSN_STANDING), or IMA MSN National Council (IMA_MSN).',
       400
     );
   }
@@ -133,7 +132,7 @@ export async function handleSaveTeamMember(params: {
       ? Math.max(0, Math.min(10000, Math.round(body.orderIndex)))
       : 0;
 
-  const actorName = actor.user.fullName || actor.email || 'Administrator';
+  const actorName = actor.user.fullName?.trim() || 'Administrator';
   const record: TeamMemberRecord = {
     id,
     name,
@@ -181,7 +180,7 @@ export async function handleDeleteTeamMember(params: {
   now: number;
 }): Promise<{ deleted: true; id: string }> {
   const { store, actor, memberId, now } = params;
-  assertAdminRole(actor);
+  assertGlobalAdmin(actor);
   assertValidDocId(memberId, 'Team Member ID');
 
   const existingSnap = await store.getDoc<TeamMemberRecord>(`team_members/${memberId}`);
@@ -189,7 +188,7 @@ export async function handleDeleteTeamMember(params: {
     throw new WorkerHttpError('Team member not found.', 404);
   }
 
-  const actorName = actor.user.fullName || actor.email || 'Administrator';
+  const actorName = actor.user.fullName?.trim() || 'Administrator';
   const auditOp = buildAuditLogOp({
     actorId: actor.uid,
     actorName,

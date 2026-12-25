@@ -977,10 +977,18 @@ export async function handleLiveHostAction(params: {
     }
 
     case 'SET_QUESTION_TIME_LIMIT': {
+      if (quiz.status === 'COMPLETED' || quiz.status === 'ARCHIVED') {
+        throw new WorkerHttpError(
+          'Cannot modify question timers after the examination has ended or been archived.',
+          409
+        );
+      }
+
       const sec = Math.floor(Number(body.timeLimitSeconds));
       if (!Number.isFinite(sec) || sec < 5 || sec > 600) {
         throw new WorkerHttpError('Question time limit must be between 5 and 600 seconds.', 400);
       }
+
       const targetQId =
         typeof body.questionId === 'string' && body.questionId.trim()
           ? body.questionId.trim()
@@ -988,35 +996,86 @@ export async function handleLiveHostAction(params: {
 
       if (targetQId) {
         assertValidDocId(targetQId, 'Question ID');
-        await store
-          .patchDoc(`questions/${targetQId}`, {
-            timerSeconds: sec,
-            updatedAt: now,
-          })
-          .catch(() => {});
+        const qSnap = await store.getDoc<QuestionPublic>(`questions/${targetQId}`);
+        if (!qSnap) {
+          throw new WorkerHttpError('Target question not found.', 404);
+        }
+        if (qSnap.data.quizId !== quiz.id) {
+          throw new WorkerHttpError(
+            'You are not authorized to modify a question belonging to another quiz.',
+            403
+          );
+        }
       }
 
-      if (!targetQId || targetQId === liveState.currentQuestionId) {
-        const nextDeadline =
-          liveState.timerStatus === 'RUNNING' && liveState.questionReleasedAt
-            ? liveState.questionReleasedAt + liveState.timerTotalPausedMs + sec * 1000
-            : liveState.questionDeadlineAt;
+      const auditOp = buildAuditLogOp({
+        actorId: actor.uid,
+        actorName: actor.user.fullName,
+        actorRole: actor.role,
+        action: 'LIVE_QUESTION_TIMER_UPDATED',
+        targetType: 'QUIZ',
+        targetId: quiz.id,
+        summary: `Updated timer to ${sec}s${targetQId ? ` for question ${targetQId}` : ' for active live question'} in "${quiz.title}"`,
+        metadata: {
+          questionId: targetQId ?? null,
+          timeLimitSeconds: sec,
+          quizStatus: quiz.status,
+        },
+        now,
+      });
 
-        const nextState: LiveQuizSessionState = {
-          ...liveState,
-          questionTimeLimitSeconds: sec,
-          questionDeadlineAt:
-            nextDeadline !== null ? Math.max(now + 2000, nextDeadline) : null,
-          timerPausedRemainingMs:
-            liveState.timerStatus === 'PAUSED'
-              ? Math.min(sec * 1000, liveState.timerPausedRemainingMs ?? sec * 1000)
-              : liveState.timerPausedRemainingMs,
-          updatedAt: now,
-        };
-        await store.setDoc(`live_sessions/${quiz.id}`, toLiveSessionPayload(nextState));
-        return { liveState: nextState };
-      }
-      return { liveState };
+      const updatedState = await store.runTransaction(async (tx) => {
+        if (targetQId) {
+          const qTxSnap = await tx.getDoc<QuestionPublic>(`questions/${targetQId}`);
+          if (!qTxSnap) {
+            throw new WorkerHttpError('Target question not found.', 404);
+          }
+          if (qTxSnap.data.quizId !== quiz.id) {
+            throw new WorkerHttpError(
+              'You are not authorized to modify a question belonging to another quiz.',
+              403
+            );
+          }
+          tx.patch(
+            `questions/${targetQId}`,
+            { timerSeconds: sec, updatedAt: now },
+            qTxSnap.updateTime ? { updateTime: qTxSnap.updateTime } : undefined
+          );
+        }
+
+        const liveTxSnap = await tx.getDoc<LiveQuizSessionState>(`live_sessions/${quiz.id}`);
+        const baseState = liveTxSnap?.data ?? liveState;
+        let finalState = baseState;
+
+        if (!targetQId || targetQId === baseState.currentQuestionId) {
+          const nextDeadline =
+            baseState.timerStatus === 'RUNNING' && baseState.questionReleasedAt
+              ? baseState.questionReleasedAt + baseState.timerTotalPausedMs + sec * 1000
+              : baseState.questionDeadlineAt;
+
+          finalState = {
+            ...baseState,
+            questionTimeLimitSeconds: sec,
+            questionDeadlineAt:
+              nextDeadline !== null ? Math.max(now + 2000, nextDeadline) : null,
+            timerPausedRemainingMs:
+              baseState.timerStatus === 'PAUSED'
+                ? Math.min(sec * 1000, baseState.timerPausedRemainingMs ?? sec * 1000)
+                : baseState.timerPausedRemainingMs,
+            updatedAt: Math.max(now, (baseState.updatedAt ?? 0) + 1),
+          };
+          tx.set(
+            `live_sessions/${quiz.id}`,
+            toLiveSessionPayload(finalState),
+            liveTxSnap?.updateTime ? { updateTime: liveTxSnap.updateTime } : undefined
+          );
+        }
+
+        tx.set(auditOp.path, auditOp.type === 'set' ? auditOp.data : {});
+        return finalState;
+      });
+
+      return { liveState: updatedState };
     }
 
     case 'AUTO_LOCK_EXPIRED':

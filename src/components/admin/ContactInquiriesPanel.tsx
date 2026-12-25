@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { MessageSquare, RefreshCw, Save, Trash2, X } from 'lucide-react';
+import { MessageSquare, Save, Trash2, X } from 'lucide-react';
 import { CONTACT_ISSUE_CATEGORIES, getContactCategoryLabel } from '../../../shared/contact';
 import type {
   ContactIssueCategory,
@@ -158,16 +158,6 @@ export function ContactInquiriesPanel({ onFeedback }: ContactInquiriesPanelProps
               </option>
             ))}
           </select>
-
-          <button
-            type="button"
-            onClick={() => void loadPage(true, null)}
-            disabled={loading}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#111B20]/20 px-3 text-xs font-semibold text-[#111B20] hover:border-[#0F766E] dark:border-[#75838A]/40 dark:text-[#E8E8DE]"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            Refresh
-          </button>
         </div>
       </div>
 

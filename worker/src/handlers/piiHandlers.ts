@@ -253,12 +253,11 @@ export async function handleEncryptOrUpdateMobile(params: {
   const userPath = `users/${requestedUserId}`;
   const reason = normalizeReason(body.reason) || (isSelf ? 'self_update' : 'admin_update');
 
-  // If admin is updating someone else, verify state scope before mutating
+  // If admin is updating someone else, verify authoritative state scope before mutating
+  // (do not trust client-supplied body.state when participant profile does not yet exist).
   if (!isSelf) {
     const existingForScope = await store.getDoc<ParticipantProfile>(participantPath);
-    const targetState =
-      existingForScope?.data.state ??
-      (typeof body.state === 'string' ? body.state.trim() : undefined);
+    const targetState = existingForScope?.data.state;
     await assertAdminCanAccessState(store, actor, targetState, requestedUserId, now);
   }
 
@@ -932,12 +931,14 @@ export async function handleMigrateMobilePii(params: {
   const activeEncVersion = getActiveEncryptionKeyVersion(env);
   const activeLookupVersion = getActiveLookupKeyVersion(env);
 
-  const allDocs = await store.queryCollection<Record<string, unknown>>(collection, []);
-  allDocs.sort((a, b) => a.id.localeCompare(b.id));
-
-  const startIdx = cursor ? allDocs.findIndex((d) => d.id > cursor) : 0;
-  const slice = startIdx >= 0 ? allDocs.slice(startIdx, startIdx + batchSize) : [];
-  const hasMore = startIdx >= 0 && startIdx + batchSize < allDocs.length;
+  const pageDocs = await store.queryCollection<Record<string, unknown>>(collection, [], {
+    orderByField: '__name__',
+    direction: 'ASCENDING',
+    limit: batchSize + 1,
+    ...(cursor ? { afterDocId: cursor } : {}),
+  });
+  const hasMore = pageDocs.length > batchSize;
+  const slice = hasMore ? pageDocs.slice(0, batchSize) : pageDocs;
   const nextCursor = slice.length > 0 && hasMore ? slice[slice.length - 1].id : null;
 
   const stats = {

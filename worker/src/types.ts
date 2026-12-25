@@ -17,6 +17,7 @@ export interface WorkerEnv {
   PHONE_LOOKUP_HMAC_KEY_V1?: string;
   PHONE_LOOKUP_HMAC_KEY_V2?: string;
   PHONE_LOOKUP_ACTIVE_VERSION?: string;
+  ALLOW_LOCAL_FORWARDED_IP?: string;
 }
 
 export interface DecodedFirebaseToken {
@@ -105,6 +106,7 @@ export interface FirestoreStore {
       orderByField?: string;
       direction?: 'ASCENDING' | 'DESCENDING';
       limit?: number;
+      afterDocId?: string;
     }
   ): Promise<Array<DocSnapshot<T>>>;
   batchWrite(ops: TransactionWriteOp[]): Promise<void>;

@@ -10,7 +10,6 @@ import type {
   QuizEvent,
   QuizReportRecord,
   QuizSessionRecord,
-  UserRole,
 } from '../../../shared/types';
 import type { AuthenticatedActor, FirestoreStore, TransactionWriteOp } from '../types';
 import { WorkerHttpError } from './errors';
@@ -95,9 +94,48 @@ export async function getQuizOrThrow(store: FirestoreStore, quizId: string): Pro
   return snap.data;
 }
 
+export function normalizeAdminScope(state: unknown): string {
+  return typeof state === 'string' ? state.trim().toLowerCase() : '';
+}
+
+export function isGlobalAdmin(actor: AuthenticatedActor): boolean {
+  if (actor.role !== 'ADMIN') return false;
+  if (actor.isSuperAdmin) return true;
+  return normalizeAdminScope(actor.user.adminStateScope) === '';
+}
+
+export function canActorAccessState(
+  actor: AuthenticatedActor,
+  targetState: string | undefined
+): boolean {
+  if (actor.role !== 'ADMIN') return false;
+  if (isGlobalAdmin(actor)) return true;
+  const target = normalizeAdminScope(targetState);
+  if (!target) return false;
+  return normalizeAdminScope(actor.user.adminStateScope) === target;
+}
+
 export function assertAdminRole(actor: AuthenticatedActor): void {
   if (actor.role !== 'ADMIN') {
     throw new WorkerHttpError('Administrator privileges are required for this operation.', 403);
+  }
+}
+
+export function assertGlobalAdmin(actor: AuthenticatedActor): void {
+  if (!isGlobalAdmin(actor)) {
+    throw new WorkerHttpError(
+      'Global Administrator privileges are required for this operation.',
+      403
+    );
+  }
+}
+
+export function assertSuperAdmin(actor: AuthenticatedActor): void {
+  if (actor.role !== 'ADMIN' || !actor.isSuperAdmin) {
+    throw new WorkerHttpError(
+      'Super Administrator privileges are required for this operation.',
+      403
+    );
   }
 }
 
@@ -155,7 +193,7 @@ export async function combineQuestionsWithKeys(
 export function buildAuditLogOp(params: {
   actorId: string;
   actorName: string;
-  actorRole: UserRole;
+  actorRole: AuditLogRecord['actorRole'];
   action: AuditLogRecord['action'];
   targetType: AuditLogRecord['targetType'];
   targetId: string;

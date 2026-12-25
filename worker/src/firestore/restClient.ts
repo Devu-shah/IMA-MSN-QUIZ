@@ -185,7 +185,7 @@ interface CachedOAuthToken {
   privateKeyRef: string;
 }
 
-let cachedToken: CachedOAuthToken | null = null;
+const cachedTokensByScope = new Map<string, CachedOAuthToken>();
 let cachedSigningKey: { pem: string; key: CryptoKey } | null = null;
 
 const DEFAULT_OAUTH_TIMEOUT_MS = 8_000;
@@ -252,7 +252,7 @@ async function fetchWithTimeout(
 }
 
 export function resetFirestoreRestClientCachesForTests(): void {
-  cachedToken = null;
+  cachedTokensByScope.clear();
   cachedSigningKey = null;
 }
 
@@ -623,19 +623,22 @@ export async function getGoogleAccessToken(
   env: WorkerEnv,
   fetchFn: typeof fetch = fetch,
   forceRefresh = false,
-  requestOptions?: UpstreamRequestOptions
+  requestOptions?: UpstreamRequestOptions,
+  scope: string = DATASTORE_SCOPE
 ): Promise<string> {
   const { serviceAccountEmail, privateKey } = assertWorkerFirestoreConfig(env);
+  const resolvedScope = scope.trim() || DATASTORE_SCOPE;
 
   const now = Date.now();
+  const cached = cachedTokensByScope.get(resolvedScope);
   if (
     !forceRefresh &&
-    cachedToken &&
-    cachedToken.serviceAccountEmail === serviceAccountEmail &&
-    cachedToken.privateKeyRef === privateKey &&
-    cachedToken.expiresAtMs > now + 60_000
+    cached &&
+    cached.serviceAccountEmail === serviceAccountEmail &&
+    cached.privateKeyRef === privateKey &&
+    cached.expiresAtMs > now + 60_000
   ) {
-    return cachedToken.accessToken;
+    return cached.accessToken;
   }
 
   const iat = Math.floor(now / 1000);
@@ -647,7 +650,7 @@ export async function getGoogleAccessToken(
     enc.encode(
       JSON.stringify({
         iss: serviceAccountEmail,
-        scope: DATASTORE_SCOPE,
+        scope: resolvedScope,
         aud: GOOGLE_TOKEN_URL,
         iat,
         exp,
@@ -788,12 +791,12 @@ export async function getGoogleAccessToken(
       ? tokenData.expires_in
       : 3600;
 
-  cachedToken = {
+  cachedTokensByScope.set(resolvedScope, {
     accessToken: tokenData.access_token,
     expiresAtMs: Date.now() + expiresInSec * 1000,
     serviceAccountEmail,
     privateKeyRef: privateKey,
-  };
+  });
   return tokenData.access_token;
 }
 
@@ -935,7 +938,7 @@ export function createFirestoreRestStore(
 
       if (res.status === 401 && !refreshedAfter401) {
         refreshedAfter401 = true;
-        cachedToken = null;
+        cachedTokensByScope.delete(DATASTORE_SCOPE);
         token = await getGoogleAccessToken(env, fetchFn, true, requestOptions);
         try {
           res = await perform(token);
@@ -1084,6 +1087,7 @@ export function createFirestoreRestStore(
         orderByField?: string;
         direction?: 'ASCENDING' | 'DESCENDING';
         limit?: number;
+        afterDocId?: string;
       }
     ): Promise<Array<DocSnapshot<T>>> {
       const safeCollectionId = assertValidCollectionId(collectionId);
@@ -1115,6 +1119,32 @@ export function createFirestoreRestStore(
             direction: options.direction ?? 'ASCENDING',
           },
         ];
+      } else if (options?.afterDocId) {
+        structuredQuery.orderBy = [
+          {
+            field: { fieldPath: '__name__' },
+            direction: options.direction ?? 'ASCENDING',
+          },
+        ];
+      }
+      if (options?.afterDocId) {
+        const afterDocId = options.afterDocId.trim();
+        if (!afterDocId || afterDocId.length > 300 || !SAFE_PATH_SEGMENT_RE.test(afterDocId)) {
+          throw new WorkerHttpError(
+            'Firestore pagination cursor contains invalid characters.',
+            400,
+            undefined,
+            'INVALID_CURSOR'
+          );
+        }
+        structuredQuery.startAt = {
+          before: false,
+          values: [
+            {
+              referenceValue: `${docRootName}/${safeCollectionId}/${afterDocId}`,
+            },
+          ],
+        };
       }
       if (typeof options?.limit === 'number' && options.limit > 0) {
         structuredQuery.limit = options.limit;

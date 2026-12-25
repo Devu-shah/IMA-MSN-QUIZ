@@ -5,7 +5,6 @@ import {
   Download,
   Edit3,
   Plus,
-  RefreshCw,
   Search,
   Trash2,
   UserPlus,
@@ -91,7 +90,6 @@ interface AdminDashboardProps {
 export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   const { user, logout, refreshStatus } = useAuth();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
-  const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [stats, setStats] = useState<AdminOverviewStats | null>(null);
@@ -152,7 +150,6 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
 
   const loadCoreData = useCallback(async (forceRefresh = false) => {
     if (!user || user.role !== 'ADMIN') return;
-    setLoading(true);
     try {
       const [qz, qms] = await Promise.all([
         listAdminQuizzes(),
@@ -167,8 +164,6 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         type: 'error',
         text: err instanceof ApiError ? err.message : 'Failed to load administrator data.',
       });
-    } finally {
-      setLoading(false);
     }
   }, [user]);
 
@@ -232,8 +227,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       const cursor = reset ? null : (opts?.cursorOverride ?? regsNextCursor);
       if (!reset && !cursor) return;
 
-      if (reset) setLoading(true);
-      else setRegsLoadingMore(true);
+      if (!reset) setRegsLoadingMore(true);
 
       try {
         const data = await listAdminRegistrationsPage({
@@ -256,7 +250,6 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           text: err instanceof ApiError ? err.message : 'Failed to load registrations.',
         });
       } finally {
-        setLoading(false);
         setRegsLoadingMore(false);
       }
     },
@@ -274,8 +267,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       const cursor = reset ? null : (opts?.cursorOverride ?? integrityNextCursor);
       if (!reset && (!cursor || targetQuizId)) return;
 
-      if (reset) setLoading(true);
-      else setIntegrityLoadingMore(true);
+      if (!reset) setIntegrityLoadingMore(true);
 
       try {
         const page = await listAdminIntegritySummariesPage({
@@ -300,7 +292,6 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           text: err instanceof ApiError ? err.message : 'Failed to load integrity reports.',
         });
       } finally {
-        setLoading(false);
         setIntegrityLoadingMore(false);
       }
     },
@@ -314,8 +305,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       const cursor = reset ? null : (opts?.cursorOverride ?? reportsNextCursor);
       if (!reset && !cursor) return;
 
-      if (reset) setLoading(true);
-      else setReportsLoadingMore(true);
+      if (!reset) setReportsLoadingMore(true);
 
       try {
         const data = await listAdminQuizReportsPage({
@@ -336,7 +326,6 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           text: err instanceof ApiError ? err.message : 'Failed to load quiz reports.',
         });
       } finally {
-        setLoading(false);
         setReportsLoadingMore(false);
       }
     },
@@ -350,8 +339,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       const cursor = reset ? null : (opts?.cursorOverride ?? auditNextCursor);
       if (!reset && !cursor) return;
 
-      if (reset) setLoading(true);
-      else setAuditLoadingMore(true);
+      if (!reset) setAuditLoadingMore(true);
 
       try {
         const data = await listAdminAuditLogsPage({
@@ -372,7 +360,6 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           text: err instanceof ApiError ? err.message : 'Failed to load audit logs.',
         });
       } finally {
-        setLoading(false);
         setAuditLoadingMore(false);
       }
     },
@@ -714,18 +701,6 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => void loadAllData()}
-              disabled={loading}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/40 bg-[#F4F5EF] dark:bg-[#172329] px-3.5 text-sm font-semibold text-[#111B20] dark:text-[#E8E8DE] hover:border-[#0F766E] dark:hover:border-[#66D6CB] hover:text-[#0F766E] dark:hover:text-[#66D6CB] transition-colors whitespace-nowrap"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-              Refresh
-            </button>
             <button
               type="button"
               onClick={() => {

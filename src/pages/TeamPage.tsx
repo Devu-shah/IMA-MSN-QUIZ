@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, RefreshCw, Users } from 'lucide-react';
-import { TEAM_COMMITTEE_LEVELS, groupTeamMembersBySection } from '../../shared/teamHierarchy';
+import { ArrowRight, Users } from 'lucide-react';
+import { TEAM_COMMITTEE_LEVELS, sortTeamMembersByHierarchy } from '../../shared/teamHierarchy';
 import type { TeamGroup, TeamMemberRecord } from '../../shared/types';
 import type { AppRoute } from '../hooks/useRouter';
 import { listTeamMembers } from '../services/teamService';
@@ -11,24 +11,22 @@ interface TeamPageProps {
   onNavigate: (route: AppRoute) => void;
 }
 
-const LEVEL_ACCENTS: Record<
-  TeamGroup,
-  { bar: string; eyebrow: string; sectionLabel: string }
-> = {
+const LEVEL_ACCENTS: Record<TeamGroup, { bar: string; eyebrow: string }> = {
+  DEVELOPER: {
+    bar: 'bg-[#0F766E] dark:bg-[#B9D96B]',
+    eyebrow: 'text-[#0F766E] dark:text-[#B9D96B]',
+  },
   IMA: {
     bar: 'bg-[#0F766E] dark:bg-[#66D6CB]',
     eyebrow: 'text-[#0F766E] dark:text-[#66D6CB]',
-    sectionLabel: 'text-[#0F766E] dark:text-[#66D6CB]',
   },
   IMA_MSN_STANDING: {
     bar: 'bg-[#3F6212] dark:bg-[#B9D96B]',
     eyebrow: 'text-[#3F6212] dark:text-[#B9D96B]',
-    sectionLabel: 'text-[#3F6212] dark:text-[#B9D96B]',
   },
   IMA_MSN: {
     bar: 'bg-[#475569] dark:bg-[#93A0A6]',
     eyebrow: 'text-[#475569] dark:text-[#93A0A6]',
-    sectionLabel: 'text-[#475569] dark:text-[#93A0A6]',
   },
 };
 
@@ -141,11 +139,12 @@ export function TeamPage({ onNavigate }: TeamPageProps) {
   }, []);
 
   const committeeSections = TEAM_COMMITTEE_LEVELS.map((level) => {
-    const levelMembers = members.filter((m) => m.group === level.group);
+    const levelMembers = sortTeamMembersByHierarchy(
+      members.filter((m) => m.group === level.group)
+    );
     return {
       level,
       members: levelMembers,
-      sections: groupTeamMembersBySection(levelMembers),
     };
   }).filter((entry) => entry.members.length > 0);
 
@@ -168,23 +167,14 @@ export function TeamPage({ onNavigate }: TeamPageProps) {
               National Council 2026 Leadership
             </p>
             <h1 className="type-page-title text-[#111B20] dark:text-[#E8E8DE]">
-              IMA &amp; IMA MSN TEAM
+              MEET THE TEAM THAT MADE THIS POSSIBLE
             </h1>
             <p className="type-body text-[#3E4D54] dark:text-[#A6B1B6]">
-              Meet the office bearers across IMA HQs, the IMA MSN Standing Committee, and the IMA
-              MSN National Council steering the 2026 Quiz &amp; Examination Platform.
+              Meet the Developer and office bearers across IMA HQs, the IMA MSN Standing Committee,
+              and the IMA MSN National Council steering the 2026 Quiz &amp; Examination Platform.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => void loadTeam(true)}
-              disabled={loading}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-sm border border-[#111B20]/20 bg-[#F4F5EF] px-4 text-sm font-semibold text-[#111B20] hover:border-[#0F766E] hover:text-[#0F766E] transition-colors disabled:opacity-60 dark:border-[#75838A]/40 dark:bg-[#172329] dark:text-[#E8E8DE] dark:hover:border-[#66D6CB] dark:hover:text-[#66D6CB]"
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-              Refresh
-            </button>
             <button
               type="button"
               onClick={() => onNavigate('/contact')}
@@ -218,13 +208,13 @@ export function TeamPage({ onNavigate }: TeamPageProps) {
       ) : committeeSections.length === 0 ? (
         <EmptyState
           title="TEAM DIRECTORY COMING SOON"
-          description="Administrators are currently updating the official IMA HQs, Standing Committee, and National Council roster. Please check back shortly."
+          description="Administrators are currently updating the official Developer, IMA HQs, Standing Committee, and National Council roster. Please check back shortly."
           actionLabel="Contact the Organizers"
           onAction={() => onNavigate('/contact')}
         />
       ) : (
         <div className="space-y-12 sm:space-y-14">
-          {committeeSections.map(({ level, members: levelMembers, sections }) => {
+          {committeeSections.map(({ level, members: levelMembers }) => {
             const accent = LEVEL_ACCENTS[level.group];
             return (
               <section
@@ -248,18 +238,9 @@ export function TeamPage({ onNavigate }: TeamPageProps) {
                   </span>
                 </div>
 
-                <div className="space-y-8">
-                  {sections.map((section) => (
-                    <div key={section.title} className="space-y-3.5 sm:space-y-4">
-                      <h3 className={`text-xs font-bold tracking-[0.12em] ${accent.sectionLabel}`}>
-                        {section.title}
-                      </h3>
-                      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4">
-                        {section.members.map((member, index) => (
-                          <TeamMemberCard key={member.id} member={member} index={index} />
-                        ))}
-                      </div>
-                    </div>
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4">
+                  {levelMembers.map((member, index) => (
+                    <TeamMemberCard key={member.id} member={member} index={index} />
                   ))}
                 </div>
               </section>

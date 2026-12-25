@@ -123,6 +123,7 @@ function createDefaultExamConfig(
 }
 
 const ADMIN_OVERVIEW_COUNTS_KEY = 'admin:overview_counts';
+const ADMIN_OVERVIEW_QUIZ_COUNTS_KEY = 'admin:overview_quiz_counts';
 const ADMIN_USER_COUNTS_KEY = 'admin:user_directory_counts';
 const ADMIN_QUIZ_MASTERS_KEY = 'admin:quiz_masters';
 const ADMIN_COUNTS_TTL_MS = 30 * 1000;
@@ -136,6 +137,11 @@ function invalidateQuizTitleCache(quizId?: string): void {
     return;
   }
   quizTitleCache.clear();
+}
+
+export function clearAdminCaches(): void {
+  invalidateCache('admin:');
+  invalidateQuizTitleCache();
 }
 
 export async function getAdminOverviewStats(
@@ -161,34 +167,40 @@ export async function getAdminOverviewStats(
               q.status === 'DRAFT' || q.status === 'PREPARATION'
             ).length,
           })
-        : Promise.all([
-            safeCountQuery(collection(db, 'quizzes')),
-            safeCountQuery(
-              query(collection(db, 'quizzes'), where('status', 'in', ['PUBLISHED', 'READY']))
-            ),
-            safeCountQuery(
-              query(collection(db, 'quizzes'), where('status', 'in', ['LIVE', 'PAUSED']))
-            ),
-            safeCountQuery(
-              query(collection(db, 'quizzes'), where('status', 'in', ['COMPLETED', 'ARCHIVED']))
-            ),
-            safeCountQuery(
-              query(collection(db, 'quizzes'), where('status', 'in', ['DRAFT', 'PREPARATION']))
-            ),
-          ]).then(
-            ([
-              totalQuizzes,
-              upcomingQuizzes,
-              activeQuizzes,
-              completedQuizzes,
-              quizzesUnderPreparation,
-            ]) => ({
-              totalQuizzes,
-              upcomingQuizzes,
-              activeQuizzes,
-              completedQuizzes,
-              quizzesUnderPreparation,
-            })
+        : cachedFetch(
+            ADMIN_OVERVIEW_QUIZ_COUNTS_KEY,
+            ADMIN_COUNTS_TTL_MS,
+            async () => {
+              const [
+                totalQuizzes,
+                upcomingQuizzes,
+                activeQuizzes,
+                completedQuizzes,
+                quizzesUnderPreparation,
+              ] = await Promise.all([
+                safeCountQuery(collection(db, 'quizzes')),
+                safeCountQuery(
+                  query(collection(db, 'quizzes'), where('status', 'in', ['PUBLISHED', 'READY']))
+                ),
+                safeCountQuery(
+                  query(collection(db, 'quizzes'), where('status', 'in', ['LIVE', 'PAUSED']))
+                ),
+                safeCountQuery(
+                  query(collection(db, 'quizzes'), where('status', 'in', ['COMPLETED', 'ARCHIVED']))
+                ),
+                safeCountQuery(
+                  query(collection(db, 'quizzes'), where('status', 'in', ['DRAFT', 'PREPARATION']))
+                ),
+              ]);
+              return {
+                totalQuizzes,
+                upcomingQuizzes,
+                activeQuizzes,
+                completedQuizzes,
+                quizzesUnderPreparation,
+              };
+            },
+            { forceRefresh: options?.forceRefresh }
           ),
       cachedFetch(
         ADMIN_OVERVIEW_COUNTS_KEY,
@@ -272,52 +284,13 @@ export async function listAdminUsersPage(options?: {
         async () => {
           let q: Query<DocumentData> = collection(db, 'users');
           if (options?.role) q = query(q, where('role', '==', options.role));
-          if (options?.status === 'BANNED') q = query(q, where('isBanned', '==', true));
-          else if (options?.status === 'ACTIVE') q = query(q, where('isActive', '==', true));
+          if (options?.status === 'BANNED') {
+            q = query(q, where('isBanned', '==', true));
+          } else if (options?.status === 'ACTIVE') {
+            q = query(q, where('isBanned', '==', false), where('isActive', '==', true));
+          }
 
           q = query(q, orderBy('createdAt', 'desc'), orderBy(documentId(), 'desc'));
-
-          if (options?.status === 'ACTIVE') {
-            const matched: UserRecord[] = [];
-            let scanCursorDoc = cursor ? await getDoc(doc(db, 'users', cursor)) : null;
-            let hasMore = false;
-            const maxScans = 5;
-            for (let attempt = 0; attempt < maxScans; attempt += 1) {
-              let scanQ = q;
-              if (scanCursorDoc && scanCursorDoc.exists()) {
-                scanQ = query(scanQ, startAfter(scanCursorDoc));
-              }
-              const batchSize = Math.min(100, Math.max(pageLimit * 2, pageLimit + 1));
-              const snap = await getDocs(query(scanQ, limit(batchSize)));
-              if (snap.empty) {
-                hasMore = false;
-                break;
-              }
-              for (const d of snap.docs) {
-                const u = d.data() as UserRecord;
-                if (!u.isBanned && u.isActive) {
-                  matched.push(u);
-                }
-                scanCursorDoc = d;
-                if (matched.length > pageLimit) {
-                  hasMore = true;
-                  break;
-                }
-              }
-              if (hasMore || snap.docs.length < batchSize) {
-                break;
-              }
-              if (attempt === maxScans - 1) {
-                hasMore = true;
-              }
-            }
-            const items = matched.slice(0, pageLimit);
-            return {
-              items,
-              nextCursor: hasMore && items.length > 0 ? items[items.length - 1].id : null,
-              hasMore,
-            };
-          }
 
           if (cursor) {
             const cursorDoc = await getDoc(doc(db, 'users', cursor));
@@ -360,41 +333,25 @@ export async function listAdminUsersPage(options?: {
       participantIds
     );
 
-    const entries: AdminUserDirectoryEntry[] = await Promise.all(
-      page.items.map(async (u) => {
-        if (u.role !== 'PARTICIPANT') {
-          return {
-            ...toPublicUser(u),
-            isSuperAdmin: Boolean(u.isSuperAdmin || isSuperAdminEmail(u.email)),
-            participantProfile: null,
-            registrationCount: 0,
-            sessionCount: 0,
-          };
-        }
-        const pData = participantMap.get(u.id) ?? null;
-        const [regCount, sessCount] = await Promise.all([
-          typeof pData?.registrationCount === 'number'
-            ? Promise.resolve(pData.registrationCount)
-            : safeCountQuery(
-                query(
-                  collection(db, 'registrations'),
-                  where('userId', '==', u.id),
-                  where('status', '==', 'REGISTERED')
-                )
-              ),
-          typeof pData?.sessionCount === 'number'
-            ? Promise.resolve(pData.sessionCount)
-            : safeCountQuery(query(collection(db, 'quiz_sessions'), where('userId', '==', u.id))),
-        ]);
+    const entries: AdminUserDirectoryEntry[] = page.items.map((u) => {
+      if (u.role !== 'PARTICIPANT') {
         return {
           ...toPublicUser(u),
-          isSuperAdmin: Boolean(u.isSuperAdmin || isSuperAdminEmail(u.email)),
-          participantProfile: pData,
-          registrationCount: regCount,
-          sessionCount: sessCount,
+          isSuperAdmin: Boolean(isSuperAdminEmail(u.email)),
+          participantProfile: null,
+          registrationCount: 0,
+          sessionCount: 0,
         };
-      })
-    );
+      }
+      const pData = participantMap.get(u.id) ?? null;
+      return {
+        ...toPublicUser(u),
+        isSuperAdmin: Boolean(isSuperAdminEmail(u.email)),
+        participantProfile: pData,
+        registrationCount: typeof pData?.registrationCount === 'number' ? pData.registrationCount : 0,
+        sessionCount: typeof pData?.sessionCount === 'number' ? pData.sessionCount : 0,
+      };
+    });
 
     return {
       items: entries,
@@ -428,6 +385,10 @@ export async function createAdminUser(
   const validRoles: UserRole[] = ['ADMIN', 'QUIZ_MASTER', 'PARTICIPANT'];
   if (!validRoles.includes(payload.role)) {
     throw new ApiError('Select a valid role (ADMIN, QUIZ_MASTER, or PARTICIPANT).', 400);
+  }
+  const actorIsSuperAdmin = isSuperAdminEmail(actor.email);
+  if (payload.role === 'ADMIN' && !actorIsSuperAdmin) {
+    throw new ApiError('Only the Super Administrator may create Admin accounts.', 403);
   }
   if (!payload.fullName || payload.fullName.trim().length < 2) {
     throw new ApiError('Full name is required (minimum 2 characters).', 400);
@@ -585,17 +546,34 @@ export async function updateAdminUser(
     const uSnap = await getDoc(doc(db, 'users', userId));
     if (!uSnap.exists()) throw new ApiError('User not found.', 404);
     const target = uSnap.data() as UserRecord;
-    const targetIsSuperAdmin = Boolean(target.isSuperAdmin || isSuperAdminEmail(target.email));
+    const targetIsSuperAdmin = isSuperAdminEmail(target.email);
+    const actorIsSuperAdmin = isSuperAdminEmail(actor.email);
 
     const validRoles: UserRole[] = ['ADMIN', 'QUIZ_MASTER', 'PARTICIPANT'];
     const nextRole =
       payload.role && validRoles.includes(payload.role) ? payload.role : target.role;
 
+    if ((targetIsSuperAdmin || target.role === 'ADMIN' || nextRole === 'ADMIN') && !actorIsSuperAdmin) {
+      throw new ApiError('Only the Super Administrator may modify Administrator accounts or roles.', 403);
+    }
     if (targetIsSuperAdmin && nextRole !== 'ADMIN') {
       throw new ApiError('Super Administrator role cannot be changed.', 403);
     }
     if (targetIsSuperAdmin && payload.isActive === false) {
       throw new ApiError('Super Administrator account cannot be deactivated.', 403);
+    }
+    if (target.role === 'ADMIN' && (nextRole !== 'ADMIN' || payload.isActive === false)) {
+      const adminsSnap = await getDocs(
+        query(collection(db, 'users'), where('role', '==', 'ADMIN'), limit(20))
+      );
+      const remainingActiveAdmins = adminsSnap.docs.filter((d) => {
+        if (d.id === target.id) return false;
+        const data = d.data() as UserRecord;
+        return data.isActive !== false && !data.isBanned;
+      });
+      if (remainingActiveAdmins.length === 0) {
+        throw new ApiError('Cannot demote or deactivate the last active Administrator account.', 409);
+      }
     }
 
     let nextEmail = target.email;
@@ -715,25 +693,14 @@ export async function updateAdminUser(
 
     invalidateCache('admin:');
 
-    const [regCount, sessCount] =
-      updatedUser.role === 'PARTICIPANT'
-        ? await Promise.all([
-            typeof profile?.registrationCount === 'number'
-              ? Promise.resolve(profile.registrationCount)
-              : safeCountQuery(
-                  query(
-                    collection(db, 'registrations'),
-                    where('userId', '==', updatedUser.id),
-                    where('status', '==', 'REGISTERED')
-                  )
-                ),
-            typeof profile?.sessionCount === 'number'
-              ? Promise.resolve(profile.sessionCount)
-              : safeCountQuery(
-                  query(collection(db, 'quiz_sessions'), where('userId', '==', updatedUser.id))
-                ),
-          ])
-        : [0, 0];
+    const regCount =
+      updatedUser.role === 'PARTICIPANT' && typeof profile?.registrationCount === 'number'
+        ? profile.registrationCount
+        : 0;
+    const sessCount =
+      updatedUser.role === 'PARTICIPANT' && typeof profile?.sessionCount === 'number'
+        ? profile.sessionCount
+        : 0;
 
     return {
       ...toPublicUser(updatedUser),
@@ -747,198 +714,83 @@ export async function updateAdminUser(
   }
 }
 
+export interface AdminBanUserResponse {
+  user: PublicUser;
+  authSyncStatus: 'disabled' | 'enabled' | 'preserved_disabled' | 'not_found' | 'unchanged';
+}
+
 export async function banOrUnbanAdminUser(
   userId: string,
   banned: boolean,
   reason: string | undefined,
-  actor: PublicUser
-): Promise<PublicUser> {
-  const db = getDbOrThrow();
-  try {
-    const uSnap = await getDoc(doc(db, 'users', userId));
-    if (!uSnap.exists()) throw new ApiError('User not found.', 404);
-    const target = uSnap.data() as UserRecord;
-
-    if (banned && (target.isSuperAdmin || isSuperAdminEmail(target.email))) {
-      throw new ApiError('Super Administrator cannot be banned.', 403);
+  _actor: PublicUser
+): Promise<AdminBanUserResponse> {
+  const result = await workerPost<AdminBanUserResponse>(
+    `/api/admin/users/${encodeURIComponent(userId)}/ban`,
+    {
+      banned,
+      ...(banned && reason?.trim() ? { reason: reason.trim() } : {}),
     }
-    if (banned && actor.id === target.id) {
-      throw new ApiError('You cannot ban your own active Administrator account.', 400);
-    }
-
-    const now = Date.now();
-    const trimmedReason = banned && reason?.trim() ? reason.trim() : undefined;
-    const updated: UserRecord = {
-      ...target,
-      isBanned: banned,
-      accountStatus: banned ? 'BANNED' : target.isActive ? 'ACTIVE' : 'INACTIVE',
-      ...(trimmedReason ? { banReason: trimmedReason } : {}),
-      bannedAt: banned ? now : null,
-      bannedBy: banned ? actor.id : null,
-      updatedAt: now,
-    };
-    if (!trimmedReason) delete updated.banReason;
-
-    const auditEntry = buildAuditLogEntry(db, {
-      actorId: actor.id,
-      actorName: actor.fullName,
-      actorRole: actor.role,
-      action: banned ? 'USER_BANNED' : 'USER_UNBANNED',
-      targetType: 'USER',
-      targetId: updated.id,
-      summary: banned
-        ? `Banned user ${updated.fullName} (${updated.email})${trimmedReason ? ` — Reason: ${trimmedReason}` : ''}`
-        : `Restored portal access (unbanned) for ${updated.fullName} (${updated.email})`,
-      timestamp: now,
-    });
-
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'users', userId), stripUndefined(updated));
-    batch.set(auditEntry.ref, auditEntry.data);
-    await batch.commit();
-    invalidateCache(ADMIN_USER_COUNTS_KEY);
-
-    return toPublicUser(updated);
-  } catch (err) {
-    if (err instanceof ApiError) throw err;
-    handleFirestoreError(err, OperationType.UPDATE, `users/${userId}`);
-  }
+  );
+  invalidateCache(ADMIN_USER_COUNTS_KEY);
+  return result;
 }
 
-export async function deleteAdminUser(userId: string, actor: PublicUser): Promise<void> {
-  const db = getDbOrThrow();
-  try {
-    const uSnap = await getDoc(doc(db, 'users', userId));
-    if (!uSnap.exists()) throw new ApiError('User not found.', 404);
-    const target = uSnap.data() as UserRecord;
+export interface AdminDeleteUserResponse {
+  deleted: boolean;
+  userId: string;
+  authDeleted: boolean;
+  authAlreadyMissing: boolean;
+  deletedDependentCount: number;
+}
 
-    if (target.isSuperAdmin || isSuperAdminEmail(target.email)) {
-      throw new ApiError('Super Administrator account cannot be deleted.', 403);
-    }
-    if (actor.id === target.id) {
-      throw new ApiError('You cannot delete your own active Administrator account.', 400);
-    }
+export async function deleteAdminUser(
+  userId: string,
+  _actor: PublicUser
+): Promise<AdminDeleteUserResponse> {
+  let nextCollection: string | null = null;
+  let nextCursor: string | null = null;
+  let totalDeletedDependents = 0;
+  let authAlreadyMissing = false;
+  let authDeleted = false;
+  const maxIterations = 50;
 
-    const assignedQuizzesSnap = await getDocs(
-      query(
-        collection(db, 'quizzes'),
-        where('assignedQuizMasterIds', 'array-contains', target.id),
-        limit(500)
-      )
-    );
-    if (!assignedQuizzesSnap.empty) {
-      const now = Date.now();
-      const batch = writeBatch(db);
-      for (const qDoc of assignedQuizzesSnap.docs) {
-        const quiz = qDoc.data() as QuizEvent;
-        batch.update(doc(db, 'quizzes', quiz.id), {
-          assignedQuizMasterIds: quiz.assignedQuizMasterIds.filter((id) => id !== target.id),
-          updatedAt: now,
-        });
-      }
-      await batch.commit();
-    }
-
-    const relatedCollections = [
-      'registrations',
-      'quiz_sessions',
-      'responses',
-      'live_responses',
-      'integrity_events',
-      'quiz_results',
-    ];
-    const refs: Array<DocumentReference<DocumentData>> = [
-      doc(db, 'users', userId),
-      doc(db, 'participants', userId),
-    ];
-    const [regSnap, sessSnap, respSnap, liveRespSnap, intSnap, resSnap] = await Promise.all(
-      relatedCollections.map((col) =>
-        getDocs(query(collection(db, col), where('userId', '==', userId), limit(2000)))
-      )
-    );
-    const quizCounterDeltas = new Map<
-      string,
-      { registered: number; active: number; submitted: number }
-    >();
-    const bumpDelta = (quizId: string, field: 'registered' | 'active' | 'submitted') => {
-      if (!quizId) return;
-      const entry = quizCounterDeltas.get(quizId) ?? { registered: 0, active: 0, submitted: 0 };
-      entry[field] += 1;
-      quizCounterDeltas.set(quizId, entry);
-    };
-    for (const d of regSnap.docs) {
-      const reg = d.data() as RegistrationRecord;
-      if (reg.status === 'REGISTERED') bumpDelta(reg.quizId, 'registered');
-      refs.push(d.ref);
-    }
-    for (const d of sessSnap.docs) {
-      const sess = d.data() as { quizId?: string; status?: string };
-      if (sess.quizId) {
-        if (sess.status === 'IN_PROGRESS') bumpDelta(sess.quizId, 'active');
-        else if (sess.status === 'SUBMITTED' || sess.status === 'AUTO_SUBMITTED') {
-          bumpDelta(sess.quizId, 'submitted');
-        }
-      }
-      refs.push(d.ref);
-    }
-    for (const s of [respSnap, liveRespSnap, intSnap, resSnap]) {
-      for (const d of s.docs) refs.push(d.ref);
-    }
-
-    const now = Date.now();
-    const quizCounterPatches: Array<{ id: string; patch: Record<string, number> }> = [];
-    if (quizCounterDeltas.size > 0) {
-      const affectedIds = Array.from(quizCounterDeltas.keys());
-      const quizzesMap = await fetchDocsByIds<QuizEvent>(db, 'quizzes', affectedIds);
-      for (const [qId, qData] of quizzesMap.entries()) {
-        const delta = quizCounterDeltas.get(qId);
-        if (!delta) continue;
-        const patch: Record<string, number> = {};
-        if (delta.registered > 0 && typeof qData.registeredCount === 'number') {
-          patch.registeredCount = Math.max(0, qData.registeredCount - delta.registered);
-        }
-        if (delta.active > 0 && typeof qData.activeSessionCount === 'number') {
-          patch.activeSessionCount = Math.max(0, qData.activeSessionCount - delta.active);
-        }
-        if (delta.submitted > 0 && typeof qData.submittedSessionCount === 'number') {
-          patch.submittedSessionCount = Math.max(0, qData.submittedSessionCount - delta.submitted);
-        }
-        if (Object.keys(patch).length > 0) {
-          patch.updatedAt = now;
-          quizCounterPatches.push({ id: qId, patch });
-        }
-      }
-    }
-
-    const auditEntry = buildAuditLogEntry(db, {
-      actorId: actor.id,
-      actorName: actor.fullName,
-      actorRole: actor.role,
-      action: 'USER_DELETED',
-      targetType: 'USER',
-      targetId: target.id,
-      summary: `Permanently deleted ${target.role} account ${target.fullName} (${target.email})`,
-      timestamp: now,
+  for (let i = 0; i < maxIterations; i += 1) {
+    const res: {
+      deleted: boolean;
+      userId: string;
+      authDeleted: boolean;
+      authAlreadyMissing: boolean;
+      deletedDependentCount: number;
+      hasMore: boolean;
+      nextCollection: string | null;
+      nextCursor: string | null;
+    } = await workerPost(`/api/admin/users/${encodeURIComponent(userId)}/delete`, {
+      ...(nextCollection ? { nextCollection } : {}),
+      ...(nextCursor ? { nextCursor } : {}),
     });
-
-    const CHUNK = 400;
-    const ops: Array<(batch: WriteBatch) => void> = [];
-    for (const ref of refs) ops.push((batch) => batch.delete(ref));
-    for (const { id, patch } of quizCounterPatches) {
-      ops.push((batch) => batch.update(doc(db, 'quizzes', id), patch));
+    totalDeletedDependents += res.deletedDependentCount ?? 0;
+    authAlreadyMissing = authAlreadyMissing || Boolean(res.authAlreadyMissing);
+    authDeleted = authDeleted || Boolean(res.authDeleted);
+    if (!res.hasMore) {
+      clearAdminCaches();
+      return {
+        deleted: Boolean(res.deleted),
+        userId: res.userId,
+        authDeleted,
+        authAlreadyMissing,
+        deletedDependentCount: totalDeletedDependents,
+      };
     }
-    ops.push((batch) => batch.set(auditEntry.ref, auditEntry.data));
-    for (let i = 0; i < ops.length; i += CHUNK) {
-      const batch = writeBatch(db);
-      for (const op of ops.slice(i, i + CHUNK)) op(batch);
-      await batch.commit();
-    }
-    invalidateCache('admin:');
-    invalidateQuizTitleCache();
-  } catch (err) {
-    if (err instanceof ApiError) throw err;
-    handleFirestoreError(err, OperationType.DELETE, `users/${userId}`);
+    nextCollection = res.nextCollection;
+    nextCursor = res.nextCursor;
   }
+
+  clearAdminCaches();
+  throw new ApiError(
+    'User deletion paused because too many dependent records remain. Retry to continue cleanup.',
+    409
+  );
 }
 
 export async function listAdminQuizzes(): Promise<EnrichedAdminQuiz[]> {
@@ -1421,20 +1273,28 @@ export async function deleteQuizEvent(quizId: string, actor: PublicUser): Promis
       'integrity_events',
       'quiz_results',
     ];
-    const refs: Array<DocumentReference<DocumentData>> = [
+    const DELETE_CHUNK = 400;
+    for (const col of relatedCollections) {
+      while (true) {
+        const snap = await getDocs(
+          query(collection(db, col), where('quizId', '==', quizId), limit(DELETE_CHUNK))
+        );
+        if (snap.empty) break;
+        const batch = writeBatch(db);
+        for (const d of snap.docs) {
+          batch.delete(d.ref);
+        }
+        await batch.commit();
+        if (snap.docs.length < DELETE_CHUNK) break;
+      }
+    }
+
+    const rootRefs: Array<DocumentReference<DocumentData>> = [
       doc(db, 'quizzes', quizId),
       doc(db, 'live_sessions', quizId),
       doc(db, 'live_leaderboards', quizId),
       doc(db, 'quiz_reports', quizId),
     ];
-    const snaps = await Promise.all(
-      relatedCollections.map((col) =>
-        getDocs(query(collection(db, col), where('quizId', '==', quizId), limit(2000)))
-      )
-    );
-    for (const s of snaps) {
-      for (const d of s.docs) refs.push(d.ref);
-    }
 
     const auditEntry = buildAuditLogEntry(db, {
       actorId: actor.id,
@@ -1446,10 +1306,11 @@ export async function deleteQuizEvent(quizId: string, actor: PublicUser): Promis
       summary: `Deleted quiz event "${quiz.title}"`,
     });
 
-    await deleteDocsInBatches(db, refs, {
+    await deleteDocsInBatches(db, rootRefs, {
       onLastBatch: (batch) => batch.set(auditEntry.ref, auditEntry.data),
     });
     invalidateCache(ADMIN_OVERVIEW_COUNTS_KEY);
+    invalidateCache(ADMIN_OVERVIEW_QUIZ_COUNTS_KEY);
     invalidateQuizTitleCache(quizId);
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `quizzes/${quizId}`);
@@ -1625,30 +1486,25 @@ export async function exportAdminRegistrationsCsv(
   const db = getDbOrThrow();
   const includeFullMobile = options?.includeFullMobile === true;
   try {
-    const regs = await withIndexFallback<RegistrationRecord[]>(
-      async () => {
-        const base = quizId
-          ? query(
-              collection(db, 'registrations'),
-              where('quizId', '==', quizId),
-              orderBy('registeredAt', 'desc'),
-              limit(2000)
-            )
-          : query(collection(db, 'registrations'), orderBy('registeredAt', 'desc'), limit(2000));
-        const snap = await getDocs(base);
-        return snap.docs.map((d) => d.data() as RegistrationRecord);
-      },
-      async () => {
-        const snap = await getDocs(
-          quizId
-            ? query(collection(db, 'registrations'), where('quizId', '==', quizId), limit(2000))
-            : query(collection(db, 'registrations'), limit(2000))
-        );
-        return snap.docs
-          .map((d) => d.data() as RegistrationRecord)
-          .sort((a, b) => b.registeredAt - a.registeredAt);
+    const regs: RegistrationRecord[] = [];
+    const EXPORT_CHUNK = 500;
+    const MAX_EXPORT_PAGES = 40;
+    let lastDocSnap: DocumentData | null = null;
+    for (let page = 0; page < MAX_EXPORT_PAGES; page += 1) {
+      let q: Query<DocumentData> = collection(db, 'registrations');
+      if (quizId) q = query(q, where('quizId', '==', quizId));
+      q = query(q, orderBy('registeredAt', 'desc'), orderBy(documentId(), 'desc'));
+      if (lastDocSnap) {
+        q = query(q, startAfter(lastDocSnap));
       }
-    );
+      const snap = await getDocs(query(q, limit(EXPORT_CHUNK)));
+      if (snap.empty) break;
+      for (const d of snap.docs) {
+        regs.push(d.data() as RegistrationRecord);
+      }
+      lastDocSnap = snap.docs[snap.docs.length - 1];
+      if (snap.docs.length < EXPORT_CHUNK) break;
+    }
 
     const quizTitleById = await resolveQuizTitlesForIds(
       db,

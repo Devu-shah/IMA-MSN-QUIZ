@@ -159,11 +159,16 @@ export function classifyUserAgent(ua: string | null): 'browser' | 'script' | 'bo
 /**
  * Produces a short, non-reversible hash prefix for correlation without logging raw IPs.
  */
-export async function hashClientKey(request: Request, actorUid?: string): Promise<string> {
+export async function hashClientKey(
+  request: Request,
+  actorUid?: string,
+  allowLocalForwardedIp = false
+): Promise<string> {
   const ip =
     request.headers.get('CF-Connecting-IP')?.trim() ||
-    request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
-    '';
+    (allowLocalForwardedIp
+      ? request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() || ''
+      : '');
   const seed = actorUid ? `uid:${actorUid}` : ip ? `ip:${ip}` : 'ip:unknown';
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed));
   const bytes = new Uint8Array(digest);
@@ -254,7 +259,7 @@ async function maybeWriteBoundedAuditLog(
     id: logId,
     actorId: entry.actorUid ?? 'ANONYMOUS',
     actorName: entry.actorUid ? 'Authenticated User' : 'Unauthenticated Client',
-    actorRole: 'PARTICIPANT',
+    actorRole: entry.actorUid ? 'SYSTEM' : 'ANONYMOUS',
     action,
     targetType: 'SYSTEM',
     targetId: safeTargetId,
@@ -286,8 +291,13 @@ export async function recordDecoyHit(params: {
   now: number;
   store?: FirestoreStore;
   actorUid?: string;
+  allowLocalForwardedIp?: boolean;
 }): Promise<ReconDecision> {
-  const clientKeyHash = await hashClientKey(params.request, params.actorUid);
+  const clientKeyHash = await hashClientKey(
+    params.request,
+    params.actorUid,
+    params.allowLocalForwardedIp
+  );
   const bucket = getOrCreateBucket(clientKeyHash, params.now);
   bucket.decoyHits += 1;
   bucket.suspiciousTotal += 1;
@@ -326,8 +336,13 @@ export async function recordCanaryHit(params: {
   now: number;
   store?: FirestoreStore;
   actorUid?: string;
+  allowLocalForwardedIp?: boolean;
 }): Promise<ReconDecision> {
-  const clientKeyHash = await hashClientKey(params.request, params.actorUid);
+  const clientKeyHash = await hashClientKey(
+    params.request,
+    params.actorUid,
+    params.allowLocalForwardedIp
+  );
   const bucket = getOrCreateBucket(clientKeyHash, params.now);
   bucket.canaryHits += 1;
   bucket.suspiciousTotal += 1;
@@ -365,8 +380,13 @@ export async function recordUnknownRouteProbe(params: {
   pathname: string;
   now: number;
   store?: FirestoreStore;
+  allowLocalForwardedIp?: boolean;
 }): Promise<ReconDecision> {
-  const clientKeyHash = await hashClientKey(params.request);
+  const clientKeyHash = await hashClientKey(
+    params.request,
+    undefined,
+    params.allowLocalForwardedIp
+  );
   const bucket = getOrCreateBucket(clientKeyHash, params.now);
   // Normalize dynamic trailing segments so we don't store arbitrary user strings or PII.
   const normalized = sanitizeEndpointId(normalizeReconPath(params.pathname));
@@ -411,8 +431,13 @@ export async function recordResourceAccess(params: {
   actorUid: string;
   now: number;
   store?: FirestoreStore;
+  allowLocalForwardedIp?: boolean;
 }): Promise<ReconDecision> {
-  const clientKeyHash = await hashClientKey(params.request, params.actorUid);
+  const clientKeyHash = await hashClientKey(
+    params.request,
+    params.actorUid,
+    params.allowLocalForwardedIp
+  );
   const bucket = getOrCreateBucket(clientKeyHash, params.now);
   addBounded(bucket.resourceIds, sanitizeEndpointId(params.resourceId));
 

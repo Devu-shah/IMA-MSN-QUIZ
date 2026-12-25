@@ -205,6 +205,7 @@ export class MockFirestoreStore implements FirestoreStore {
       orderByField?: string;
       direction?: 'ASCENDING' | 'DESCENDING';
       limit?: number;
+      afterDocId?: string;
     }
   ): Promise<Array<DocSnapshot<T>>> {
     const prefix = `${collectionId}/`;
@@ -238,7 +239,10 @@ export class MockFirestoreStore implements FirestoreStore {
       }
     }
 
-    if (options?.orderByField) {
+    if (options?.orderByField === '__name__') {
+      const dir = options.direction === 'DESCENDING' ? -1 : 1;
+      matched.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) * dir);
+    } else if (options?.orderByField) {
       const field = options.orderByField;
       const dir = options.direction === 'DESCENDING' ? -1 : 1;
       matched.sort((a, b) => {
@@ -251,10 +255,19 @@ export class MockFirestoreStore implements FirestoreStore {
       });
     }
 
-    if (typeof options?.limit === 'number' && options.limit > 0) {
-      return matched.slice(0, options.limit);
+    let result = matched;
+    if (options?.afterDocId) {
+      if (options.orderByField === '__name__' && options.direction === 'DESCENDING') {
+        result = result.filter((d) => d.id < options.afterDocId!);
+      } else {
+        result = result.filter((d) => d.id > options.afterDocId!);
+      }
     }
-    return matched;
+
+    if (typeof options?.limit === 'number' && options.limit > 0) {
+      return result.slice(0, options.limit);
+    }
+    return result;
   }
 
   async batchWrite(ops: TransactionWriteOp[]): Promise<void> {

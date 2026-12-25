@@ -298,16 +298,24 @@ test('GET /api/team is publicly readable without login and Admin team routes enf
     (await save({ name: 'Dr. Standing Chair', designation: 'Chairman', group: 'IMA_MSN_STANDING' })).status,
     200
   );
+  assert.equal(
+    (await save({ name: 'Dev Lead', designation: 'Lead Full-Stack Developer', group: 'DEVELOPER' })).status,
+    200
+  );
 
-  // 5) Unauthenticated GET /api/team returns members in decreasing committee order
-  //    (IMA HQs -> IMA MSN Standing Committee -> IMA MSN National Council) & office-bearer hierarchy
+  // 5) Unauthenticated GET /api/team returns members in decreasing hierarchy order
+  //    (Developer -> IMA HQs -> IMA MSN Standing Committee -> IMA MSN National Council)
+  //    and never exposes internal updatedBy metadata.
   const listRes = await handler(new Request('https://worker.example/api/team', { method: 'GET' }), ENV);
   assert.equal(listRes.status, 200);
-  const listBody = (await listRes.json()) as { members: TeamMemberRecord[] };
+  const listBody = (await listRes.json()) as { members: Array<TeamMemberRecord & { updatedBy?: string }> };
   assert.deepEqual(
     listBody.members.map((m) => m.name),
-    ['Dr. Pres', 'Dr. VP', 'Dr. Jt Sec', 'Dr. Standing Chair', 'Dr. Council Sec']
+    ['Dev Lead', 'Dr. Pres', 'Dr. VP', 'Dr. Jt Sec', 'Dr. Standing Chair', 'Dr. Council Sec']
   );
+  for (const member of listBody.members) {
+    assert.equal('updatedBy' in member, false, 'public team projection must omit updatedBy');
+  }
 
   // 6) Admin delete removes member and logs audit; non-admin delete is 403
   const studentDel = await handler(
@@ -332,6 +340,6 @@ test('GET /api/team is publicly readable without login and Admin team routes enf
   const afterDelBody = (await afterDel.json()) as { members: TeamMemberRecord[] };
   assert.deepEqual(
     afterDelBody.members.map((m) => m.name),
-    ['Dr. VP', 'Dr. Jt Sec', 'Dr. Standing Chair', 'Dr. Council Sec']
+    ['Dev Lead', 'Dr. VP', 'Dr. Jt Sec', 'Dr. Standing Chair', 'Dr. Council Sec']
   );
 });

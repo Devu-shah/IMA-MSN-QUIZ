@@ -19,15 +19,24 @@ export interface TeamCommitteeLevel {
 }
 
 /**
- * Three official committee levels in decreasing order of authority:
- * 1. IMA HQs (`IMA`)
- * 2. IMA MSN Standing Committee (`IMA_MSN_STANDING`)
- * 3. IMA MSN National Council (`IMA_MSN`)
+ * Four official team levels in decreasing order:
+ * 1. Developer (`DEVELOPER`)
+ * 2. IMA HQs (`IMA`)
+ * 3. IMA MSN Standing Committee (`IMA_MSN_STANDING`)
+ * 4. IMA MSN National Council (`IMA_MSN`)
  */
 export const TEAM_COMMITTEE_LEVELS: readonly TeamCommitteeLevel[] = [
   {
-    group: 'IMA',
+    group: 'DEVELOPER',
     rank: 1,
+    title: 'Developer',
+    shortLabel: 'Developer',
+    eyebrow: 'Platform Engineering',
+    description: 'Developer behind the architecture, security, and operation of this platform.',
+  },
+  {
+    group: 'IMA',
+    rank: 2,
     title: 'IMA HQs',
     shortLabel: 'IMA HQs',
     eyebrow: 'Apex Parent Body',
@@ -35,7 +44,7 @@ export const TEAM_COMMITTEE_LEVELS: readonly TeamCommitteeLevel[] = [
   },
   {
     group: 'IMA_MSN_STANDING',
-    rank: 2,
+    rank: 3,
     title: 'IMA MSN Standing Committee',
     shortLabel: 'Standing Committee',
     eyebrow: 'Supervisory Committee',
@@ -43,7 +52,7 @@ export const TEAM_COMMITTEE_LEVELS: readonly TeamCommitteeLevel[] = [
   },
   {
     group: 'IMA_MSN',
-    rank: 3,
+    rank: 4,
     title: 'IMA MSN National Council',
     shortLabel: 'National Council',
     eyebrow: 'National Student Wing',
@@ -52,7 +61,7 @@ export const TEAM_COMMITTEE_LEVELS: readonly TeamCommitteeLevel[] = [
 ] as const;
 
 export function normalizeTeamGroup(raw: unknown): TeamGroup | null {
-  if (raw === 'IMA' || raw === 'IMA_MSN_STANDING' || raw === 'IMA_MSN') {
+  if (raw === 'DEVELOPER' || raw === 'IMA' || raw === 'IMA_MSN_STANDING' || raw === 'IMA_MSN') {
     return raw;
   }
   return null;
@@ -93,6 +102,14 @@ export const TEAM_HIERARCHY_TIERS: readonly HierarchyTierDefinition[] = [
   { rank: 150, label: 'Executive / Core Member', sectionTitle: 'ADVISORS & EXECUTIVE MEMBERS' },
 ] as const;
 
+export const DEVELOPER_DESIGNATION_PRESETS: readonly string[] = [
+  'Lead Platform Developer',
+  'Full-Stack Developer',
+  'Developer & Platform Architect',
+  'Security & Backend Engineer',
+  'UI/UX Engineer',
+];
+
 export const IMA_DESIGNATION_PRESETS: readonly string[] = [
   'National President',
   'Immediate Past National President',
@@ -129,8 +146,13 @@ export const IMA_MSN_DESIGNATION_PRESETS: readonly string[] = [
   'Core Team Member',
 ];
 
-export function getTeamHierarchyRank(designation: string, _group?: TeamGroup): number {
+export function getTeamHierarchyRank(designation: string, group?: TeamGroup): number {
   const norm = designation.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (group === 'DEVELOPER') {
+    if (/\b(lead|chief|architect|founder|creator|principal)\b/.test(norm)) return 10;
+    if (/\b(full[\s-]*stack|developer|engineer)\b/.test(norm)) return 20;
+    return 100;
+  }
   if (!norm) return 150;
 
   // Match most-specific titles BEFORE generic substrings like "president" or "secretary"
@@ -161,6 +183,9 @@ export function getTeamHierarchyRank(designation: string, _group?: TeamGroup): n
 }
 
 export function getTeamHierarchyTier(designation: string, group?: TeamGroup): HierarchyTierDefinition {
+  if (group === 'DEVELOPER') {
+    return { rank: 1, label: 'Developer', sectionTitle: 'PLATFORM DEVELOPMENT' };
+  }
   const rank = getTeamHierarchyRank(designation, group);
   return (
     TEAM_HIERARCHY_TIERS.find((t) => t.rank === rank) ??

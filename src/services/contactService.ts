@@ -77,23 +77,6 @@ export async function listAdminContactMessagesPage(options?: {
         }
         q = query(q, orderBy('createdAt', 'desc'), orderBy(documentId(), 'desc'));
 
-        if (options?.status && options?.category) {
-          // Avoid extra 3-field composite index: filter category after status-ordered scan
-          const baseSnap = await getDocs(
-            query(
-              collection(db, 'contact_messages'),
-              where('status', '==', options.status),
-              orderBy('createdAt', 'desc'),
-              limit(250)
-            )
-          );
-          const filtered = baseSnap.docs
-            .map((d) => d.data() as ContactMessageRecord)
-            .filter((item) => item.category === options.category)
-            .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
-          return paginateArray(filtered, pageLimit, cursor);
-        }
-
         if (cursor) {
           const cursorDoc = await getDoc(doc(db, 'contact_messages', cursor));
           if (cursorDoc.exists()) {

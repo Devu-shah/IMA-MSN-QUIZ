@@ -38,6 +38,10 @@ import {
   handleSaveTeamMember,
 } from './handlers/teamHandlers';
 import {
+  handleAdminBanOrUnbanUser,
+  handleAdminDeleteUser,
+} from './handlers/adminUserHandlers';
+import {
   handleBatchDecryptMobiles,
   handleEncryptOrUpdateMobile,
   handleGetMaskedMobile,
@@ -118,6 +122,14 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+function safeDecodePathSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    throw new WorkerHttpError('Malformed URL path encoding.', 400);
+  }
+}
+
 function matchPath(
   pathname: string,
   method: string
@@ -153,6 +165,8 @@ function matchPath(
   | { handler: 'PII_MOBILE_LOOKUP' }
   | { handler: 'PII_MOBILE_BATCH_DECRYPT' }
   | { handler: 'PII_MOBILE_MIGRATE' }
+  | { handler: 'ADMIN_USER_DELETE'; userId: string }
+  | { handler: 'ADMIN_USER_BAN'; userId: string }
   | null {
   const normalized = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 
@@ -166,62 +180,62 @@ function matchPath(
 
   const examStart = /^\/api\/exam\/([^/]+)\/start$/.exec(normalized);
   if (examStart && method === 'POST') {
-    return { handler: 'EXAM_START', quizId: decodeURIComponent(examStart[1]) };
+    return { handler: 'EXAM_START', quizId: safeDecodePathSegment(examStart[1]) };
   }
 
   const examOpen = /^\/api\/exam\/([^/]+)\/open-question$/.exec(normalized);
   if (examOpen && method === 'POST') {
-    return { handler: 'EXAM_OPEN_QUESTION', quizId: decodeURIComponent(examOpen[1]) };
+    return { handler: 'EXAM_OPEN_QUESTION', quizId: safeDecodePathSegment(examOpen[1]) };
   }
 
   const examAnswer = /^\/api\/exam\/([^/]+)\/answer$/.exec(normalized);
   if (examAnswer && method === 'POST') {
-    return { handler: 'EXAM_ANSWER', quizId: decodeURIComponent(examAnswer[1]) };
+    return { handler: 'EXAM_ANSWER', quizId: safeDecodePathSegment(examAnswer[1]) };
   }
 
   const examSubmit = /^\/api\/exam\/([^/]+)\/submit$/.exec(normalized);
   if (examSubmit && method === 'POST') {
-    return { handler: 'EXAM_SUBMIT', quizId: decodeURIComponent(examSubmit[1]) };
+    return { handler: 'EXAM_SUBMIT', quizId: safeDecodePathSegment(examSubmit[1]) };
   }
 
   const liveJoin = /^\/api\/live\/([^/]+)\/join$/.exec(normalized);
   if (liveJoin && method === 'POST') {
-    return { handler: 'LIVE_JOIN', quizId: decodeURIComponent(liveJoin[1]) };
+    return { handler: 'LIVE_JOIN', quizId: safeDecodePathSegment(liveJoin[1]) };
   }
 
   const liveAnswer = /^\/api\/live\/([^/]+)\/answer$/.exec(normalized);
   if (liveAnswer && method === 'POST') {
-    return { handler: 'LIVE_ANSWER', quizId: decodeURIComponent(liveAnswer[1]) };
+    return { handler: 'LIVE_ANSWER', quizId: safeDecodePathSegment(liveAnswer[1]) };
   }
 
   const liveHost = /^\/api\/live\/([^/]+)\/host-action$/.exec(normalized);
   if (liveHost && method === 'POST') {
-    return { handler: 'LIVE_HOST_ACTION', quizId: decodeURIComponent(liveHost[1]) };
+    return { handler: 'LIVE_HOST_ACTION', quizId: safeDecodePathSegment(liveHost[1]) };
   }
 
   const partRegister = /^\/api\/participant\/quizzes\/([^/]+)\/register$/.exec(normalized);
   if (partRegister && method === 'POST') {
-    return { handler: 'PARTICIPANT_REGISTER', quizId: decodeURIComponent(partRegister[1]) };
+    return { handler: 'PARTICIPANT_REGISTER', quizId: safeDecodePathSegment(partRegister[1]) };
   }
 
   const partResults = /^\/api\/participant\/quizzes\/([^/]+)\/results$/.exec(normalized);
   if (partResults && method === 'GET') {
-    return { handler: 'PARTICIPANT_RESULTS', quizId: decodeURIComponent(partResults[1]) };
+    return { handler: 'PARTICIPANT_RESULTS', quizId: safeDecodePathSegment(partResults[1]) };
   }
 
   const qmControl = /^\/api\/qm\/quizzes\/([^/]+)\/control$/.exec(normalized);
   if (qmControl && method === 'POST') {
-    return { handler: 'QM_CONTROL', quizId: decodeURIComponent(qmControl[1]) };
+    return { handler: 'QM_CONTROL', quizId: safeDecodePathSegment(qmControl[1]) };
   }
 
   const qmPrepare = /^\/api\/qm\/quizzes\/([^/]+)\/prepare-results$/.exec(normalized);
   if (qmPrepare && method === 'POST') {
-    return { handler: 'QM_PREPARE_RESULTS', quizId: decodeURIComponent(qmPrepare[1]) };
+    return { handler: 'QM_PREPARE_RESULTS', quizId: safeDecodePathSegment(qmPrepare[1]) };
   }
 
   const adminDecide = /^\/api\/admin\/reports\/([^/]+)\/decide$/.exec(normalized);
   if (adminDecide && method === 'POST') {
-    return { handler: 'ADMIN_DECIDE_REPORT', quizId: decodeURIComponent(adminDecide[1]) };
+    return { handler: 'ADMIN_DECIDE_REPORT', quizId: safeDecodePathSegment(adminDecide[1]) };
   }
 
   if (normalized === '/api/integrity/events' && method === 'POST') {
@@ -236,7 +250,7 @@ function matchPath(
   if (resolveAppeal && method === 'POST') {
     return {
       handler: 'INTEGRITY_RESOLVE_APPEAL',
-      appealId: decodeURIComponent(resolveAppeal[1]),
+      appealId: safeDecodePathSegment(resolveAppeal[1]),
     };
   }
 
@@ -244,7 +258,7 @@ function matchPath(
   if (adminIntegrityReview && method === 'POST') {
     return {
       handler: 'ADMIN_REVIEW_INTEGRITY',
-      sessionId: decodeURIComponent(adminIntegrityReview[1]),
+      sessionId: safeDecodePathSegment(adminIntegrityReview[1]),
     };
   }
 
@@ -256,7 +270,7 @@ function matchPath(
   if (adminContactReview && method === 'POST') {
     return {
       handler: 'ADMIN_CONTACT_REVIEW',
-      messageId: decodeURIComponent(adminContactReview[1]),
+      messageId: safeDecodePathSegment(adminContactReview[1]),
     };
   }
 
@@ -264,7 +278,7 @@ function matchPath(
   if (adminContactDelete && method === 'POST') {
     return {
       handler: 'ADMIN_CONTACT_DELETE',
-      messageId: decodeURIComponent(adminContactDelete[1]),
+      messageId: safeDecodePathSegment(adminContactDelete[1]),
     };
   }
 
@@ -280,7 +294,23 @@ function matchPath(
   if (adminTeamDelete && method === 'POST') {
     return {
       handler: 'ADMIN_TEAM_DELETE',
-      memberId: decodeURIComponent(adminTeamDelete[1]),
+      memberId: safeDecodePathSegment(adminTeamDelete[1]),
+    };
+  }
+
+  const adminUserDelete = /^\/api\/admin\/users\/([^/]+)\/delete$/.exec(normalized);
+  if (adminUserDelete && method === 'POST') {
+    return {
+      handler: 'ADMIN_USER_DELETE',
+      userId: safeDecodePathSegment(adminUserDelete[1]),
+    };
+  }
+
+  const adminUserBan = /^\/api\/admin\/users\/([^/]+)\/ban$/.exec(normalized);
+  if (adminUserBan && method === 'POST') {
+    return {
+      handler: 'ADMIN_USER_BAN',
+      userId: safeDecodePathSegment(adminUserBan[1]),
     };
   }
 
@@ -292,7 +322,7 @@ function matchPath(
   }
   const piiMasked = /^\/api\/pii\/mobile\/([^/]+)\/masked$/.exec(normalized);
   if (piiMasked && method === 'GET') {
-    return { handler: 'PII_MOBILE_MASKED', userId: decodeURIComponent(piiMasked[1]) };
+    return { handler: 'PII_MOBILE_MASKED', userId: safeDecodePathSegment(piiMasked[1]) };
   }
   if (normalized === '/api/pii/mobile/reveal' && method === 'POST') {
     return { handler: 'PII_MOBILE_REVEAL' };
@@ -336,6 +366,7 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
       corsHeaders = assertAllowedOrigin(request, env);
 
       const url = new URL(request.url);
+      const allowLocalForwardedIp = env.ALLOW_LOCAL_FORWARDED_IP === 'true';
       const nowForRecon = deps?.nowFn ? deps.nowFn() : Date.now();
       const decoy = matchDecoyEndpoint(url.pathname);
       if (decoy) {
@@ -345,6 +376,7 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
           decoy,
           now: nowForRecon,
           store: reconStore,
+          allowLocalForwardedIp,
         });
         if (decision.throttled) {
           return jsonResponse(
@@ -365,6 +397,7 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
           pathname: url.pathname,
           now: nowForRecon,
           store: reconStore,
+          allowLocalForwardedIp,
         });
         if (decision.throttled) {
           return jsonResponse(
@@ -477,6 +510,7 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
           actor: optionalActor,
           body,
           now,
+          allowLocalForwardedIp,
         });
         return jsonResponse(data, 200, corsHeaders);
       }
@@ -512,6 +546,7 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
             now,
             store,
             actorUid: actor.uid,
+            allowLocalForwardedIp,
           });
           return jsonResponse({ error: 'Requested resource was not found.' }, 404, corsHeaders);
         }
@@ -522,6 +557,7 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
           actorUid: actor.uid,
           now,
           store,
+          allowLocalForwardedIp,
         });
       }
 
@@ -730,6 +766,30 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
         case 'PII_MOBILE_MIGRATE': {
           const body = await readJsonBody(request);
           const data = await handleMigrateMobilePii({ store, env, actor, body, now });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'ADMIN_USER_DELETE': {
+          const body = await readJsonBody(request);
+          const data = await handleAdminDeleteUser({
+            store,
+            env,
+            actor,
+            userId: route.userId,
+            body,
+            now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'ADMIN_USER_BAN': {
+          const body = await readJsonBody(request);
+          const data = await handleAdminBanOrUnbanUser({
+            store,
+            env,
+            actor,
+            userId: route.userId,
+            body,
+            now,
+          });
           return jsonResponse(data, 200, corsHeaders);
         }
       }

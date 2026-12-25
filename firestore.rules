@@ -425,7 +425,7 @@ service cloud.firestore {
         && isValidId(data.id)
         && data.name is string && data.name.size() > 0 && data.name.size() <= 160
         && data.designation is string && data.designation.size() > 0 && data.designation.size() <= 160
-        && data.group in ['IMA', 'IMA_MSN']
+        && data.group in ['IMA', 'IMA_MSN_STANDING', 'IMA_MSN']
         && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 10000
         && data.createdAt is number
         && data.updatedAt is number

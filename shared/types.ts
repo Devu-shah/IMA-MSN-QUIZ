@@ -796,7 +796,7 @@ export interface PlatformStatusResponse {
 // Collection: "team_members" — Publicly readable (no PII), Admin-only writes
 // ============================================================================
 
-export type TeamGroup = 'IMA' | 'IMA_MSN';
+export type TeamGroup = 'IMA' | 'IMA_MSN_STANDING' | 'IMA_MSN';
 
 export interface TeamMemberRecord {
   id: string;

@@ -4,6 +4,8 @@ import { parseAndValidateFlyerUrl } from '../../../shared/flyerUrl';
 import {
   IMA_DESIGNATION_PRESETS,
   IMA_MSN_DESIGNATION_PRESETS,
+  TEAM_COMMITTEE_LEVELS,
+  getTeamCommitteeMeta,
   getTeamHierarchyTier,
   sortTeamMembersByHierarchy,
 } from '../../../shared/teamHierarchy';
@@ -178,9 +180,9 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
           </h2>
           <p className="text-xs text-[#5A6870] dark:text-[#93A0A6]">
             Stored securely via the server-side directory so anyone can view the Team page without
-            logging in. Members auto-order by official IMA hierarchy (President → Vice President →
-            Secretary General → Finance Secretary → Joint Secretaries → Assistant Secretaries →
-            Conveners → Members).
+            logging in. Displayed in decreasing order: IMA HQs → IMA MSN Standing Committee → IMA
+            MSN National Council, with office bearers auto-ordered by official hierarchy inside each
+            level.
           </p>
         </div>
 
@@ -197,18 +199,26 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
           <button
             type="button"
             onClick={() => openAdd('IMA')}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#0F766E]/40 bg-[#0F766E]/10 px-3.5 text-xs font-semibold text-[#0F766E] hover:bg-[#0F766E]/20 dark:border-[#66D6CB]/40 dark:bg-[#66D6CB]/10 dark:text-[#66D6CB]"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#0F766E]/40 bg-[#0F766E]/10 px-3 text-xs font-semibold text-[#0F766E] hover:bg-[#0F766E]/20 dark:border-[#66D6CB]/40 dark:bg-[#66D6CB]/10 dark:text-[#66D6CB]"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Add IMA Member
+            Add IMA HQs
+          </button>
+          <button
+            type="button"
+            onClick={() => openAdd('IMA_MSN_STANDING')}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm border border-[#3F6212]/40 bg-[#B9D96B]/25 px-3 text-xs font-semibold text-[#111B20] hover:bg-[#B9D96B]/45 dark:border-[#B9D96B]/40 dark:bg-[#B9D96B]/15 dark:text-[#E8E8DE]"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Add Standing Committee
           </button>
           <button
             type="button"
             onClick={() => openAdd('IMA_MSN')}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-3.5 text-xs font-bold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm bg-[#B9D96B] px-3 text-xs font-bold text-[#111B20] hover:bg-[#66D6CB] transition-colors"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Add IMA MSN Member
+            Add National Council
           </button>
         </div>
       </div>
@@ -274,14 +284,17 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
             </label>
 
             <label className="block text-xs font-semibold text-[#111B20] dark:text-[#E8E8DE]">
-              Group *
+              Committee Level *
               <select
                 value={form.group}
                 onChange={(e) => setForm({ ...form, group: e.target.value as TeamGroup })}
                 className={inputClass}
               >
-                <option value="IMA">Indian Medical Association (IMA)</option>
-                <option value="IMA_MSN">IMA Medical Students Network (MSN)</option>
+                {TEAM_COMMITTEE_LEVELS.map((level) => (
+                  <option key={level.group} value={level.group}>
+                    {level.rank}. {level.title}
+                  </option>
+                ))}
               </select>
             </label>
 
@@ -393,16 +406,15 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
         </form>
       )}
 
-      {/* Filter pills */}
+      {/* Filter tabs */}
       <div className="flex flex-wrap items-center gap-2">
         {(
           [
             { id: 'ALL', label: `All (${members.length})` },
-            { id: 'IMA', label: `IMA (${members.filter((m) => m.group === 'IMA').length})` },
-            {
-              id: 'IMA_MSN',
-              label: `IMA MSN (${members.filter((m) => m.group === 'IMA_MSN').length})`,
-            },
+            ...TEAM_COMMITTEE_LEVELS.map((level) => ({
+              id: level.group,
+              label: `${level.title} (${members.filter((m) => m.group === level.group).length})`,
+            })),
           ] as const
         ).map((item) => (
           <button
@@ -459,7 +471,7 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
                     {member.designation}
                   </p>
                   <p className="text-[11px] text-[#5A6870] dark:text-[#93A0A6]">
-                    {member.group === 'IMA' ? 'IMA' : 'IMA MSN'} ·{' '}
+                    {getTeamCommitteeMeta(member.group).shortLabel} ·{' '}
                     {getTeamHierarchyTier(member.designation, member.group).label}
                     {member.state ? ` · ${member.state}` : ''}
                   </p>

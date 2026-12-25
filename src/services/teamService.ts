@@ -61,8 +61,11 @@ export async function saveTeamMember(
   if (designation.length < 2 || designation.length > 120) {
     throw new ApiError('Designation / post must be between 2 and 120 characters.', 400);
   }
-  if (input.group !== 'IMA' && input.group !== 'IMA_MSN') {
-    throw new ApiError('Team group must be either IMA or IMA MSN.', 400);
+  if (input.group !== 'IMA' && input.group !== 'IMA_MSN_STANDING' && input.group !== 'IMA_MSN') {
+    throw new ApiError(
+      'Select a valid committee level (IMA HQs, IMA MSN Standing Committee, or IMA MSN National Council).',
+      400
+    );
   }
   if (rawPhoto) {
     const validated = parseAndValidateFlyerUrl(rawPhoto);

@@ -7,7 +7,11 @@
 // ============================================================================
 
 import { parseAndValidateFlyerUrl } from '../../../shared/flyerUrl';
-import { sortTeamMembersByHierarchy } from '../../../shared/teamHierarchy';
+import {
+  getTeamCommitteeMeta,
+  normalizeTeamGroup,
+  sortTeamMembersByHierarchy,
+} from '../../../shared/teamHierarchy';
 import type { TeamGroup, TeamMemberRecord } from '../../../shared/types';
 import type { AuthenticatedActor, FirestoreStore } from '../types';
 import { WorkerHttpError } from '../utils/errors';
@@ -28,7 +32,7 @@ function projectPublicTeamMember(raw: TeamMemberRecord): TeamMemberRecord | null
   if (!raw || typeof raw.id !== 'string' || typeof raw.name !== 'string') {
     return null;
   }
-  const group: TeamGroup = raw.group === 'IMA' ? 'IMA' : 'IMA_MSN';
+  const group: TeamGroup = normalizeTeamGroup(raw.group) ?? 'IMA_MSN';
   return {
     id: raw.id,
     name: raw.name,
@@ -90,10 +94,14 @@ export async function handleSaveTeamMember(params: {
   if (designation.length < 2) {
     throw new WorkerHttpError('Designation / post must be between 2 and 120 characters.', 400);
   }
-  if (groupRaw !== 'IMA' && groupRaw !== 'IMA_MSN') {
-    throw new WorkerHttpError('Team group must be either IMA or IMA_MSN.', 400);
+  const parsedGroup = normalizeTeamGroup(groupRaw);
+  if (!parsedGroup) {
+    throw new WorkerHttpError(
+      'Committee level must be IMA HQs (IMA), IMA MSN Standing Committee (IMA_MSN_STANDING), or IMA MSN National Council (IMA_MSN).',
+      400
+    );
   }
-  const group: TeamGroup = groupRaw;
+  const group: TeamGroup = parsedGroup;
 
   let resolvedPhotoUrl: string | undefined;
   let resolvedFallbackUrl: string | undefined;
@@ -149,7 +157,7 @@ export async function handleSaveTeamMember(params: {
     action: 'TEAM_MEMBER_SAVED',
     targetType: 'TEAM',
     targetId: id,
-    summary: `${isUpdate ? 'Updated' : 'Added'} ${group === 'IMA' ? 'IMA' : 'IMA MSN'} team member "${name}" (${designation}).`,
+    summary: `${isUpdate ? 'Updated' : 'Added'} ${getTeamCommitteeMeta(group).title} member "${name}" (${designation}).`,
     metadata: { group, orderIndex },
     now,
   });
@@ -189,7 +197,7 @@ export async function handleDeleteTeamMember(params: {
     action: 'TEAM_MEMBER_DELETED',
     targetType: 'TEAM',
     targetId: memberId,
-    summary: `Removed ${existingSnap.data.group === 'IMA' ? 'IMA' : 'IMA MSN'} team member "${existingSnap.data.name}".`,
+    summary: `Removed ${getTeamCommitteeMeta(normalizeTeamGroup(existingSnap.data.group) ?? 'IMA_MSN').title} member "${existingSnap.data.name}".`,
     metadata: { group: existingSnap.data.group },
     now,
   });

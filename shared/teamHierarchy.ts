@@ -9,6 +9,66 @@
 
 import type { TeamGroup, TeamMemberRecord } from './types';
 
+export interface TeamCommitteeLevel {
+  group: TeamGroup;
+  rank: number;
+  title: string;
+  shortLabel: string;
+  eyebrow: string;
+  description: string;
+}
+
+/**
+ * Three official committee levels in decreasing order of authority:
+ * 1. IMA HQs (`IMA`)
+ * 2. IMA MSN Standing Committee (`IMA_MSN_STANDING`)
+ * 3. IMA MSN National Council (`IMA_MSN`)
+ */
+export const TEAM_COMMITTEE_LEVELS: readonly TeamCommitteeLevel[] = [
+  {
+    group: 'IMA',
+    rank: 1,
+    title: 'IMA HQs',
+    shortLabel: 'IMA HQs',
+    eyebrow: 'Apex Parent Body',
+    description: 'Indian Medical Association Headquarters leadership.',
+  },
+  {
+    group: 'IMA_MSN_STANDING',
+    rank: 2,
+    title: 'IMA MSN Standing Committee',
+    shortLabel: 'Standing Committee',
+    eyebrow: 'Supervisory Committee',
+    description: 'Standing Committee guiding IMA Medical Students Network.',
+  },
+  {
+    group: 'IMA_MSN',
+    rank: 3,
+    title: 'IMA MSN National Council',
+    shortLabel: 'National Council',
+    eyebrow: 'National Student Wing',
+    description: 'National Council office bearers and coordinators of IMA MSN.',
+  },
+] as const;
+
+export function normalizeTeamGroup(raw: unknown): TeamGroup | null {
+  if (raw === 'IMA' || raw === 'IMA_MSN_STANDING' || raw === 'IMA_MSN') {
+    return raw;
+  }
+  return null;
+}
+
+export function getTeamCommitteeMeta(group: TeamGroup): TeamCommitteeLevel {
+  return (
+    TEAM_COMMITTEE_LEVELS.find((l) => l.group === group) ??
+    TEAM_COMMITTEE_LEVELS[TEAM_COMMITTEE_LEVELS.length - 1]
+  );
+}
+
+export function getTeamCommitteeRank(group: TeamGroup): number {
+  return getTeamCommitteeMeta(group).rank;
+}
+
 export interface HierarchyTierDefinition {
   rank: number;
   label: string;
@@ -111,7 +171,7 @@ export function getTeamHierarchyTier(designation: string, group?: TeamGroup): Hi
 export function sortTeamMembersByHierarchy(items: TeamMemberRecord[]): TeamMemberRecord[] {
   return [...items].sort((a, b) => {
     if (a.group !== b.group) {
-      return a.group === 'IMA' ? -1 : 1;
+      return getTeamCommitteeRank(a.group) - getTeamCommitteeRank(b.group);
     }
     const rankDiff =
       getTeamHierarchyRank(a.designation, a.group) - getTeamHierarchyRank(b.designation, b.group);

@@ -399,7 +399,7 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "minLength": 1, "maxLength": 160 },
         "designation": { "type": "string", "minLength": 1, "maxLength": 160 },
-        "group": { "type": "string", "enum": ["IMA", "IMA_MSN"] },
+        "group": { "type": "string", "enum": ["IMA", "IMA_MSN_STANDING", "IMA_MSN"] },
         "photoUrl": { "type": "string", "maxLength": 1000, "pattern": "^https://.*" },
         "fallbackPhotoUrl": { "type": "string", "maxLength": 1000, "pattern": "^https://.*" },
         "state": { "type": "string", "maxLength": 100 },

@@ -1,190 +1,122 @@
-# Automated Security Auditing (Cloudflare Security Audit Skill + Gemini)
+# Security Auditing & Anti-Reverse-Engineering Architecture
 
-This repository includes an independent, automated static security auditing system built on:
+IMA-MSN-QUIZ uses the **official vendored Cloudflare Security Audit Skill**
+directly — without maintaining a custom Gemini reviewer fork.
 
-1. **Cloudflare Security Audit Skill** (`https://github.com/cloudflare/security-audit-skill`), pinned to immutable commit SHA `ff8913ca900023b4b50b7d0db54fb9c321d7d29f` (2026-12-17).
-2. **Google Gemini REST API** (`generateContent`) via a zero-dependency standalone Node.js adapter (`scripts/security-audit/gemini-reviewer.mjs`).
-3. **GitHub Actions** as the scheduler and orchestrator (completely decoupled from `deploy-all.yml`).
-4. **Private GitHub Report Repository** (`Devu-shah/IMA-MSN-SECURITY-REPORTS`) for all reports, baselines, SARIF files, and incomplete audit records.
+- **Upstream Repository**: `https://github.com/cloudflare/security-audit-skill`
+- **Pinned Commit SHA**: `ff8913ca900023b4b50b7d0db54fb9c321d7d29f`
+- **Vendored Location**: `vendor/cloudflare-security-audit-skill/` (complete unmodified `skills/security-audit/` directory, all 85 files, MIT `LICENSE`, SHA-256 manifest in `UPSTREAM.json`)
+- **Threat Model (Draft)**: `THREAT-MODEL.md` (requires owner review/approval before treating as authoritative)
+- **Private Report Store**: `Devu-shah/IMA-MSN-SECURITY-REPORTS`
 
----
-
-## Architecture
-
-- **Unit Review Workflow** (`.github/workflows/security-unit-review.yml`)
-  - Uses Cloudflare's official `unit-review/plan-units.cjs` (`--skip-symlinks`) and `unit-review/merge-units.cjs`.
-  - Feeds each unit packet to `scripts/security-audit/gemini-reviewer.mjs` with bounded concurrency (`UNIT_JOBS=2`) and per-unit timeouts (`UNIT_TIMEOUT=900s`).
-  - Renders a comprehensive Markdown report via `scripts/security-audit/render-report.mjs`.
-  - Archives all outputs exclusively inside `Devu-shah/IMA-MSN-SECURITY-REPORTS` via `scripts/security-audit/reports-store.mjs`.
-- **Diff Review Workflow** (`.github/workflows/security-diff-review.yml`)
-  - Triggers on pushes to `main` (and manual `workflow_dispatch`).
-  - Never uses `pull_request_target` and never exposes secrets to forked pull requests.
-  - Uses Cloudflare's official `diff-review/build-packet.cjs` (`--skip-symlinks`) and `diff-review/gate.cjs` (`--fail-on high`).
-  - Suppresses `--github-annotations` so vulnerability details are never printed on the public repository.
-- **Gemini Reviewer Adapter** (`scripts/security-audit/gemini-reviewer.mjs`)
-  - Standalone Node.js ESM script using built-in `fetch` and `x-goog-api-key` header (no extra SDK dependency).
-  - Exposes exactly three read-only local repository tools to Gemini:
-    - `read_file(path)`
-    - `list_files(directory)`
-    - `search_text(query, directory)`
-  - Strictly blocks directory traversal (`..`), absolute paths, symbolic links, binary files, `.env*`, `.dev.vars*`, private keys, and service-account/credential files.
-  - Treats all source code, comments, READMEs, and packet contents as **untrusted data**.
-  - Enforces strict file-size, context-budget, tool-call, API-timeout, retry, and wall-time limits.
-  - Fails closed on missing keys, API errors, timeouts, safety refusals, truncation, malformed JSON, or schema mismatches.
-- **Retention of Existing Security Layers**
-  - Existing workflows (`deploy-all.yml`, `deploy-worker.yml`, `backend-health-check.yml`), ESLint Firestore rules checks, CodeQL, GitHub Secret Scanning, and dependency scanning remain untouched. The AI audit is an **additional** defensive layer and does not automatically modify code, rules, or deployments.
+The custom `scripts/security-audit/gemini-reviewer.mjs` adapter has been **retired and deleted**.
 
 ---
 
-## Required GitHub Secrets and Variables
+## Execution Modes (Important Distinction)
 
-Configure these in **Settings → Secrets and variables → Actions** on `Devu-shah/IMA-MSN-QUIZ`:
+### Mode A — Local / Interactive Coding-Agent Execution (Full Upstream Skill)
 
-### Secrets
+The complete upstream workflow (full unit review, second check, cross-unit pass, `advise.cjs` additional passes, incremental baseline updates, diff review, final reports, and SARIF) requires a **coding-agent harness with read-only sub-agent support** (see `vendor/cloudflare-security-audit-skill/skills/security-audit/DELEGATION.md`).
+
+Supported harnesses in upstream `delegate/run-agents.cjs`: `opencode`, `claude`, `codex`, `agy`, `copilot`, or a custom read-only `command` wrapper. Note that the **Google AI Studio Build environment cannot execute upstream's isolated multi-sub-agent harness**, so full multi-agent audits must be run locally or in a supported agent environment.
+
+#### Complete Unit Audit (with baseline generation)
+```bash
+SKILL_DIR="vendor/cloudflare-security-audit-skill/skills/security-audit"
+OUT="/tmp/ima-security-audit"
+
+# 1. Plan all eligible units (respects THREAT-MODEL.md; skips vendor/ automatically)
+node "$SKILL_DIR/unit-review/plan-units.cjs" --repo . --out "$OUT/plan" --skip-symlinks
+
+# 2. Self-test harness isolation, then run read-only unit reviewers
+node "$SKILL_DIR/delegate/run-agents.cjs" --harness <HARNESS> --self-test --yes \
+  --replies "$OUT/results" --repo . --model "<MODEL>"
+node "$SKILL_DIR/delegate/run-agents.cjs" --harness <HARNESS> --packets "$OUT/plan/packets" \
+  --replies "$OUT/results" --repo . --marker "=== REVIEW DATA ===" --model "<MODEL>" --parallel 4
+
+# 3. Optional ranked second unit pass (high-stakes changes)
+node "$SKILL_DIR/advise.cjs" --repo . --second-pass "$OUT/report/findings.json" --plan "$OUT/plan/plan.json"
+
+# 4. Merge unit replies, generate baseline.json, findings.json, report.md, audit.sarif
+node "$SKILL_DIR/unit-review/merge-units.cjs" \
+  --plan "$OUT/plan/plan.json" --results "$OUT/results" \
+  --out "$OUT/report" --repo . --sarif "$OUT/report/audit.sarif"
+
+# 5. Follow upstream UNIT-REVIEW.md for Second Check & Cross-Unit pass, then:
+node "$SKILL_DIR/unit-review/final-report.cjs" --out "$OUT" --repo .
+```
+
+#### Incremental Unit Audit (against last valid baseline)
+```bash
+node "$SKILL_DIR/unit-review/plan-units.cjs" \
+  --repo . --out "$OUT/plan" --baseline "$BASELINE_JSON" --stale-only --skip-symlinks
+# Exit 10 means all units are current; still run merge-units.cjs with --baseline to roll forward.
+node "$SKILL_DIR/unit-review/merge-units.cjs" \
+  --plan "$OUT/plan/plan.json" --results "$OUT/results" \
+  --baseline "$BASELINE_JSON" --out "$OUT/report" --repo . --sarif "$OUT/report/audit.sarif"
+```
+
+#### Pull Request / Commit-Range Diff Review
+```bash
+node "$SKILL_DIR/diff-review/build-packet.cjs" \
+  --repo . --base "$BASE_SHA" --head "$HEAD_SHA" \
+  --baseline "$BASELINE_JSON" \
+  --out "$OUT/packet.md" --meta "$OUT/meta.json" --max-diff-bytes 160000 --skip-symlinks
+# Feed $OUT/packet.md to a read-only agent; save raw JSON reply to $OUT/review-output.txt
+node "$SKILL_DIR/diff-review/gate.cjs" \
+  --input "$OUT/review-output.txt" --meta "$OUT/meta.json" --repo . \
+  --fail-on high --markdown "$OUT/gate.md" --sarif "$OUT/audit.sarif" --json "$OUT/findings.json"
+```
+
+### Mode B — Automated GitHub Actions Execution (CI)
+
+- Both `.github/workflows/security-unit-review.yml` and `.github/workflows/security-diff-review.yml` execute the **vendored** upstream scripts directly after verifying every file's SHA-256 against `UPSTREAM.json`.
+- By default, **no model/agent runner is configured in CI**. When `SECURITY_AUDIT_AGENT_CMD` is unset:
+  - Unit review still runs `plan-units.cjs`, writes an `INCOMPLETE` report with status `reviewer_unconfigured` to the private repository, **preserves the previous valid `unit-review/latest/baseline.json`**, and exits non-zero (fail-closed).
+  - Diff review still runs `build-packet.cjs` and `gate.cjs` on an empty output (exit `2`, fail-closed), archives the incomplete record privately, and exits non-zero.
+  - **An incomplete or unconfigured review is never reported as clean.**
+- To enable automated CI reviewing later, configure a **verified read-only headless coding-agent CLI** (with no shell/write/network tools — see `DELEGATION.md`) via the `SECURITY_AUDIT_AGENT_CMD` variable and pass its provider credential via `SECURITY_AUDIT_AGENT_TOKEN`. Only pass trusted maintainer-defined commands in `SECURITY_AUDIT_AGENT_CMD`.
+- No detailed vulnerability reports, SARIF files, packets, or annotations are ever uploaded to the public repository.
+
+---
+
+## GitHub Secrets & Variables
+
+### Active Secrets
 | Name | Purpose |
 | --- | --- |
-| `GEMINI_API_KEY` | Official Google Gemini API key used by `gemini-reviewer.mjs` (sent via `x-goog-api-key` header only). |
-| `SECURITY_REPORTS_TOKEN` | Fine-grained GitHub Personal Access Token (PAT) with **Contents: Read and write** and **Metadata: Read-only** scoped **only** to `Devu-shah/IMA-MSN-SECURITY-REPORTS`. |
+| `SECURITY_REPORTS_TOKEN` | Fine-grained PAT (`Metadata: read`, `Contents: write`) scoped **only** to `Devu-shah/IMA-MSN-SECURITY-REPORTS`. |
+| `SECURITY_AUDIT_AGENT_TOKEN` *(optional)* | Credential for an external read-only coding-agent CLI when enabling automated CI reviews. Exposed only to the review step. |
 
-### Variables
+### Active Variables
 | Name | Default | Purpose |
 | --- | --- | --- |
-| `GEMINI_MODEL` | `gemini-4-hydrogen` | Gemini model ID passed to the `generateContent` endpoint. For maximum security-reasoning depth on a paid tier key, you can set `gemini-4-carbon`. Do not use deprecated models (`gemini-1.5-*`, `gemini-2.0-*`, `gemini-pro`). |
-| `SECURITY_REPORTS_REPO` | `Devu-shah/IMA-MSN-SECURITY-REPORTS` | Destination private repository (`owner/repo`). Workflows fail closed if missing, unreachable, archived, or public. |
+| `SECURITY_REPORTS_REPO` | `Devu-shah/IMA-MSN-SECURITY-REPORTS` | Private destination repository (`owner/repo`). Workflows fail closed if missing, public, archived, or unreachable. |
+| `SECURITY_AUDIT_AGENT_CMD` *(optional)* | `""` | Trusted headless read-only coding-agent CLI reading packet on stdin and writing JSON reply on stdout. |
+| `SECURITY_AUDIT_MODEL` *(optional)* | `external-agent-unconfigured` | Label recorded in report metadata / `--model`. |
+
+### Obsolete Secrets & Variables (Safe to Remove)
+- `GEMINI_API_KEY` *(secret)* — **no longer used** by security workflows after retiring `gemini-reviewer.mjs`.
+- `GEMINI_MODEL` *(variable)* — **no longer used**; replaced by optional `SECURITY_AUDIT_MODEL`.
 
 ---
 
-## Private Report Repository Setup
+## Updating the Vendored Skill Safely
 
-1. Create a **Private** GitHub repository named **`Devu-shah/IMA-MSN-SECURITY-REPORTS`**.
-   - Confirm Visibility is set to **Private** (never Public or Internal if external users have access).
-   - Enable branch protection or rulesets preventing force-pushes and deletion on `main`.
-2. Create a fine-grained PAT (`SECURITY_REPORTS_TOKEN`) owned by the repository maintainer:
-   - **Resource owner**: `Devu-shah`
-   - **Repository access**: *Only select repositories* → `IMA-MSN-SECURITY-REPORTS`
-   - **Permissions**:
-     - `Metadata`: Read-only
-     - `Contents`: Read and write
-   - Set an expiration policy and calendar reminder for rotation.
-3. Add the PAT as the `SECURITY_REPORTS_TOKEN` secret on `Devu-shah/IMA-MSN-QUIZ`.
-
-### Storage Layout Inside `Devu-shah/IMA-MSN-SECURITY-REPORTS`
-```text
-unit-review/
-  latest/                # Updated ONLY when merge exits 0 (complete audit)
-    baseline.json
-    findings.json
-    report.md            # Comprehensive 19-section report
-    official-report.md   # Raw output from Cloudflare merge-units.cjs
-    audit.sarif
-    metadata.json
-  history/<timestamp>-<sha>-<runId>/   # Complete historical snapshots
-  incomplete/<timestamp>-<sha>-<runId>/ # Partial or failed runs (never overwrites latest/baseline.json)
-  runs/<timestamp>-<sha>-<runId>.json   # Run execution metadata & status
-
-diff-review/
-  latest/                # report.md, findings.json, audit.sarif, metadata.json
-  history/<timestamp>-<sha>-<runId>/
-  incomplete/<timestamp>-<sha>-<runId>/
-  runs/<timestamp>-<sha>-<runId>.json
-```
+See `vendor/cloudflare-security-audit-skill/README.md` for the full explicit, SHA-pinned update procedure. Always review upstream diffs and run both `npm run test:security-skill` and `npm run test:security-audit` in a dedicated PR before merging.
 
 ---
 
-## Audit Schedules
+## Anti-Reverse-Engineering Layer & Limitations
 
-All GitHub Actions cron expressions are in **UTC**:
+Implemented in `worker/src/security/reconGuard.ts`, wired into `worker/src/router.ts`, and complemented by `build.sourcemap: false` in `vite.config.ts`:
 
-| Workflow | Schedule (UTC) | Equivalent IST | Mode |
-| --- | --- | --- | --- |
-| `security-unit-review.yml` | `30 18 * * *` | `00:00 IST` daily | Incremental (`--stale-only` against last valid baseline) |
-| `security-unit-review.yml` | `30 21 * * 6` | `03:00 IST` Sunday | Full comprehensive audit (every eligible unit) |
-| `security-unit-review.yml` | Push to `main` | On push | Incremental (`--stale-only`) |
-| `security-diff-review.yml` | Push to `main` | On push | Diff review (`before..head`, `--fail-on high`) |
-
-If no previous valid baseline exists in `Devu-shah/IMA-MSN-SECURITY-REPORTS`, the unit review automatically performs an initial **full** audit.
-
----
-
-## Manual Audit Instructions
-
-1. Open **Actions** in `Devu-shah/IMA-MSN-QUIZ`.
-2. Select **Security Unit Review (Cloudflare Skill + Gemini)** → **Run workflow**:
-   - Choose `incremental` to re-audit changed/stale units only.
-   - Choose `full` to audit every eligible unit and build a fresh baseline.
-3. For a specific commit range, select **Security Diff Review (Cloudflare Skill + Gemini)** → **Run workflow**:
-   - Provide `base_ref` and `head_ref` commit SHAs or refs.
-
-To run the local adapter tests:
-```bash
-npm run test:security-audit
-```
-
----
-
-## Interpreting Execution Status & Findings
-
-### Workflow Statuses
-- **`success_no_new_findings`**: All planned units (or diff) completed cleanly with zero reported findings.
-- **`success_findings_detected`**: Audit completed cleanly and findings were saved to the private repository (diff review fails its gate if any finding meets or exceeds `high` severity).
-- **`partial`**: One or more units failed or produced unusable output (Cloudflare merger exit `3`). **The previous valid `baseline.json` is preserved** and partial outputs are stored under `unit-review/incomplete/`.
-- **`gemini_api_failure`**: Gemini requests failed across all units or during diff review.
-- **`baseline_retrieval_failure`**: Could not fetch the previous baseline from the private repo (auth/network error, not initial missing-file 404).
-- **`report_storage_failure`**: Private repo verification failed (missing, public, archived, or token lacking push access) or push failed.
-- **`failed`**: Planner, merger, packet builder, or gate encountered a fatal error.
-
-### Finding Classifications
-- **Confirmed vulnerability**: Independently verified (e.g. second-check verdict `confirmed` or manual reproduction).
-- **Potential vulnerability**: Static AI-assisted finding grounded in code inspection but **not dynamically executed**.
-- **Unverified / conditional finding**: Items in `open` or findings carrying a `holds_if` precondition outside inspected context.
-- **False positive / refuted**: Entries marked `refuted` or `not-security` after review.
-- **Incomplete audit coverage**: Units listed under **Units Not Reviewed** or partial diff packets (`gate.cjs` exit `4`). Never treat incomplete coverage as clean.
-
----
-
-## Recovering From Failed or Incomplete Runs
-
-1. Check the sanitized **Workflow Run Summary** in GitHub Actions to identify the failure class (`gemini_api_failure`, `partial`, `baseline_retrieval_failure`, `report_storage_failure`, or `failed`).
-2. Confirm `Devu-shah/IMA-MSN-SECURITY-REPORTS` is still private and `SECURITY_REPORTS_TOKEN` has not expired.
-3. Verify `GEMINI_API_KEY` quota/billing and that `GEMINI_MODEL` is a valid active model.
-4. For `partial` runs, inspect `unit-review/incomplete/<runSlug>/report.md` in the private repository to see which units failed. Because the prior valid `unit-review/latest/baseline.json` was preserved, simply re-run the workflow manually (or wait for the next scheduled run) to re-audit the missed units.
-5. Never delete or manually fake `baseline.json` to silence a failed run.
-
----
-
-## Updating the Pinned Cloudflare Skill Version
-
-1. Inspect the latest commit on `https://github.com/cloudflare/security-audit-skill` and review upstream changes (especially `plan-units.cjs`, `merge-units.cjs`, `build-packet.cjs`, `gate.cjs`, and schemas).
-2. Resolve the full 40-character immutable commit SHA (never use `main` or floating tags).
-3. Update `SKILL_REF` in both:
-   - `.github/workflows/security-unit-review.yml`
-   - `.github/workflows/security-diff-review.yml`
-   And update `PINNED_SKILL_SHA` in `scripts/security-audit/render-report.mjs`.
-4. Run `npm run test:security-audit` against a local checkout of that exact commit SHA before merging.
-
----
-
-## Limitations of AI-Based Security Auditing
-
-- **Static Review Only**: The unit-review and diff-review workflows perform static, read-only code inspection. They do **not** execute repository code, run exploits, or execute Cloudflare's full **six-phase sandbox reproduction audit**.
-- **False Positives & Negatives**: Gemini can miss subtle logic bugs, cross-service misconfigurations, or race conditions, and can occasionally report non-exploitable issues. All findings require human triage.
-- **Context & Exclusion Boundaries**: Secret-bearing files (`.env*`, private keys, service-account JSONs), binary files, oversized files, and symbolic links are excluded from AI context by design.
-- **No Automatic Remediation**: This pipeline never commits fixes, alters Firestore rules, or deploys changes automatically.
-
----
-
-## Current Repository Security Posture Review
-
-A read-only review of the repository's existing security controls shows:
-
-- **Strong existing safeguards**:
-  - `deploy-all.yml`, `deploy-worker.yml`, and `backend-health-check.yml` all declare minimal `permissions: contents: read`.
-  - Firestore rules (`firestore.rules` / `firebase/firestore.rules`) use default-deny (`allow read, write: if false`), strict RBAC, verified super-admin email checks, and server-side Worker authority for exams, live grading, and team edits.
-  - Cloudflare Worker enforces Firebase ID token verification, strict CORS allowlisting, RS256 OAuth2 service-account authentication, and path/URL allowlisting.
-  - Secret files (`.env*`, `worker/.dev.vars`) are excluded via `.gitignore`.
-- **Recommended manual GitHub repository settings (outside repo files)**:
-  - **Branch protection on `main`**: Require pull requests, status checks (`Validate and Build`), disallow force pushes, and disallow branch deletions.
-  - **Action pinning**: Existing deploy workflows (`deploy-all.yml`, `deploy-worker.yml`) still reference floating tags (`@v4`, `@v0`); consider pinning those to immutable commit SHAs in a dedicated maintenance PR.
-  - **CodeQL & Secret Scanning**: Confirm GitHub CodeQL, Secret Scanning with push protection, and Dependabot alerts remain enabled in **Settings → Code security and analysis**.
-  - **Firebase API key restriction**: Keep HTTP referrer and API restrictions enabled in Google Cloud Console for the public Firebase browser key.
-  - **Deployment isolation**: Do **not** make `deploy-all.yml` depend on `security-unit-review.yml` or `security-diff-review.yml`; production deploys remain independent.
+- **Decoy API endpoints**: Safe monitored routes (`/api/admin/export-all`, `/api/admin/keys`, `/api/question-bank/export`, `/api/answer-keys`, `/api/internal/secrets`, `/api/debug/env`, `/.env`, etc.) that never touch real data or privileged logic and return generic `401`/`404` responses matching ordinary router errors.
+- **Synthetic server-side canary IDs**: Non-credential resource IDs (`quiz_canary_nc_0000`, `qbank_canary_0000`, `reg_canary_0000`, `user_canary_0000`). No fake secrets are ever placed in frontend code.
+- **Enumeration & scraping detection**: Bounded per-isolate 10-minute sliding windows hash client IPs (`SHA-256` 12-hex prefix — raw IPs are never logged), detect repeated undocumented `404` probes (`≥ 8` distinct paths), correlated decoy/canary hits, and high-cardinality resource scraping (`≥ 20` distinct IDs). Soft `429` throttling triggers only above sustained reconnaissance thresholds (`≥ 25` suspicious events). Weak or isolated signals **never** auto-ban accounts.
+- **Sanitized structured logging & audit correlation**: Emits `[security-recon]` JSON without raw IPs, tokens, passwords, mobile numbers, query strings, request bodies, or quiz answers. Cooldown-capped `audit_logs` writes protect Firestore quota (at most 1 write per client hash and event type per 10 minutes).
+- **Documented limitations**:
+  - Frontend minification, `sourcemap: false`, and copy/selection deterrents **do NOT prevent reverse engineering**. Anything delivered to a browser can ultimately be inspected.
+  - Per-isolate Worker memory counters reset on isolate recycle and are not shared across global Cloudflare PoPs (paid Durable Objects/KV intentionally avoided to remain on the Free Plan). Layer Cloudflare Dashboard WAF rate-limiting rules for global IP throttling.
+  - Real asset protection relies on server-side Firebase token verification, RBAC, Firestore security rules, server-authoritative grading/timers, AES-256-GCM/HMAC mobile PII encryption, and data minimization.

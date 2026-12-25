@@ -53,6 +53,15 @@ import {
   handleRegisterForQuiz,
 } from './handlers/resultsAndCatalogHandlers';
 import { assertAllowedOrigin, resolveCorsHeaders } from './middleware/cors';
+import {
+  RECON_LIMITS,
+  isSyntheticCanaryId,
+  matchDecoyEndpoint,
+  recordCanaryHit,
+  recordDecoyHit,
+  recordResourceAccess,
+  recordUnknownRouteProbe,
+} from './security/reconGuard';
 import type { AuthenticatedActor, FirestoreStore, WorkerEnv } from './types';
 import { WorkerHttpError, errorResponse, jsonResponse } from './utils/errors';
 
@@ -327,9 +336,43 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
       corsHeaders = assertAllowedOrigin(request, env);
 
       const url = new URL(request.url);
+      const nowForRecon = deps?.nowFn ? deps.nowFn() : Date.now();
+      const decoy = matchDecoyEndpoint(url.pathname);
+      if (decoy) {
+        const reconStore = deps?.storeFactory ? deps.storeFactory(env) : undefined;
+        const decision = await recordDecoyHit({
+          request,
+          decoy,
+          now: nowForRecon,
+          store: reconStore,
+        });
+        if (decision.throttled) {
+          return jsonResponse(
+            { error: 'Too many requests. Please try again later.' },
+            429,
+            { ...corsHeaders, 'Retry-After': String(RECON_LIMITS.retryAfterSeconds) }
+          );
+        }
+        return jsonResponse({ error: decoy.responseMessage }, decoy.responseStatus, corsHeaders);
+      }
+
       const route = matchPath(url.pathname, request.method.toUpperCase());
 
       if (!route) {
+        const reconStore = deps?.storeFactory ? deps.storeFactory(env) : undefined;
+        const decision = await recordUnknownRouteProbe({
+          request,
+          pathname: url.pathname,
+          now: nowForRecon,
+          store: reconStore,
+        });
+        if (decision.throttled) {
+          return jsonResponse(
+            { error: 'Too many requests. Please try again later.' },
+            429,
+            { ...corsHeaders, 'Retry-After': String(RECON_LIMITS.retryAfterSeconds) }
+          );
+        }
         throw new WorkerHttpError('Requested API route was not found.', 404);
       }
 
@@ -445,6 +488,42 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
         deps?.resolvePublicKey,
         nowSec
       );
+
+      // Monitor synthetic server-side canary identifiers and high-cardinality scraping.
+      const routeResourceId =
+        'quizId' in route
+          ? route.quizId
+          : 'userId' in route
+            ? route.userId
+            : 'sessionId' in route
+              ? route.sessionId
+              : 'appealId' in route
+                ? route.appealId
+                : 'messageId' in route
+                  ? route.messageId
+                  : 'memberId' in route
+                    ? route.memberId
+                    : undefined;
+      if (routeResourceId) {
+        if (isSyntheticCanaryId(routeResourceId)) {
+          await recordCanaryHit({
+            request,
+            endpointId: route.handler,
+            now,
+            store,
+            actorUid: actor.uid,
+          });
+          return jsonResponse({ error: 'Requested resource was not found.' }, 404, corsHeaders);
+        }
+        await recordResourceAccess({
+          request,
+          endpointId: route.handler,
+          resourceId: routeResourceId,
+          actorUid: actor.uid,
+          now,
+          store,
+        });
+      }
 
       switch (route.handler) {
         case 'EXAM_START': {

@@ -36,6 +36,9 @@ export default defineConfig(() => {
         '@': path.resolve(configDir, '.'),
       },
     },
+    build: {
+      sourcemap: false,
+    },
     server: {
       // HMR is disabled in AI Studio to prevent WebSocket closed errors and flickering during edits.
       ws: false as const,

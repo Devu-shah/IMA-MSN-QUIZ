@@ -1,4 +1,4 @@
-name: Security Unit Review (Cloudflare Skill + Gemini)
+name: Security Unit Review (Vendored Cloudflare Skill)
 
 on:
   push:
@@ -31,11 +31,15 @@ concurrency:
 
 env:
   SKILL_REPO: cloudflare/security-audit-skill
-  # Immutable full commit SHA of cloudflare/security-audit-skill (2026-12-17)
+  # Vendored immutable commit SHA inside vendor/cloudflare-security-audit-skill/
   SKILL_REF: ff8913ca900023b4b50b7d0db54fb9c321d7d29f
-  UNIT_TIMEOUT: "900"
+  SKILL_DIR: vendor/cloudflare-security-audit-skill/skills/security-audit
+  UNIT_TIMEOUT: "1200"
   UNIT_JOBS: "2"
-  GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-4-hydrogen' }}
+  # Optional headless read-only coding-agent command (see docs/SECURITY-AUDIT.md).
+  # When unset, planner runs and the workflow fails closed with status=reviewer_unconfigured.
+  SECURITY_AUDIT_AGENT_CMD: ${{ vars.SECURITY_AUDIT_AGENT_CMD || '' }}
+  SECURITY_AUDIT_MODEL: ${{ vars.SECURITY_AUDIT_MODEL || 'external-agent-unconfigured' }}
   SECURITY_REPORTS_REPO: ${{ vars.SECURITY_REPORTS_REPO || 'Devu-shah/IMA-MSN-SECURITY-REPORTS' }}
 
 jobs:
@@ -43,25 +47,12 @@ jobs:
     name: Automated Unit Security Audit
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    defaults:
-      run:
-        working-directory: repo
 
     steps:
-      - name: Checkout target repository
+      - name: Checkout repository (includes vendored Cloudflare skill)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          path: repo
           fetch-depth: 0
-          persist-credentials: false
-
-      # Keep the skill outside the audited checkout so plan-units.cjs does not scan it.
-      - name: Checkout pinned Cloudflare Security Audit Skill
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: ${{ env.SKILL_REPO }}
-          ref: ${{ env.SKILL_REF }}
-          path: skill
           persist-credentials: false
 
       - name: Setup Node.js
@@ -69,21 +60,28 @@ jobs:
         with:
           node-version: 22
 
-      - name: Verify required configuration and private report repository
+      - name: Verify vendored skill integrity and private report repository
         id: verify
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SECURITY_REPORTS_TOKEN: ${{ secrets.SECURITY_REPORTS_TOKEN }}
         run: |
           STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo "started_at=$STARTED_AT" >> "$GITHUB_OUTPUT"
           echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-          if [ -z "$GEMINI_API_KEY" ]; then
-            echo "status=gemini_api_failure" >> "$GITHUB_OUTPUT"
-            echo "::error::Missing required GitHub secret GEMINI_API_KEY."
-            exit 1
-          fi
+          node -e '
+            const fs = require("fs");
+            const crypto = require("crypto");
+            const manifest = JSON.parse(fs.readFileSync("vendor/cloudflare-security-audit-skill/UPSTREAM.json", "utf8"));
+            if (manifest.pinnedCommitSha !== process.env.SKILL_REF) {
+              throw new Error("Vendored skill SHA mismatch.");
+            }
+            for (const [rel, expected] of Object.entries(manifest.filesSha256)) {
+              const actual = crypto.createHash("sha256").update(fs.readFileSync("vendor/cloudflare-security-audit-skill/" + rel)).digest("hex");
+              if (actual !== expected) throw new Error("Integrity mismatch for " + rel);
+            }
+          '
+
           if [ -z "$SECURITY_REPORTS_TOKEN" ]; then
             echo "status=report_storage_failure" >> "$GITHUB_OUTPUT"
             echo "::error::Missing required GitHub secret SECURITY_REPORTS_TOKEN."
@@ -142,7 +140,7 @@ jobs:
           echo "reason=$AUDIT_REASON" >> "$GITHUB_OUTPUT"
           echo "Resolved audit mode: $AUDIT_MODE ($AUDIT_REASON)"
 
-      - name: Plan units using official Cloudflare planner
+      - name: Plan units using vendored Cloudflare planner
         id: plan
         env:
           AUDIT_MODE: ${{ steps.mode.outputs.mode }}
@@ -152,7 +150,7 @@ jobs:
           mkdir -p "$OUT/results" "$OUT/failures" "$OUT/report"
           LAST="$RUNNER_TEMP/last/baseline.json"
           plan() {
-            node "$GITHUB_WORKSPACE/skill/skills/security-audit/unit-review/plan-units.cjs" \
+            node "$SKILL_DIR/unit-review/plan-units.cjs" \
               --repo . --out "$OUT/plan" --skip-symlinks "$@"
           }
 
@@ -172,41 +170,47 @@ jobs:
             echo "::error::Cloudflare unit planner exited with status $PLAN_STATUS."
             exit "$PLAN_STATUS"
           fi
-          echo "Planner exit status: $PLAN_STATUS"
+          PACKET_COUNT="$(find "$OUT/plan/packets" -maxdepth 1 -name '*.md' 2>/dev/null | wc -l | tr -d ' ')"
+          echo "packet_count=$PACKET_COUNT" >> "$GITHUB_OUTPUT"
+          echo "Planner exit status: $PLAN_STATUS (packets: $PACKET_COUNT)"
 
-      - name: Review planned units with Gemini adapter
+      - name: Review planned units with configured read-only agent runner
         id: review
         if: steps.plan.outputs.status == '0'
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SECURITY_AUDIT_AGENT_TOKEN: ${{ secrets.SECURITY_AUDIT_AGENT_TOKEN }}
           OUT_DIR: ${{ runner.temp }}/audit
         run: |
-          set +e
-          PACKET_COUNT="$(find "$OUT_DIR/plan/packets" -maxdepth 1 -name '*.md' | wc -l | tr -d ' ')"
-          echo "packet_count=$PACKET_COUNT" >> "$GITHUB_OUTPUT"
+          if [ -z "$SECURITY_AUDIT_AGENT_CMD" ]; then
+            echo "reviewer_status=unconfigured" >> "$GITHUB_OUTPUT"
+            echo "failure_count=${{ steps.plan.outputs.packet_count }}" >> "$GITHUB_OUTPUT"
+            echo "::warning::No SECURITY_AUDIT_AGENT_CMD configured. Unit review packets were generated, but no agent reviewed them; run will be recorded as incomplete."
+            exit 0
+          fi
 
+          echo "reviewer_status=configured" >> "$GITHUB_OUTPUT"
+          set +e
           find "$OUT_DIR/plan/packets" -maxdepth 1 -name '*.md' -printf '%f\n' \
             | sed 's/\.md$//' \
             | sort \
             | xargs -P "$UNIT_JOBS" -I {} sh -c '
                 UNIT_ID="$1"
-                timeout "$UNIT_TIMEOUT" node scripts/security-audit/gemini-reviewer.mjs \
-                  --repo . --mode unit \
+                timeout -k 30 "$UNIT_TIMEOUT" sh -c "$SECURITY_AUDIT_AGENT_CMD" \
                   < "$OUT_DIR/plan/packets/${UNIT_ID}.md" \
-                  > "$OUT_DIR/results/${UNIT_ID}.json"
+                  > "$OUT_DIR/results/${UNIT_ID}.txt"
                 RC=$?
                 if [ "$RC" -ne 0 ]; then
-                  rm -f "$OUT_DIR/results/${UNIT_ID}.json"
+                  rm -f "$OUT_DIR/results/${UNIT_ID}.txt"
                   printf "%s\n" "$RC" > "$OUT_DIR/failures/${UNIT_ID}.code"
                 fi
               ' _ {}
 
           FAIL_COUNT="$(find "$OUT_DIR/failures" -maxdepth 1 -name '*.code' | wc -l | tr -d ' ')"
           echo "failure_count=$FAIL_COUNT" >> "$GITHUB_OUTPUT"
-          echo "Reviewed $PACKET_COUNT unit packet(s); reviewer failures: $FAIL_COUNT"
+          echo "Reviewed unit packets; agent failures: $FAIL_COUNT"
           exit 0
 
-      - name: Merge unit results using official Cloudflare merger
+      - name: Merge unit results using vendored Cloudflare merger
         id: merge
         if: steps.plan.outputs.status == '0' || steps.baseline.outputs.found == 'true'
         env:
@@ -215,12 +219,12 @@ jobs:
         run: |
           LAST="$RUNNER_TEMP/last/baseline.json"
           merge() {
-            node "$GITHUB_WORKSPACE/skill/skills/security-audit/unit-review/merge-units.cjs" \
+            node "$SKILL_DIR/unit-review/merge-units.cjs" \
               --plan "$OUT_DIR/plan/plan.json" \
               --results "$OUT_DIR/results" \
               --out "$OUT_DIR/report" \
               --repo . \
-              --model "$GEMINI_MODEL" \
+              --model "$SECURITY_AUDIT_MODEL" \
               --sarif "$OUT_DIR/report/audit.sarif" \
               "$@"
           }
@@ -256,8 +260,9 @@ jobs:
           HAS_BASELINE: ${{ steps.baseline.outputs.found }}
           PLAN_STATUS: ${{ steps.plan.outputs.status }}
           MERGE_STATUS: ${{ steps.merge.outputs.status }}
+          REVIEWER_STATUS: ${{ steps.review.outputs.reviewer_status || '' }}
           FAIL_COUNT: ${{ steps.review.outputs.failure_count || '0' }}
-          PACKET_COUNT: ${{ steps.review.outputs.packet_count || '0' }}
+          PACKET_COUNT: ${{ steps.plan.outputs.packet_count || '0' }}
         run: |
           mkdir -p "$OUT_DIR/report" "$OUT_DIR/private"
           COMPLETED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -267,7 +272,9 @@ jobs:
           UPDATE_BASELINE="false"
           COMPLETE="false"
 
-          if [ "$MERGE_STATUS" = "0" ]; then
+          if [ "$REVIEWER_STATUS" = "unconfigured" ]; then
+            EXEC_STATUS="reviewer_unconfigured"
+          elif [ "$MERGE_STATUS" = "0" ]; then
             COMPLETE="true"
             UPDATE_BASELINE="true"
             FINDING_COUNT="$(node -e '
@@ -283,11 +290,7 @@ jobs:
               EXEC_STATUS="success_no_new_findings"
             fi
           elif [ "$MERGE_STATUS" = "3" ]; then
-            if [ "$FAIL_COUNT" = "$PACKET_COUNT" ] && [ "$PACKET_COUNT" != "0" ]; then
-              EXEC_STATUS="gemini_api_failure"
-            else
-              EXEC_STATUS="partial"
-            fi
+            EXEC_STATUS="partial"
           else
             EXEC_STATUS="failed"
           fi
@@ -304,7 +307,7 @@ jobs:
               eventName: process.env.EVENT_NAME,
               mode: process.env.AUDIT_MODE || "unknown",
               modeReason: process.env.AUDIT_REASON || "unknown",
-              model: process.env.GEMINI_MODEL,
+              model: process.env.SECURITY_AUDIT_MODEL,
               runId: process.env.RUN_ID,
               startedAt: process.env.STARTED_AT,
               completedAt: process.argv[2],
@@ -386,9 +389,10 @@ jobs:
             echo "- Execution status: \`$FINAL_STATUS\`"
             echo "- Mode: \`${AUDIT_MODE:-unknown}\` (${AUDIT_REASON:-n/a})"
             echo "- Commit: \`${COMMIT_SHA:-unknown}\`"
+            echo "- Vendored skill SHA: \`$SKILL_REF\`"
             echo "- Baseline updated: \`${BASELINE_UPDATED:-false}\`"
             echo "- Detailed findings: stored exclusively in the private security reports repository."
-            echo "- Note: Static AI-assisted review only; does not execute repository code."
+            echo "- Note: Static review only; incomplete or unconfigured runs are never reported as clean."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Enforce fail-closed audit result
@@ -408,7 +412,7 @@ jobs:
               echo "Audit completed with status: $EXEC_STATUS"
               ;;
             *)
-              echo "::error::Security unit review finished with non-clean execution status: ${EXEC_STATUS:-failed}. Previous valid baseline was preserved."
+              echo "::error::Security unit review finished with incomplete status: ${EXEC_STATUS:-failed}. Previous valid baseline was preserved."
               exit 1
               ;;
           esac

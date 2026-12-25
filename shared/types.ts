@@ -586,7 +586,10 @@ export interface AuditLogRecord {
     | 'MOBILE_LOOKUP_EXECUTED'
     | 'MOBILE_ACCESS_DENIED'
     | 'MOBILE_MIGRATION_EXECUTED'
-    | 'PII_KEY_VERSION_CHANGED';
+    | 'PII_KEY_VERSION_CHANGED'
+    | 'RECON_DECOY_HIT'
+    | 'RECON_CANARY_HIT'
+    | 'RECON_ENUMERATION_ALERT';
   targetType: 'QUIZ' | 'USER' | 'REPORT' | 'SESSION' | 'SYSTEM' | 'TEAM' | 'CONTACT';
   targetId: string;
   summary: string;

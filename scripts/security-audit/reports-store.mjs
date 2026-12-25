@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { redactSecrets } from './gemini-reviewer.mjs';
+import { redactSecrets } from './redact.mjs';
 
 const GITHUB_API_BASE = 'https://api.github.com';
 const REPO_SLUG_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -257,7 +257,7 @@ function runGit(cwd, args, env) {
   } catch (err) {
     const safeErr = redactSecrets(err?.stderr || err?.message || 'git command failed', [
       process.env.SECURITY_REPORTS_TOKEN || '',
-      process.env.GEMINI_API_KEY || '',
+      process.env.SECURITY_AUDIT_AGENT_TOKEN || '',
     ]);
     throw new ReportsStoreError(`Git operation failed: ${safeErr.slice(0, 240)}`, 'GIT_STORE_FAILED');
   }
@@ -491,7 +491,7 @@ async function main() {
     const exitCode = err instanceof ReportsStoreError ? err.exitCode : 1;
     const msg = redactSecrets(err?.message || 'Private reports store operation failed.', [
       token,
-      process.env.GEMINI_API_KEY || '',
+      process.env.SECURITY_AUDIT_AGENT_TOKEN || '',
     ]);
     process.stderr.write(`[reports-store] ${code}: ${msg}\n`);
     process.exit(exitCode);

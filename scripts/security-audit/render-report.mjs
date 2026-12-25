@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { redactSecrets } from './gemini-reviewer.mjs';
+import { redactSecrets } from './redact.mjs';
 
 export const PINNED_SKILL_SHA = 'ff8913ca900023b4b50b7d0db54fb9c321d7d29f';
 export const DAILY_CRON_UTC = '30 18 * * *';
@@ -40,7 +40,7 @@ export function resolveAuditMode({ eventName = '', schedule = '', inputMode = 'i
 
 function safeMd(value, maxLen = 1500) {
   const redacted = redactSecrets(String(value ?? ''), [
-    process.env.GEMINI_API_KEY || '',
+    process.env.SECURITY_AUDIT_AGENT_TOKEN || '',
     process.env.SECURITY_REPORTS_TOKEN || '',
   ]);
   return redacted
@@ -297,10 +297,11 @@ export function renderUnitAuditReport({
     '',
     '## 19. Limitations and Areas Requiring Manual Verification',
     '',
-    '- This automated **unit review** performs static, read-only AI-assisted inspection only.',
+    '- This automated **unit review** performs static, read-only inspection only via the vendored official Cloudflare Security Audit Skill.',
     '- It does **NOT** execute repository code, run dynamic exploit tests, or perform Cloudflare\'s full six-phase sandbox reproduction audit.',
-    '- Findings reported by Gemini without an independent runtime proof are **potential** or **unverified** vulnerabilities and require human verification before remediation.',
-    '- Secret-bearing files (`.env*`, private keys, service-account JSON files, `.dev.vars`) and symbolic links are intentionally excluded from AI context.',
+    '- Findings without an independent runtime proof are **potential** or **unverified** vulnerabilities and require human verification before remediation.',
+    '- Secret-bearing files (`.env*`, private keys, service-account JSON files, `.dev.vars`) and symbolic links are intentionally excluded from agent context.',
+    '- If no external coding-agent runner is configured in CI (`SECURITY_AUDIT_AGENT_CMD`), the workflow produces planner metadata and marks the audit **INCOMPLETE** rather than passing.',
     '- CodeQL, GitHub Secret Scanning, dependency scanning, linting, unit tests, and manual review of Firebase security rules and Cloudflare Worker authorization remain mandatory companion layers.',
     '- No automated fixes or deployments are performed by this workflow.',
     '',
@@ -391,7 +392,7 @@ export function renderDiffAuditReport({ meta, gateResult = {}, gateMarkdown = ''
     '',
     '## 18. Official Cloudflare Gate Output',
     '',
-    gateMarkdown ? redactSecrets(gateMarkdown, [process.env.GEMINI_API_KEY || '', process.env.SECURITY_REPORTS_TOKEN || '']) : '_No gate markdown generated._',
+    gateMarkdown ? redactSecrets(gateMarkdown, [process.env.SECURITY_AUDIT_AGENT_TOKEN || '', process.env.SECURITY_REPORTS_TOKEN || '']) : '_No gate markdown generated._',
     '',
     '## 19. Limitations and Areas Requiring Manual Verification',
     '',

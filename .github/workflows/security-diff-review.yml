@@ -1,6 +1,6 @@
-name: Security Diff Review (Cloudflare Skill + Gemini)
+name: Security Diff Review (Vendored Cloudflare Skill)
 
-# Runs strictly on pushes to the default branch.
+# Runs strictly on pushes to the default branch and manual dispatch.
 # Never uses pull_request_target and never exposes secrets to forked PR workflows.
 on:
   push:
@@ -29,12 +29,16 @@ concurrency:
 
 env:
   SKILL_REPO: cloudflare/security-audit-skill
-  # Immutable full commit SHA of cloudflare/security-audit-skill (2026-12-17)
+  # Vendored immutable commit SHA inside vendor/cloudflare-security-audit-skill/
   SKILL_REF: ff8913ca900023b4b50b7d0db54fb9c321d7d29f
+  SKILL_DIR: vendor/cloudflare-security-audit-skill/skills/security-audit
   FAIL_ON: high
   MAX_DIFF_BYTES: "160000"
   REVIEW_TIMEOUT: "600"
-  GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-4-hydrogen' }}
+  # Optional headless read-only coding-agent command (see docs/SECURITY-AUDIT.md).
+  # When unset, build-packet.cjs and gate.cjs still run on empty output and fail closed (exit 2).
+  SECURITY_AUDIT_AGENT_CMD: ${{ vars.SECURITY_AUDIT_AGENT_CMD || '' }}
+  SECURITY_AUDIT_MODEL: ${{ vars.SECURITY_AUDIT_MODEL || 'external-agent-unconfigured' }}
   SECURITY_REPORTS_REPO: ${{ vars.SECURITY_REPORTS_REPO || 'Devu-shah/IMA-MSN-SECURITY-REPORTS' }}
 
 jobs:
@@ -42,24 +46,12 @@ jobs:
     name: Automated Diff Security Review
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    defaults:
-      run:
-        working-directory: repo
 
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (includes vendored Cloudflare skill)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          path: repo
           fetch-depth: 0
-          persist-credentials: false
-
-      - name: Checkout pinned Cloudflare Security Audit Skill
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: ${{ env.SKILL_REPO }}
-          ref: ${{ env.SKILL_REF }}
-          path: skill
           persist-credentials: false
 
       - name: Setup Node.js
@@ -67,10 +59,9 @@ jobs:
         with:
           node-version: 22
 
-      - name: Verify required configuration and private report repository
+      - name: Verify vendored skill integrity and private report repository
         id: verify
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SECURITY_REPORTS_TOKEN: ${{ secrets.SECURITY_REPORTS_TOKEN }}
           EVENT_BEFORE: ${{ github.event.before }}
           EVENT_SHA: ${{ github.sha }}
@@ -80,11 +71,19 @@ jobs:
           STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo "started_at=$STARTED_AT" >> "$GITHUB_OUTPUT"
 
-          if [ -z "$GEMINI_API_KEY" ]; then
-            echo "status=gemini_api_failure" >> "$GITHUB_OUTPUT"
-            echo "::error::Missing required GitHub secret GEMINI_API_KEY."
-            exit 1
-          fi
+          node -e '
+            const fs = require("fs");
+            const crypto = require("crypto");
+            const manifest = JSON.parse(fs.readFileSync("vendor/cloudflare-security-audit-skill/UPSTREAM.json", "utf8"));
+            if (manifest.pinnedCommitSha !== process.env.SKILL_REF) {
+              throw new Error("Vendored skill SHA mismatch.");
+            }
+            for (const [rel, expected] of Object.entries(manifest.filesSha256)) {
+              const actual = crypto.createHash("sha256").update(fs.readFileSync("vendor/cloudflare-security-audit-skill/" + rel)).digest("hex");
+              if (actual !== expected) throw new Error("Integrity mismatch for " + rel);
+            }
+          '
+
           if [ -z "$SECURITY_REPORTS_TOKEN" ]; then
             echo "status=report_storage_failure" >> "$GITHUB_OUTPUT"
             echo "::error::Missing required GitHub secret SECURITY_REPORTS_TOKEN."
@@ -116,7 +115,7 @@ jobs:
           echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
           echo "status=ok" >> "$GITHUB_OUTPUT"
 
-      - name: Fetch latest valid unit-review baseline (optional context)
+      - name: Fetch latest valid unit-review baseline (required context)
         id: baseline
         env:
           SECURITY_REPORTS_TOKEN: ${{ secrets.SECURITY_REPORTS_TOKEN }}
@@ -135,8 +134,11 @@ jobs:
           FOUND="$(node -e 'const j = JSON.parse(process.argv[1] || "{}"); console.log(j.found ? "true" : "false");' "$FETCH_JSON")"
           echo "status=ok" >> "$GITHUB_OUTPUT"
           echo "found=$FOUND" >> "$GITHUB_OUTPUT"
+          if [ "$FOUND" != "true" ]; then
+            echo "::warning::No unit-review baseline found. Missing baseline is NOT proof the code is safe."
+          fi
 
-      - name: Build diff-review packet using official Cloudflare script
+      - name: Build diff-review packet using vendored Cloudflare script
         id: packet
         env:
           BASE_SHA: ${{ steps.verify.outputs.base_sha }}
@@ -146,7 +148,7 @@ jobs:
         run: |
           mkdir -p "$OUT_DIR"
           build() {
-            node "$GITHUB_WORKSPACE/skill/skills/security-audit/diff-review/build-packet.cjs" \
+            node "$SKILL_DIR/diff-review/build-packet.cjs" \
               --repo . \
               --base "$BASE_SHA" \
               --head "$HEAD_SHA" \
@@ -173,36 +175,44 @@ jobs:
           fi
           echo "Packet exit status: $PKT_STATUS"
 
-      - name: Run Gemini reviewer adapter on diff packet
+      - name: Run configured read-only agent runner on diff packet
         id: review
         if: steps.packet.outputs.status == '0'
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SECURITY_AUDIT_AGENT_TOKEN: ${{ secrets.SECURITY_AUDIT_AGENT_TOKEN }}
           OUT_DIR: ${{ runner.temp }}/diff-review
         run: |
+          if [ -z "$SECURITY_AUDIT_AGENT_CMD" ]; then
+            : > "$OUT_DIR/review-output.txt"
+            echo "reviewer_status=unconfigured" >> "$GITHUB_OUTPUT"
+            echo "exit_code=127" >> "$GITHUB_OUTPUT"
+            echo "::warning::No SECURITY_AUDIT_AGENT_CMD configured; gate.cjs will mark diff review incomplete (fail-closed)."
+            exit 0
+          fi
+
+          echo "reviewer_status=configured" >> "$GITHUB_OUTPUT"
           set +e
-          timeout "$REVIEW_TIMEOUT" node scripts/security-audit/gemini-reviewer.mjs \
-            --repo . --mode diff \
+          timeout -k 30 "$REVIEW_TIMEOUT" sh -c "$SECURITY_AUDIT_AGENT_CMD" \
             < "$OUT_DIR/packet.md" \
-            > "$OUT_DIR/review-output.json"
+            > "$OUT_DIR/review-output.txt"
           RC=$?
           set -e
           echo "exit_code=$RC" >> "$GITHUB_OUTPUT"
           if [ "$RC" -ne 0 ]; then
-            : > "$OUT_DIR/review-output.json"
-            echo "::warning::Gemini diff reviewer failed (exit $RC); gate will mark review incomplete."
+            : > "$OUT_DIR/review-output.txt"
+            echo "::warning::Diff reviewer agent exited with status $RC; gate will fail closed."
           fi
 
       # Do NOT pass --github-annotations on this public repository.
-      - name: Evaluate review with official Cloudflare gate
+      - name: Evaluate review with vendored Cloudflare gate
         id: gate
         if: steps.packet.outputs.status == '0'
         env:
           OUT_DIR: ${{ runner.temp }}/diff-review
         run: |
           set +e
-          node "$GITHUB_WORKSPACE/skill/skills/security-audit/diff-review/gate.cjs" \
-            --input "$OUT_DIR/review-output.json" \
+          node "$SKILL_DIR/diff-review/gate.cjs" \
+            --input "$OUT_DIR/review-output.txt" \
             --meta "$OUT_DIR/meta.json" \
             --repo . \
             --fail-on "$FAIL_ON" \
@@ -226,6 +236,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           HAS_BASELINE: ${{ steps.baseline.outputs.found }}
           PKT_STATUS: ${{ steps.packet.outputs.status }}
+          REVIEWER_STATUS: ${{ steps.review.outputs.reviewer_status || '' }}
           REVIEW_RC: ${{ steps.review.outputs.exit_code || '' }}
           GATE_STATUS: ${{ steps.gate.outputs.status || '' }}
         run: |
@@ -238,6 +249,8 @@ jobs:
           if [ "$PKT_STATUS" = "10" ]; then
             EXEC_STATUS="success_no_new_findings"
             COMPLETE="true"
+          elif [ "$REVIEWER_STATUS" = "unconfigured" ]; then
+            EXEC_STATUS="reviewer_unconfigured"
           elif [ "$GATE_STATUS" = "0" ]; then
             COMPLETE="true"
             COUNT="$(node -e '
@@ -256,7 +269,7 @@ jobs:
             COMPLETE="true"
             EXEC_STATUS="success_findings_detected"
           elif [ -n "$REVIEW_RC" ] && [ "$REVIEW_RC" != "0" ]; then
-            EXEC_STATUS="gemini_api_failure"
+            EXEC_STATUS="agent_failure"
           elif [ "$GATE_STATUS" = "4" ]; then
             EXEC_STATUS="partial"
           else
@@ -273,7 +286,7 @@ jobs:
               baseSha: process.env.BASE_SHA,
               headSha: process.env.HEAD_SHA,
               failOn: process.env.FAIL_ON,
-              model: process.env.GEMINI_MODEL,
+              model: process.env.SECURITY_AUDIT_MODEL,
               runId: process.env.RUN_ID,
               startedAt: process.env.STARTED_AT,
               completedAt: process.argv[2],
@@ -330,6 +343,7 @@ jobs:
           BASE_SHA: ${{ steps.verify.outputs.base_sha }}
           HEAD_SHA: ${{ steps.verify.outputs.head_sha }}
           GATE_STATUS: ${{ steps.gate.outputs.status }}
+          HAS_BASELINE: ${{ steps.baseline.outputs.found }}
         run: |
           FINAL_STATUS="$EXEC_STATUS"
           if [ "$VERIFY_STATUS" != "ok" ]; then
@@ -346,9 +360,11 @@ jobs:
             echo "## Security Diff Review Summary"
             echo "- Execution status: \`$FINAL_STATUS\`"
             echo "- Comparison: \`${BASE_SHA:-unknown}\` → \`${HEAD_SHA:-unknown}\`"
+            echo "- Vendored skill SHA: \`$SKILL_REF\`"
+            echo "- Baseline used: \`${HAS_BASELINE:-false}\`"
             echo "- Blocking threshold: \`$FAIL_ON\` (gate exit: \`${GATE_STATUS:-n/a}\`)"
             echo "- Detailed findings & SARIF: stored exclusively in the private security reports repository."
-            echo "- Note: Static AI-assisted review only; does not execute repository code."
+            echo "- Note: Static review only; missing baseline or unconfigured agent runner is never treated as clean."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Enforce fail-closed diff gate

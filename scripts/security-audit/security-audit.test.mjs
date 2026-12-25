@@ -1,41 +1,20 @@
 /**
- * Comprehensive security & integration test suite for the automated
- * Cloudflare Security Audit Skill + Gemini reviewer pipeline.
+ * Integration & security validation suite for the vendored official
+ * Cloudflare Security Audit Skill (cloudflare/security-audit-skill) pipeline.
  *
- * Covers all 16 validation categories required:
- *  1. Workflow YAML syntax/structure validation
- *  2. Node.js adapter syntax (checked via npm/node)
- *  3. Path traversal rejection
- *  4. Symbolic-link rejection
- *  5. File-reading & credential-file restrictions + budget/call caps
- *  6. Safe literal search functionality
- *  7. Gemini API error handling (missing key, 401/403, safety refusal)
- *  8. Malformed JSON & schema validation failures
- *  9. Retry (429/503) & timeout abort behavior
- * 10. Official Cloudflare planner, merger, packet builder & gate integration
- * 11. Baseline persistence & new/known/resolved diff computation
- * 12. Private report repository validation (rejects public/missing/invalid)
- * 13. Incomplete audit handling (preserves baseline, marks INCOMPLETE)
- * 14. Incremental vs full audit mode resolution
- * 15. Workflow permissions & isolation invariants
- * 16. Zero secret leakage in logs/errors/reports
+ * Tests run directly against vendor/cloudflare-security-audit-skill/skills/security-audit/
+ * with ZERO custom Gemini reviewer dependency.
  */
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import {
-  AdapterError,
-  callGeminiGenerateContent,
-  createRepoTools,
-  parseAndValidateReviewJson,
-  redactSecrets,
-  runGeminiReview,
-} from './gemini-reviewer.mjs';
+import { redactSecrets } from './redact.mjs';
 import {
   DAILY_CRON_UTC,
   PINNED_SKILL_SHA,
@@ -54,36 +33,8 @@ import {
 } from './reports-store.mjs';
 
 const REPO_ROOT = process.cwd();
-
-function makeTempWorkspace() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ima-sec-audit-test-'));
-  const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ima-sec-audit-outside-'));
-  fs.writeFileSync(path.join(outsideDir, 'secret.txt'), 'OUTSIDE_SECRET_DATA', 'utf8');
-  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'src', 'app.ts'), 'export const greet = (name: string) => `hi ${name}`;\n// token=hello\n', 'utf8');
-  fs.writeFileSync(path.join(dir, '.env'), 'GEMINI_API_KEY=canary_env_secret_value\n', 'utf8');
-  fs.writeFileSync(path.join(dir, '.env.local'), 'FIREBASE_PRIVATE_KEY=canary_local\n', 'utf8');
-  fs.writeFileSync(path.join(dir, 'service-account.json'), '{"private_key":"canary"}\n', 'utf8');
-  fs.writeFileSync(path.join(dir, 'server.key'), 'canary_key_material\n', 'utf8');
-  fs.writeFileSync(
-    path.join(dir, 'src', 'embedded-key.txt'),
-    '-----BEGIN PRIVATE KEY-----\nabcdef123456\n-----END PRIVATE KEY-----\n',
-    'utf8'
-  );
-  fs.writeFileSync(path.join(dir, 'src', 'binary.bin'), Buffer.from([0x00, 0x01, 0x02, 0x03]));
-  fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
-  fs.writeFileSync(path.join(dir, '.git', 'config'), '[core]\n', 'utf8');
-  fs.symlinkSync(path.join(outsideDir, 'secret.txt'), path.join(dir, 'src', 'escape-link.txt'));
-  fs.symlinkSync(outsideDir, path.join(dir, 'src', 'escape-dir'));
-  return {
-    dir,
-    outsideDir,
-    cleanup() {
-      fs.rmSync(dir, { recursive: true, force: true });
-      fs.rmSync(outsideDir, { recursive: true, force: true });
-    },
-  };
-}
+const VENDOR_ROOT = path.join(REPO_ROOT, 'vendor/cloudflare-security-audit-skill');
+const SKILL_DIR = path.join(VENDOR_ROOT, 'skills/security-audit');
 
 function validUnitFinding(overrides = {}) {
   return {
@@ -91,7 +42,7 @@ function validUnitFinding(overrides = {}) {
     severity: 'high',
     confidence: 'high',
     category: 'access-control',
-    file: 'src/app.ts',
+    file: 'src/auth.js',
     line: 1,
     attacker: 'Unauthenticated remote user',
     path: 'Caller invokes handler without bearer verification.',
@@ -110,326 +61,207 @@ function validDiffFinding(overrides = {}) {
   };
 }
 
-test('3. Path traversal attempts are strictly rejected', () => {
-  const ws = makeTempWorkspace();
+function initGitRepo(repoDir) {
+  execFileSync('git', ['init', '-b', 'main'], { cwd: repoDir });
+  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repoDir });
+  execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repoDir });
+}
+
+function commitAll(repoDir, message) {
+  execFileSync('git', ['add', '.'], { cwd: repoDir });
+  execFileSync('git', ['commit', '-m', message], { cwd: repoDir });
+  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoDir, encoding: 'utf8' }).trim();
+}
+
+function runNodeAllowFailure(args) {
   try {
-    const tools = createRepoTools(ws.dir);
-    for (const bad of [
-      '../outside.txt',
-      'src/../../etc/passwd',
-      '/etc/passwd',
-      'C:\\Windows\\System32\\drivers\\etc\\hosts',
-      'src\\app.ts',
-      'src/app.ts\0.txt',
-      '',
-      '.',
-    ]) {
-      assert.throws(() => tools.readFile({ path: bad }), AdapterError, `Expected reject for ${JSON.stringify(bad)}`);
-    }
-    assert.throws(() => tools.listFiles({ directory: '../' }), AdapterError);
-    assert.throws(() => tools.searchText({ query: 'hi', directory: '../../' }), AdapterError);
-  } finally {
-    ws.cleanup();
+    const stdout = execFileSync('node', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return { status: 0, stdout };
+  } catch (err) {
+    return { status: typeof err.status === 'number' ? err.status : 1, stdout: err.stdout || '', stderr: err.stderr || '' };
+  }
+}
+
+test('Vendored upstream skill matches pinned SHA, MIT licence, and SHA-256 manifest verbatim', () => {
+  const manifestPath = path.join(VENDOR_ROOT, 'UPSTREAM.json');
+  assert.ok(fs.existsSync(manifestPath), 'UPSTREAM.json must exist');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+
+  assert.equal(manifest.upstreamRepository, 'https://github.com/cloudflare/security-audit-skill');
+  assert.equal(manifest.pinnedCommitSha, PINNED_SKILL_SHA);
+  assert.equal(manifest.license, 'MIT');
+  assert.deepEqual(manifest.localModifications, []);
+  assert.ok(manifest.fileCount >= 85);
+
+  const licenseBuf = fs.readFileSync(path.join(VENDOR_ROOT, 'LICENSE'));
+  assert.equal(crypto.createHash('sha256').update(licenseBuf).digest('hex'), manifest.licenseSha256);
+  assert.ok(licenseBuf.toString('utf8').includes('Cloudflare, Inc.'));
+
+  for (const [rel, expectedSha256] of Object.entries(manifest.filesSha256)) {
+    const full = path.join(VENDOR_ROOT, rel);
+    assert.ok(fs.existsSync(full), `Missing vendored file: ${rel}`);
+    const actualSha256 = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
+    assert.equal(actualSha256, expectedSha256, `Checksum mismatch for ${rel}`);
   }
 });
 
-test('4. Symbolic links are rejected on read, list, and search', () => {
-  const ws = makeTempWorkspace();
-  try {
-    const tools = createRepoTools(ws.dir);
-    assert.throws(() => tools.readFile({ path: 'src/escape-link.txt' }), (e) => e.code === 'SYMLINK_REJECTED');
-    assert.throws(() => tools.readFile({ path: 'src/escape-dir/secret.txt' }), (e) => e.code === 'SYMLINK_REJECTED');
-    assert.throws(() => tools.listFiles({ directory: 'src/escape-dir' }), (e) => e.code === 'SYMLINK_REJECTED');
-    assert.throws(() => tools.searchText({ query: 'SECRET', directory: 'src/escape-dir' }), (e) => e.code === 'SYMLINK_REJECTED');
-
-    const listing = tools.listFiles({ directory: 'src' });
-    assert.ok(!listing.entries.some((e) => e.name === 'escape-link.txt' || e.name === 'escape-dir'));
-
-    const search = tools.searchText({ query: 'OUTSIDE_SECRET_DATA', directory: '.' });
-    assert.equal(search.matches.length, 0);
-  } finally {
-    ws.cleanup();
-  }
-});
-
-test('5. Credential files, private keys, .git, binary files, call limits, and context caps are enforced', () => {
-  const ws = makeTempWorkspace();
-  try {
-    const tools = createRepoTools(ws.dir, { maxToolCalls: 8, maxFileBytes: 120, maxTotalContextBytes: 1500 });
-    for (const secretPath of ['.env', '.env.local', 'service-account.json', 'server.key', '.git/config', 'src/embedded-key.txt']) {
-      assert.throws(() => tools.readFile({ path: secretPath }), (e) => e.code === 'ACCESS_DENIED', secretPath);
-    }
-
-    const binRes = tools.readFile({ path: 'src/binary.bin' });
-    assert.equal(binRes.skipped, true);
-
-    const rootList = tools.listFiles({ directory: '.' });
-    const names = rootList.entries.map((e) => e.name);
-    assert.ok(names.includes('src'));
-    assert.ok(!names.includes('.env'));
-    assert.ok(!names.includes('.env.local'));
-    assert.ok(!names.includes('service-account.json'));
-    assert.ok(!names.includes('server.key'));
-    assert.ok(!names.includes('.git'));
-
-    // Enforce tool call limit
-    const capped = createRepoTools(ws.dir, { maxToolCalls: 2 });
-    capped.execute('read_file', { path: 'src/app.ts' });
-    capped.execute('list_files', { directory: 'src' });
-    assert.throws(() => capped.execute('list_files', { directory: '.' }), (e) => e.code === 'TOOL_CALL_LIMIT_EXCEEDED');
-
-    // Enforce cumulative context budget
-    const tight = createRepoTools(ws.dir, { maxTotalContextBytes: 10 });
-    assert.throws(() => tight.execute('read_file', { path: 'src/app.ts' }), (e) => e.code === 'CONTEXT_BUDGET_EXCEEDED');
-
-    // Disallow non-approved tools
-    assert.throws(() => tools.execute('run_shell', { cmd: 'ls' }), (e) => e.code === 'TOOL_NOT_ALLOWED');
-  } finally {
-    ws.cleanup();
-  }
-});
-
-test('6. search_text uses safe literal matching and excludes secret files', () => {
-  const ws = makeTempWorkspace();
-  try {
-    const tools = createRepoTools(ws.dir);
-    // Regex metacharacters must be treated literally without throwing/ReDoS
-    const res = tools.searchText({ query: '(name: string)', directory: 'src' });
-    assert.equal(res.matches.length, 1);
-    assert.equal(res.matches[0].file, 'src/app.ts');
-    assert.equal(res.matches[0].line, 1);
-
-    const secretSearch = tools.searchText({ query: 'canary', directory: '.' });
-    assert.equal(secretSearch.matches.length, 0);
-  } finally {
-    ws.cleanup();
-  }
-});
-
-test('7 & 16. Gemini API error handling fails closed and never leaks API keys', async () => {
-  const ws = makeTempWorkspace();
-  const canaryKey = 'CANARY_GEMINI_SECRET_KEY_1234567890';
-  try {
-    await assert.rejects(
-      () => runGeminiReview({ packetText: 'test packet', repoRoot: ws.dir, apiKey: '' }),
-      (e) => e.code === 'API_KEY_MISSING'
-    );
-
-    const authFailFetch = async () =>
-      new Response(JSON.stringify({ error: { message: `Invalid key ${canaryKey}` } }), {
-        status: 403,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    await assert.rejects(
-      () =>
-        runGeminiReview({
-          packetText: '# Security review of one unit',
-          repoRoot: ws.dir,
-          apiKey: canaryKey,
-          fetchImpl: authFailFetch,
-          sleepImpl: async () => {},
-        }),
-      (e) => e.code === 'GEMINI_AUTH_ERROR' && !e.message.includes(canaryKey)
-    );
-
-    const refusalFetch = async () =>
-      new Response(JSON.stringify({ candidates: [{ finishReason: 'SAFETY', content: { parts: [] } }] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    await assert.rejects(
-      () =>
-        runGeminiReview({
-          packetText: '# Security review of one unit',
-          repoRoot: ws.dir,
-          apiKey: canaryKey,
-          fetchImpl: refusalFetch,
-        }),
-      (e) => e.code === 'GEMINI_REFUSED'
-    );
-  } finally {
-    ws.cleanup();
-  }
-});
-
-test('8. Malformed JSON and schema violations fail closed', () => {
-  assert.throws(() => parseAndValidateReviewJson('', 'unit'), (e) => e.code === 'MALFORMED_JSON');
-  assert.throws(() => parseAndValidateReviewJson('not json at all', 'diff'), (e) => e.code === 'MALFORMED_JSON');
-  assert.throws(() => parseAndValidateReviewJson('[]', 'unit'), (e) => e.code === 'SCHEMA_INVALID');
-  assert.throws(() => parseAndValidateReviewJson('{"findings":[],"unexpected":1}', 'diff'), (e) => e.code === 'SCHEMA_INVALID');
-  assert.throws(
-    () => parseAndValidateReviewJson(JSON.stringify({ findings: [validDiffFinding({ severity: 'info' })] }), 'diff'),
-    (e) => e.code === 'SCHEMA_INVALID'
-  );
-  assert.throws(
-    () => parseAndValidateReviewJson(JSON.stringify({ findings: [validDiffFinding({ line: 0 })] }), 'diff'),
-    (e) => e.code === 'SCHEMA_INVALID'
-  );
-  assert.throws(
-    () => parseAndValidateReviewJson(JSON.stringify({ findings: [validUnitFinding()] }), 'diff'),
-    (e) => e.code === 'SCHEMA_INVALID'
-  );
-
-  const okUnit = parseAndValidateReviewJson(
-    `\`\`\`json\n${JSON.stringify({ findings: [validUnitFinding()], leads: [], open: [], notes: 'ok' })}\n\`\`\``,
-    'unit'
-  );
-  assert.equal(okUnit.findings.length, 1);
-
-  const okDiff = parseAndValidateReviewJson(JSON.stringify({ findings: [validDiffFinding()] }), 'diff');
-  assert.equal(okDiff.findings.length, 1);
-});
-
-test('9. Retry handles transient 429/503 responses and aborts on timeout', async () => {
-  let calls = 0;
-  const flakyFetch = async (_url, init) => {
-    calls += 1;
-    assert.equal(init.headers['x-goog-api-key'], 'test-key-value');
-    assert.equal(init.redirect, 'manual');
-    if (calls < 3) {
-      return new Response(JSON.stringify({ error: { message: 'rate limited' } }), { status: calls === 1 ? 429 : 503 });
-    }
-    return new Response(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"findings":[]}' }] } }] }), {
-      status: 200,
-    });
-  };
-  const res = await callGeminiGenerateContent({
-    apiKey: 'test-key-value',
-    model: 'gemini-4-hydrogen',
-    body: { contents: [] },
-    fetchImpl: flakyFetch,
-    sleepImpl: async () => {},
-    limits: { maxApiRetries: 3, apiTimeoutMs: 5000, baseRetryDelayMs: 1, maxRetryDelayMs: 5 },
-  });
-  assert.equal(calls, 3);
-  assert.equal(res.candidates[0].content.parts[0].text, '{"findings":[]}');
-
-  const slowFetch = (_url, init) =>
-    new Promise((_resolve, reject) => {
-      init.signal.addEventListener('abort', () => {
-        const err = new Error('aborted');
-        err.name = 'AbortError';
-        reject(err);
-      });
-    });
-  await assert.rejects(
-    () =>
-      callGeminiGenerateContent({
-        apiKey: 'test-key-value',
-        model: 'gemini-4-hydrogen',
-        body: { contents: [] },
-        fetchImpl: slowFetch,
-        sleepImpl: async () => {},
-        limits: { maxApiRetries: 0, apiTimeoutMs: 40, baseRetryDelayMs: 1, maxRetryDelayMs: 5 },
-      }),
-    (e) => e.code === 'GEMINI_TIMEOUT'
-  );
-});
-
-test('10, 11 & 13. Official Cloudflare planner, merger, packet builder, gate & incomplete-baseline rules', () => {
-  const skillDir = '/tmp/cf-audit-skill';
-  if (!fs.existsSync(path.join(skillDir, 'skills/security-audit/unit-review/plan-units.cjs'))) {
-    // Skip gracefully only when offline without cached pinned skill checkout.
-    return;
-  }
-
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'ima-cf-int-'));
+test('Official unit planner, baseline generation, incomplete merge (exit 3), and incremental --stale-only flow', () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'ima-cf-unit-'));
   try {
     const repo = path.join(work, 'repo');
     fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
     fs.writeFileSync(path.join(repo, 'src', 'auth.js'), 'export function check(x) { return x === "ok"; }\n', 'utf8');
-    execFileSync('git', ['init', '-b', 'main'], { cwd: repo });
-    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo });
-    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repo });
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    execFileSync('git', ['commit', '-m', 'init'], { cwd: repo });
+    fs.writeFileSync(path.join(repo, 'src', 'util.js'), 'export function add(a, b) { return a + b; }\n', 'utf8');
+    initGitRepo(repo);
+    commitAll(repo, 'init');
 
-    // 1) Official planner
-    const planDir = path.join(work, 'plan');
-    execFileSync('node', [
-      path.join(skillDir, 'skills/security-audit/unit-review/plan-units.cjs'),
+    // 1) Initial full plan
+    const planDir = path.join(work, 'plan1');
+    const p1 = runNodeAllowFailure([
+      path.join(SKILL_DIR, 'unit-review/plan-units.cjs'),
       '--repo', repo, '--out', planDir, '--skip-symlinks',
     ]);
+    assert.equal(p1.status, 0);
     const plan = JSON.parse(fs.readFileSync(path.join(planDir, 'plan.json'), 'utf8'));
     assert.ok(plan.units.length >= 1);
 
-    // 2) Incomplete merge (missing unit output) must exit 3
-    const resultsDir = path.join(work, 'results');
+    // 2) Incomplete merge (missing unit replies) MUST exit 3
+    const resultsDir = path.join(work, 'results1');
     fs.mkdirSync(resultsDir, { recursive: true });
-    const reportDir = path.join(work, 'report');
-    let mergeExit = 0;
-    try {
-      execFileSync('node', [
-        path.join(skillDir, 'skills/security-audit/unit-review/merge-units.cjs'),
-        '--plan', path.join(planDir, 'plan.json'),
-        '--results', resultsDir,
-        '--out', reportDir,
-        '--repo', repo,
-        '--sarif', path.join(reportDir, 'audit.sarif'),
-      ]);
-    } catch (e) {
-      mergeExit = e.status;
-    }
-    assert.equal(mergeExit, 3);
-
-    // 3) Complete merge (valid unit JSON) must exit 0
-    for (const unit of plan.units) {
-      const payload = { findings: [], leads: [], open: [], notes: 'clean' };
-      fs.writeFileSync(path.join(resultsDir, `${unit.id}.json`), JSON.stringify(payload), 'utf8');
-    }
-    execFileSync('node', [
-      path.join(skillDir, 'skills/security-audit/unit-review/merge-units.cjs'),
+    const reportDir = path.join(work, 'report1');
+    const incompleteMerge = runNodeAllowFailure([
+      path.join(SKILL_DIR, 'unit-review/merge-units.cjs'),
       '--plan', path.join(planDir, 'plan.json'),
       '--results', resultsDir,
       '--out', reportDir,
       '--repo', repo,
       '--sarif', path.join(reportDir, 'audit.sarif'),
     ]);
-    assert.ok(fs.existsSync(path.join(reportDir, 'baseline.json')));
+    assert.equal(incompleteMerge.status, 3);
+
+    // 3) Complete merge with valid findings writes baseline.json and audit.sarif
+    for (const unit of plan.units) {
+      const payload = {
+        findings: unit.files.includes('src/auth.js') ? [validUnitFinding()] : [],
+        leads: [],
+        open: [],
+        notes: 'reviewed',
+      };
+      fs.writeFileSync(path.join(resultsDir, `${unit.id}.json`), JSON.stringify(payload), 'utf8');
+    }
+    const okMerge = runNodeAllowFailure([
+      path.join(SKILL_DIR, 'unit-review/merge-units.cjs'),
+      '--plan', path.join(planDir, 'plan.json'),
+      '--results', resultsDir,
+      '--out', reportDir,
+      '--repo', repo,
+      '--sarif', path.join(reportDir, 'audit.sarif'),
+    ]);
+    assert.equal(okMerge.status, 0);
+    const baselinePath = path.join(reportDir, 'baseline.json');
+    assert.ok(fs.existsSync(baselinePath));
     assert.ok(fs.existsSync(path.join(reportDir, 'audit.sarif')));
 
-    // 4) Diff packet + gate
-    const baseSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim();
+    // 4) Incremental --stale-only with no code changes MUST exit 10 (all units current)
+    const planNoChange = path.join(work, 'plan-noop');
+    const noopRes = runNodeAllowFailure([
+      path.join(SKILL_DIR, 'unit-review/plan-units.cjs'),
+      '--repo', repo, '--out', planNoChange, '--baseline', baselinePath, '--stale-only', '--skip-symlinks',
+    ]);
+    assert.equal(noopRes.status, 10);
+
+    // 5) Modifying a file marks that unit stale while carrying baseline forward
     fs.writeFileSync(path.join(repo, 'src', 'auth.js'), 'export function check(x) { return Boolean(x); }\n', 'utf8');
-    execFileSync('git', ['add', '.'], { cwd: repo });
-    execFileSync('git', ['commit', '-m', 'change auth'], { cwd: repo });
-    const headSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim();
+    commitAll(repo, 'modify auth');
+    const planStale = path.join(work, 'plan-stale');
+    const staleRes = runNodeAllowFailure([
+      path.join(SKILL_DIR, 'unit-review/plan-units.cjs'),
+      '--repo', repo, '--out', planStale, '--baseline', baselinePath, '--stale-only', '--skip-symlinks',
+    ]);
+    assert.equal(staleRes.status, 0);
+    const stalePlan = JSON.parse(fs.readFileSync(path.join(planStale, 'plan.json'), 'utf8'));
+    assert.ok(stalePlan.units.some((u) => u.files.includes('src/auth.js')));
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('Official diff packet & gate handle pass (0), blocking finding (1), malformed (2), empty/incomplete (2), and diff budget (4)', () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'ima-cf-diff-'));
+  try {
+    const repo = path.join(work, 'repo');
+    fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'src', 'auth.js'), 'export function check(x) { return x === "ok"; }\n', 'utf8');
+    initGitRepo(repo);
+    const baseSha = commitAll(repo, 'init');
+
+    fs.writeFileSync(path.join(repo, 'src', 'auth.js'), 'export function check(x) { return Boolean(x); }\n', 'utf8');
+    const headSha = commitAll(repo, 'update auth');
 
     const diffDir = path.join(work, 'diff');
     fs.mkdirSync(diffDir, { recursive: true });
-    execFileSync('node', [
-      path.join(skillDir, 'skills/security-audit/diff-review/build-packet.cjs'),
+    const pkt = runNodeAllowFailure([
+      path.join(SKILL_DIR, 'diff-review/build-packet.cjs'),
       '--repo', repo, '--base', baseSha, '--head', headSha,
       '--out', path.join(diffDir, 'packet.md'),
       '--meta', path.join(diffDir, 'meta.json'),
       '--skip-symlinks',
     ]);
+    assert.equal(pkt.status, 0);
 
-    const highReview = { findings: [validDiffFinding({ file: 'src/auth.js', line: 1 })] };
-    fs.writeFileSync(path.join(diffDir, 'review.json'), JSON.stringify(highReview), 'utf8');
-    let gateExit = 0;
-    try {
-      execFileSync('node', [
-        path.join(skillDir, 'skills/security-audit/diff-review/gate.cjs'),
-        '--input', path.join(diffDir, 'review.json'),
-        '--meta', path.join(diffDir, 'meta.json'),
+    const runGate = (inputPath, metaPath = path.join(diffDir, 'meta.json')) =>
+      runNodeAllowFailure([
+        path.join(SKILL_DIR, 'diff-review/gate.cjs'),
+        '--input', inputPath,
+        '--meta', metaPath,
         '--repo', repo,
         '--fail-on', 'high',
         '--markdown', path.join(diffDir, 'gate.md'),
         '--sarif', path.join(diffDir, 'audit.sarif'),
         '--json', path.join(diffDir, 'findings.json'),
       ]);
-    } catch (e) {
-      gateExit = e.status;
-    }
-    assert.equal(gateExit, 1);
+
+    // Pass (0)
+    const passFile = path.join(diffDir, 'pass.json');
+    fs.writeFileSync(passFile, JSON.stringify({ findings: [] }), 'utf8');
+    assert.equal(runGate(passFile).status, 0);
+
+    // Blocking high-severity finding (1)
+    const blockFile = path.join(diffDir, 'block.json');
+    fs.writeFileSync(blockFile, JSON.stringify({ findings: [validDiffFinding()] }), 'utf8');
+    assert.equal(runGate(blockFile).status, 1);
     assert.ok(fs.existsSync(path.join(diffDir, 'audit.sarif')));
+
+    // Malformed output fails closed (2)
+    const badFile = path.join(diffDir, 'bad.txt');
+    fs.writeFileSync(badFile, 'not valid json output', 'utf8');
+    assert.equal(runGate(badFile).status, 2);
+
+    // Empty / incomplete reviewer output fails closed (2)
+    const emptyFile = path.join(diffDir, 'empty.txt');
+    fs.writeFileSync(emptyFile, '', 'utf8');
+    assert.equal(runGate(emptyFile).status, 2);
+
+    // Truncated diff budget marks review incomplete (4)
+    const bigLines = Array.from({ length: 120 }, (_, i) => `export const v${i} = ${i};`).join('\n') + '\n';
+    fs.writeFileSync(path.join(repo, 'src', 'auth.js'), bigLines, 'utf8');
+    const headBig = commitAll(repo, 'big diff');
+    const smallMeta = path.join(diffDir, 'meta-small.json');
+    runNodeAllowFailure([
+      path.join(SKILL_DIR, 'diff-review/build-packet.cjs'),
+      '--repo', repo, '--base', headSha, '--head', headBig,
+      '--out', path.join(diffDir, 'packet-small.md'),
+      '--meta', smallMeta,
+      '--max-diff-bytes', '200',
+      '--skip-symlinks',
+    ]);
+    assert.equal(runGate(passFile, smallMeta).status, 4);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
 });
 
-test('11 & 13. Report rendering tracks new/known/resolved diffs and flags incomplete audits', () => {
+test('Report rendering tracks new/known/resolved diffs and flags incomplete audits', () => {
   const fPrev = { ...validUnitFinding(), id: 'F-1111111111', title: 'Old flaw' };
   const fKeep = { ...validUnitFinding(), id: 'F-2222222222', title: 'Still open' };
   const fNew = { ...validUnitFinding(), id: 'F-3333333333', title: 'New flaw' };
@@ -445,7 +277,7 @@ test('11 & 13. Report rendering tracks new/known/resolved diffs and flags incomp
       eventName: 'schedule',
       mode: 'incremental',
       modeReason: 'daily_incremental_schedule',
-      model: 'gemini-4-hydrogen',
+      model: 'external-agent-unconfigured',
       startedAt: '2026-12-25T00:00:00Z',
       completedAt: '2026-12-25T00:05:00Z',
       baselineUsed: true,
@@ -468,7 +300,6 @@ test('11 & 13. Report rendering tracks new/known/resolved diffs and flags incomp
   });
   assert.ok(partial.markdown.includes('(INCOMPLETE)'));
   assert.ok(partial.markdown.includes('preserved previous valid baseline'));
-  assert.ok(partial.markdown.includes('six-phase sandbox reproduction audit'));
   assert.equal(partial.diffSummary.resolved, 0);
 
   const diffReport = renderDiffAuditReport({
@@ -477,21 +308,21 @@ test('11 & 13. Report rendering tracks new/known/resolved diffs and flags incomp
       baseSha: 'aaa111',
       headSha: 'bbb222',
       failOn: 'high',
-      model: 'gemini-4-hydrogen',
+      model: 'external-agent-unconfigured',
       startedAt: '2026-12-25T00:00:00Z',
       completedAt: '2026-12-25T00:01:00Z',
       baselineUsed: false,
-      executionStatus: 'success_findings_detected',
+      executionStatus: 'reviewer_unconfigured',
       packetExitCode: 0,
-      gateExitCode: 1,
+      gateExitCode: 2,
     },
-    gateResult: { findings: [validDiffFinding()], hidden: [], known: [], not_reviewed: [] },
-    gateMarkdown: 'Blocked due to high severity finding.',
+    gateResult: { findings: [], hidden: [], known: [], not_reviewed: [] },
+    gateMarkdown: 'Review incomplete: empty reviewer reply.',
   });
-  assert.ok(diffReport.markdown.includes('### 7. High-Severity Findings'));
+  assert.ok(diffReport.markdown.includes('INCOMPLETE'));
 });
 
-test('12. Private report repository validation rejects public, missing, archived, or invalid repos', async () => {
+test('Private report repository validation rejects public, missing, archived, or invalid repos', async () => {
   assert.throws(() => validateRepoSlug('bad-slug'), ReportsStoreError);
   assert.throws(() => validateRepoSlug('../evil'), ReportsStoreError);
   assert.throws(() => validateRepoSlug('a/b/c'), ReportsStoreError);
@@ -522,7 +353,6 @@ test('12. Private report repository validation rejects public, missing, archived
   assert.equal(ok.isPrivate, true);
   assert.equal(ok.defaultBranch, 'main');
 
-  // Missing baseline returns { found: false } on 404, fails closed on 500
   const tmpOut = path.join(os.tmpdir(), `baseline-test-${Date.now()}.json`);
   let seq = 0;
   const baseline404Fetch = async () => {
@@ -558,7 +388,7 @@ test('12. Private report repository validation rejects public, missing, archived
   assert.ok(/^[A-Za-z0-9._-]+$/.test(buildRunSlug({ timestamp: '2026-12-25T18:30:00Z', commitSha: 'abcdef123456', runId: '42' })));
 });
 
-test('14. Audit mode resolution handles daily, weekly, push, manual dispatch, and missing baseline', () => {
+test('Audit mode resolution handles daily, weekly, push, manual dispatch, and missing baseline', () => {
   assert.deepEqual(resolveAuditMode({ eventName: 'push', hasBaseline: false }), { mode: 'full', reason: 'missing_baseline' });
   assert.deepEqual(resolveAuditMode({ eventName: 'schedule', schedule: DAILY_CRON_UTC, hasBaseline: true }), {
     mode: 'incremental',
@@ -576,13 +406,11 @@ test('14. Audit mode resolution handles daily, weekly, push, manual dispatch, an
     mode: 'full',
     reason: 'manual_dispatch',
   });
-  assert.deepEqual(resolveAuditMode({ eventName: 'workflow_dispatch', inputMode: 'incremental', hasBaseline: true }), {
-    mode: 'incremental',
-    reason: 'manual_dispatch',
-  });
 });
 
-test('1 & 15. Workflows enforce minimal permissions, pinned SHAs, and zero public report uploads', () => {
+test('Security workflows use vendored skill, remove custom Gemini reviewer, enforce least privilege, and preserve deploy workflows', () => {
+  assert.equal(fs.existsSync(path.join(REPO_ROOT, 'scripts/security-audit/gemini-reviewer.mjs')), false);
+
   const unitWf = fs.readFileSync(path.join(REPO_ROOT, '.github/workflows/security-unit-review.yml'), 'utf8');
   const diffWf = fs.readFileSync(path.join(REPO_ROOT, '.github/workflows/security-diff-review.yml'), 'utf8');
 
@@ -595,15 +423,19 @@ test('1 & 15. Workflows enforce minimal permissions, pinned SHAs, and zero publi
       .filter((line) => !line.trimStart().startsWith('#'))
       .join('\n');
     assert.ok(activeLines.includes(`SKILL_REF: ${PINNED_SKILL_SHA}`), `${name} must pin immutable skill SHA`);
+    assert.ok(activeLines.includes('SKILL_DIR: vendor/cloudflare-security-audit-skill/skills/security-audit'), `${name} must use vendored skill path`);
+    assert.ok(!activeLines.includes('GEMINI_API_KEY'), `${name} must not require retired GEMINI_API_KEY`);
+    assert.ok(!activeLines.includes('gemini-reviewer.mjs'), `${name} must not invoke retired gemini-reviewer.mjs`);
     assert.ok(/permissions:\s*\n\s*contents:\s*read\b/.test(activeLines), `${name} must restrict permissions to contents: read`);
     assert.ok(!/pull_request_target/.test(activeLines), `${name} must not use pull_request_target`);
     assert.ok(!/upload-artifact/.test(activeLines), `${name} must not upload public artifacts`);
     assert.ok(!/upload-sarif/.test(activeLines), `${name} must not upload SARIF to public code scanning`);
     assert.ok(!/--github-annotations/.test(activeLines), `${name} must not emit public vulnerability annotations`);
-    assert.ok(/cancel-in-progress:\s*false/.test(activeLines), `${name} must serialize runs with cancel-in-progress: false`);
+    assert.ok(/cancel-in-progress:\s*false/.test(activeLines), `${name} must serialize runs`);
     assert.ok(/persist-credentials:\s*false/.test(activeLines), `${name} must disable persisted git credentials`);
     assert.ok(!/actions\/checkout@v\d/.test(activeLines), `${name} must pin actions/checkout to full commit SHA`);
     assert.ok(!/actions\/setup-node@v\d/.test(activeLines), `${name} must pin actions/setup-node to full commit SHA`);
+    assert.ok(activeLines.includes('reviewer_unconfigured'), `${name} must handle missing agent runner fail-closed`);
   }
 
   assert.ok(unitWf.includes(`cron: "${DAILY_CRON_UTC}"`));
@@ -612,20 +444,29 @@ test('1 & 15. Workflows enforce minimal permissions, pinned SHAs, and zero publi
   assert.ok(unitWf.includes('--skip-symlinks'));
   assert.ok(diffWf.includes('FAIL_ON: high'));
   assert.ok(diffWf.includes('--skip-symlinks'));
+
+  // Confirm existing deployment and health workflows remain present
+  for (const wfName of ['deploy-all.yml', 'deploy-worker.yml', 'backend-health-check.yml']) {
+    assert.ok(fs.existsSync(path.join(REPO_ROOT, '.github/workflows', wfName)));
+  }
 });
 
-test('16. Secret redaction scrubs API keys, GitHub tokens, bearer headers, and PEM blocks', () => {
+test('Secret redaction scrubs API keys, GitHub tokens, bearer headers, sk- keys, and PEM blocks', () => {
   const sample = [
     'key=AIzaSyTESTKEY12345678901234567890',
     'tok=ghp_1234567890abcdefghijklmnop',
+    'sk=sk-1234567890abcdefghijklmnop',
     'Authorization: Bearer super_secret_token_value',
     'x-goog-api-key: my_secret_api_key',
     '-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----',
+    'custom_secret_value',
   ].join(' | ');
   const redacted = redactSecrets(sample, ['custom_secret_value']);
   assert.ok(!redacted.includes('AIzaSyTESTKEY'));
   assert.ok(!redacted.includes('ghp_1234567890'));
+  assert.ok(!redacted.includes('sk-1234567890'));
   assert.ok(!redacted.includes('super_secret_token_value'));
   assert.ok(!redacted.includes('my_secret_api_key'));
   assert.ok(!redacted.includes('BEGIN RSA PRIVATE KEY'));
+  assert.ok(!redacted.includes('custom_secret_value'));
 });

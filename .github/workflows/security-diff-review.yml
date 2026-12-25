@@ -1,0 +1,376 @@
+name: Security Diff Review (Cloudflare Skill + Gemini)
+
+# Runs strictly on pushes to the default branch.
+# Never uses pull_request_target and never exposes secrets to forked PR workflows.
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: "Base commit SHA or git ref to compare from"
+        required: false
+        type: string
+        default: ""
+      head_ref:
+        description: "Head commit SHA or git ref to compare to"
+        required: false
+        type: string
+        default: "HEAD"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-diff-review
+  cancel-in-progress: false
+
+env:
+  SKILL_REPO: cloudflare/security-audit-skill
+  # Immutable full commit SHA of cloudflare/security-audit-skill (2026-12-17)
+  SKILL_REF: ff8913ca900023b4b50b7d0db54fb9c321d7d29f
+  FAIL_ON: high
+  MAX_DIFF_BYTES: "160000"
+  REVIEW_TIMEOUT: "600"
+  GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-4-hydrogen' }}
+  SECURITY_REPORTS_REPO: ${{ vars.SECURITY_REPORTS_REPO || 'Devu-shah/IMA-MSN-SECURITY-REPORTS' }}
+
+jobs:
+  diff_review:
+    name: Automated Diff Security Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: repo
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: repo
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout pinned Cloudflare Security Audit Skill
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.SKILL_REPO }}
+          ref: ${{ env.SKILL_REF }}
+          path: skill
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Verify required configuration and private report repository
+        id: verify
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SECURITY_REPORTS_TOKEN: ${{ secrets.SECURITY_REPORTS_TOKEN }}
+          EVENT_BEFORE: ${{ github.event.before }}
+          EVENT_SHA: ${{ github.sha }}
+          INPUT_BASE: ${{ inputs.base_ref }}
+          INPUT_HEAD: ${{ inputs.head_ref }}
+        run: |
+          STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "started_at=$STARTED_AT" >> "$GITHUB_OUTPUT"
+
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "status=gemini_api_failure" >> "$GITHUB_OUTPUT"
+            echo "::error::Missing required GitHub secret GEMINI_API_KEY."
+            exit 1
+          fi
+          if [ -z "$SECURITY_REPORTS_TOKEN" ]; then
+            echo "status=report_storage_failure" >> "$GITHUB_OUTPUT"
+            echo "::error::Missing required GitHub secret SECURITY_REPORTS_TOKEN."
+            exit 1
+          fi
+
+          if ! node scripts/security-audit/reports-store.mjs verify > /dev/null; then
+            echo "status=report_storage_failure" >> "$GITHUB_OUTPUT"
+            echo "::error::Private report repository verification failed. Confirm it exists, is private, and token has write access."
+            exit 1
+          fi
+
+          HEAD_REF="${INPUT_HEAD:-$EVENT_SHA}"
+          HEAD_SHA="$(git rev-parse --verify "${HEAD_REF}^{commit}")"
+          BASE_RAW="${INPUT_BASE:-$EVENT_BEFORE}"
+          if [ -z "$BASE_RAW" ] || [ "$BASE_RAW" = "0000000000000000000000000000000000000000" ]; then
+            BASE_SHA="$(git rev-parse --verify "${HEAD_SHA}~1^{commit}" 2>/dev/null || echo "")"
+          else
+            BASE_SHA="$(git rev-parse --verify "${BASE_RAW}^{commit}" 2>/dev/null || echo "")"
+          fi
+
+          if [ -z "$BASE_SHA" ]; then
+            echo "status=no_base_commit" >> "$GITHUB_OUTPUT"
+            echo "::error::Unable to determine a valid base commit for diff review."
+            exit 1
+          fi
+
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "status=ok" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch latest valid unit-review baseline (optional context)
+        id: baseline
+        env:
+          SECURITY_REPORTS_TOKEN: ${{ secrets.SECURITY_REPORTS_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/baseline"
+          set +e
+          FETCH_JSON="$(node scripts/security-audit/reports-store.mjs fetch-baseline --out "$RUNNER_TEMP/baseline/baseline.json")"
+          FETCH_EXIT=$?
+          set -e
+          if [ "$FETCH_EXIT" -ne 0 ]; then
+            echo "status=baseline_retrieval_failure" >> "$GITHUB_OUTPUT"
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Failed to retrieve baseline from private report repository."
+            exit 1
+          fi
+          FOUND="$(node -e 'const j = JSON.parse(process.argv[1] || "{}"); console.log(j.found ? "true" : "false");' "$FETCH_JSON")"
+          echo "status=ok" >> "$GITHUB_OUTPUT"
+          echo "found=$FOUND" >> "$GITHUB_OUTPUT"
+
+      - name: Build diff-review packet using official Cloudflare script
+        id: packet
+        env:
+          BASE_SHA: ${{ steps.verify.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.verify.outputs.head_sha }}
+          HAS_BASELINE: ${{ steps.baseline.outputs.found }}
+          OUT_DIR: ${{ runner.temp }}/diff-review
+        run: |
+          mkdir -p "$OUT_DIR"
+          build() {
+            node "$GITHUB_WORKSPACE/skill/skills/security-audit/diff-review/build-packet.cjs" \
+              --repo . \
+              --base "$BASE_SHA" \
+              --head "$HEAD_SHA" \
+              --out "$OUT_DIR/packet.md" \
+              --meta "$OUT_DIR/meta.json" \
+              --max-diff-bytes "$MAX_DIFF_BYTES" \
+              --skip-symlinks \
+              "$@"
+          }
+
+          set +e
+          if [ "$HAS_BASELINE" = "true" ] && [ -s "$RUNNER_TEMP/baseline/baseline.json" ]; then
+            build --baseline "$RUNNER_TEMP/baseline/baseline.json"
+          else
+            build
+          fi
+          PKT_STATUS=$?
+          set -e
+
+          echo "status=$PKT_STATUS" >> "$GITHUB_OUTPUT"
+          if [ "$PKT_STATUS" -ne 0 ] && [ "$PKT_STATUS" -ne 10 ]; then
+            echo "::error::Cloudflare diff packet builder failed with status $PKT_STATUS."
+            exit "$PKT_STATUS"
+          fi
+          echo "Packet exit status: $PKT_STATUS"
+
+      - name: Run Gemini reviewer adapter on diff packet
+        id: review
+        if: steps.packet.outputs.status == '0'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OUT_DIR: ${{ runner.temp }}/diff-review
+        run: |
+          set +e
+          timeout "$REVIEW_TIMEOUT" node scripts/security-audit/gemini-reviewer.mjs \
+            --repo . --mode diff \
+            < "$OUT_DIR/packet.md" \
+            > "$OUT_DIR/review-output.json"
+          RC=$?
+          set -e
+          echo "exit_code=$RC" >> "$GITHUB_OUTPUT"
+          if [ "$RC" -ne 0 ]; then
+            : > "$OUT_DIR/review-output.json"
+            echo "::warning::Gemini diff reviewer failed (exit $RC); gate will mark review incomplete."
+          fi
+
+      # Do NOT pass --github-annotations on this public repository.
+      - name: Evaluate review with official Cloudflare gate
+        id: gate
+        if: steps.packet.outputs.status == '0'
+        env:
+          OUT_DIR: ${{ runner.temp }}/diff-review
+        run: |
+          set +e
+          node "$GITHUB_WORKSPACE/skill/skills/security-audit/diff-review/gate.cjs" \
+            --input "$OUT_DIR/review-output.json" \
+            --meta "$OUT_DIR/meta.json" \
+            --repo . \
+            --fail-on "$FAIL_ON" \
+            --markdown "$OUT_DIR/gate-report.md" \
+            --sarif "$OUT_DIR/audit.sarif" \
+            --json "$OUT_DIR/findings.json"
+          GATE_STATUS=$?
+          set -e
+          echo "status=$GATE_STATUS" >> "$GITHUB_OUTPUT"
+          echo "Gate exit status: $GATE_STATUS"
+
+      - name: Render comprehensive private diff report
+        id: render
+        if: always() && steps.verify.outputs.status == 'ok' && steps.baseline.outputs.status == 'ok'
+        env:
+          OUT_DIR: ${{ runner.temp }}/diff-review
+          REPOSITORY: ${{ github.repository }}
+          BASE_SHA: ${{ steps.verify.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.verify.outputs.head_sha }}
+          STARTED_AT: ${{ steps.verify.outputs.started_at }}
+          RUN_ID: ${{ github.run_id }}
+          HAS_BASELINE: ${{ steps.baseline.outputs.found }}
+          PKT_STATUS: ${{ steps.packet.outputs.status }}
+          REVIEW_RC: ${{ steps.review.outputs.exit_code || '' }}
+          GATE_STATUS: ${{ steps.gate.outputs.status || '' }}
+        run: |
+          mkdir -p "$OUT_DIR"
+          COMPLETED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "completed_at=$COMPLETED_AT" >> "$GITHUB_OUTPUT"
+
+          EXEC_STATUS="failed"
+          COMPLETE="false"
+          if [ "$PKT_STATUS" = "10" ]; then
+            EXEC_STATUS="success_no_new_findings"
+            COMPLETE="true"
+          elif [ "$GATE_STATUS" = "0" ]; then
+            COMPLETE="true"
+            COUNT="$(node -e '
+              const fs = require("fs");
+              const p = process.argv[1];
+              if (!fs.existsSync(p)) { console.log("0"); process.exit(0); }
+              const j = JSON.parse(fs.readFileSync(p, "utf8"));
+              console.log(Array.isArray(j.findings) ? j.findings.length : 0);
+            ' "$OUT_DIR/findings.json")"
+            if [ "$COUNT" -gt 0 ]; then
+              EXEC_STATUS="success_findings_detected"
+            else
+              EXEC_STATUS="success_no_new_findings"
+            fi
+          elif [ "$GATE_STATUS" = "1" ]; then
+            COMPLETE="true"
+            EXEC_STATUS="success_findings_detected"
+          elif [ -n "$REVIEW_RC" ] && [ "$REVIEW_RC" != "0" ]; then
+            EXEC_STATUS="gemini_api_failure"
+          elif [ "$GATE_STATUS" = "4" ]; then
+            EXEC_STATUS="partial"
+          else
+            EXEC_STATUS="failed"
+          fi
+
+          echo "execution_status=$EXEC_STATUS" >> "$GITHUB_OUTPUT"
+          echo "complete=$COMPLETE" >> "$GITHUB_OUTPUT"
+
+          EXEC_STATUS="$EXEC_STATUS" node -e '
+            const fs = require("fs");
+            const meta = {
+              repository: process.env.REPOSITORY,
+              baseSha: process.env.BASE_SHA,
+              headSha: process.env.HEAD_SHA,
+              failOn: process.env.FAIL_ON,
+              model: process.env.GEMINI_MODEL,
+              runId: process.env.RUN_ID,
+              startedAt: process.env.STARTED_AT,
+              completedAt: process.argv[2],
+              baselineUsed: process.env.HAS_BASELINE === "true",
+              executionStatus: process.env.EXEC_STATUS || "failed",
+              packetExitCode: process.env.PKT_STATUS !== "" ? Number(process.env.PKT_STATUS) : null,
+              gateExitCode: process.env.GATE_STATUS !== "" ? Number(process.env.GATE_STATUS) : null,
+            };
+            fs.writeFileSync(process.argv[1], JSON.stringify(meta, null, 2) + "\n", "utf8");
+          ' "$OUT_DIR/raw-meta.json" "$COMPLETED_AT"
+
+          node scripts/security-audit/render-report.mjs \
+            --type diff \
+            --meta "$OUT_DIR/raw-meta.json" \
+            --findings "$OUT_DIR/findings.json" \
+            --gate-markdown "$OUT_DIR/gate-report.md" \
+            --out "$OUT_DIR/report.md" \
+            --meta-out "$OUT_DIR/metadata.json"
+
+      - name: Store diff report in private repository
+        id: store
+        if: always() && steps.render.outcome == 'success'
+        env:
+          SECURITY_REPORTS_TOKEN: ${{ secrets.SECURITY_REPORTS_TOKEN }}
+          OUT_DIR: ${{ runner.temp }}/diff-review
+          HEAD_SHA: ${{ steps.verify.outputs.head_sha }}
+          COMPLETED_AT: ${{ steps.render.outputs.completed_at }}
+          RUN_ID: ${{ github.run_id }}
+          COMPLETE: ${{ steps.render.outputs.complete }}
+        run: |
+          if ! node scripts/security-audit/reports-store.mjs save-diff-review \
+            --timestamp "$COMPLETED_AT" \
+            --commit "$HEAD_SHA" \
+            --run-id "$RUN_ID" \
+            --complete "$COMPLETE" \
+            --report "$OUT_DIR/report.md" \
+            --findings "$OUT_DIR/findings.json" \
+            --sarif "$OUT_DIR/audit.sarif" \
+            --metadata "$OUT_DIR/metadata.json" > /dev/null; then
+            echo "status=report_storage_failure" >> "$GITHUB_OUTPUT"
+            echo "::error::Failed to store diff review report in private repository."
+            exit 1
+          fi
+          echo "status=ok" >> "$GITHUB_OUTPUT"
+          echo "Diff review report archived in private repository."
+
+      - name: Write sanitized execution summary
+        if: always()
+        env:
+          VERIFY_STATUS: ${{ steps.verify.outputs.status }}
+          BASELINE_STATUS: ${{ steps.baseline.outputs.status }}
+          STORE_STATUS: ${{ steps.store.outputs.status }}
+          EXEC_STATUS: ${{ steps.render.outputs.execution_status }}
+          BASE_SHA: ${{ steps.verify.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.verify.outputs.head_sha }}
+          GATE_STATUS: ${{ steps.gate.outputs.status }}
+        run: |
+          FINAL_STATUS="$EXEC_STATUS"
+          if [ "$VERIFY_STATUS" != "ok" ]; then
+            FINAL_STATUS="$VERIFY_STATUS"
+          elif [ "$BASELINE_STATUS" != "ok" ]; then
+            FINAL_STATUS="$BASELINE_STATUS"
+          elif [ "$STORE_STATUS" = "report_storage_failure" ]; then
+            FINAL_STATUS="report_storage_failure"
+          elif [ -z "$FINAL_STATUS" ]; then
+            FINAL_STATUS="failed"
+          fi
+
+          {
+            echo "## Security Diff Review Summary"
+            echo "- Execution status: \`$FINAL_STATUS\`"
+            echo "- Comparison: \`${BASE_SHA:-unknown}\` → \`${HEAD_SHA:-unknown}\`"
+            echo "- Blocking threshold: \`$FAIL_ON\` (gate exit: \`${GATE_STATUS:-n/a}\`)"
+            echo "- Detailed findings & SARIF: stored exclusively in the private security reports repository."
+            echo "- Note: Static AI-assisted review only; does not execute repository code."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Enforce fail-closed diff gate
+        if: always()
+        env:
+          VERIFY_STATUS: ${{ steps.verify.outputs.status }}
+          BASELINE_STATUS: ${{ steps.baseline.outputs.status }}
+          STORE_STATUS: ${{ steps.store.outputs.status }}
+          PKT_STATUS: ${{ steps.packet.outputs.status }}
+          GATE_STATUS: ${{ steps.gate.outputs.status }}
+          EXEC_STATUS: ${{ steps.render.outputs.execution_status }}
+        run: |
+          if [ "$VERIFY_STATUS" != "ok" ] || [ "$BASELINE_STATUS" != "ok" ] || [ "$STORE_STATUS" != "ok" ]; then
+            echo "::error::Security diff review failed (precondition/baseline/storage error)."
+            exit 1
+          fi
+          if [ "$PKT_STATUS" = "10" ]; then
+            echo "No security-relevant changes in diff."
+            exit 0
+          fi
+          if [ "$GATE_STATUS" != "0" ]; then
+            echo "::error::Security diff review did not pass (status=${EXEC_STATUS:-failed}, gate=${GATE_STATUS:-missing}). Review findings in the private reports repository."
+            exit 1
+          fi
+          echo "Security diff review passed (status=$EXEC_STATUS)."

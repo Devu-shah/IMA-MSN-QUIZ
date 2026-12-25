@@ -1,0 +1,414 @@
+name: Security Unit Review (Cloudflare Skill + Gemini)
+
+on:
+  push:
+    branches:
+      - main
+
+  schedule:
+    # Daily incremental audit: 18:30 UTC (00:00 IST next day)
+    - cron: "30 18 * * *"
+    # Weekly comprehensive audit: 21:30 UTC Saturday (03:00 IST Sunday)
+    - cron: "30 21 * * 6"
+
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Audit mode: incremental (--stale-only) or full (every eligible unit)"
+        required: true
+        type: choice
+        default: incremental
+        options:
+          - incremental
+          - full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-unit-review
+  cancel-in-progress: false
+
+env:
+  SKILL_REPO: cloudflare/security-audit-skill
+  # Immutable full commit SHA of cloudflare/security-audit-skill (2026-12-17)
+  SKILL_REF: ff8913ca900023b4b50b7d0db54fb9c321d7d29f
+  UNIT_TIMEOUT: "900"
+  UNIT_JOBS: "2"
+  GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-4-hydrogen' }}
+  SECURITY_REPORTS_REPO: ${{ vars.SECURITY_REPORTS_REPO || 'Devu-shah/IMA-MSN-SECURITY-REPORTS' }}
+
+jobs:
+  unit_audit:
+    name: Automated Unit Security Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: repo
+
+    steps:
+      - name: Checkout target repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: repo
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Keep the skill outside the audited checkout so plan-units.cjs does not scan it.
+      - name: Checkout pinned Cloudflare Security Audit Skill
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.SKILL_REPO }}
+          ref: ${{ env.SKILL_REF }}
+          path: skill
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Verify required configuration and private report repository
+        id: verify
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SECURITY_REPORTS_TOKEN: ${{ secrets.SECURITY_REPORTS_TOKEN }}
+        run: |
+          STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "started_at=$STARTED_AT" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "status=gemini_api_failure" >> "$GITHUB_OUTPUT"
+            echo "::error::Missing required GitHub secret GEMINI_API_KEY."
+            exit 1
+          fi
+          if [ -z "$SECURITY_REPORTS_TOKEN" ]; then
+            echo "status=report_storage_failure" >> "$GITHUB_OUTPUT"
+            echo "::error::Missing required GitHub secret SECURITY_REPORTS_TOKEN."
+            exit 1
+          fi
+
+          if ! node scripts/security-audit/reports-store.mjs verify > /dev/null; then
+            echo "status=report_storage_failure" >> "$GITHUB_OUTPUT"
+            echo "::error::Private report repository verification failed. Confirm it exists, is private, and token has write access."
+            exit 1
+          fi
+          echo "status=ok" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch previous valid baseline from private repository
+        id: baseline
+        env:
+          SECURITY_REPORTS_TOKEN: ${{ secrets.SECURITY_REPORTS_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/last"
+          set +e
+          FETCH_JSON="$(node scripts/security-audit/reports-store.mjs fetch-baseline --out "$RUNNER_TEMP/last/baseline.json")"
+          FETCH_EXIT=$?
+          set -e
+          if [ "$FETCH_EXIT" -ne 0 ]; then
+            echo "status=baseline_retrieval_failure" >> "$GITHUB_OUTPUT"
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Failed to retrieve previous baseline from private report repository."
+            exit 1
+          fi
+          FOUND="$(node -e 'const j = JSON.parse(process.argv[1] || "{}"); console.log(j.found ? "true" : "false");' "$FETCH_JSON")"
+          echo "status=ok" >> "$GITHUB_OUTPUT"
+          echo "found=$FOUND" >> "$GITHUB_OUTPUT"
+          echo "Baseline found: $FOUND"
+
+      - name: Resolve audit mode
+        id: mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+          INPUT_MODE: ${{ inputs.mode }}
+          HAS_BASELINE: ${{ steps.baseline.outputs.found }}
+        run: |
+          MODE_JSON="$(node --input-type=module -e '
+            import { resolveAuditMode } from "./scripts/security-audit/render-report.mjs";
+            const out = resolveAuditMode({
+              eventName: process.env.EVENT_NAME,
+              schedule: process.env.SCHEDULE_CRON,
+              inputMode: process.env.INPUT_MODE,
+              hasBaseline: process.env.HAS_BASELINE === "true",
+            });
+            console.log(JSON.stringify(out));
+          ')"
+          AUDIT_MODE="$(node -e 'console.log(JSON.parse(process.argv[1]).mode)' "$MODE_JSON")"
+          AUDIT_REASON="$(node -e 'console.log(JSON.parse(process.argv[1]).reason)' "$MODE_JSON")"
+          echo "mode=$AUDIT_MODE" >> "$GITHUB_OUTPUT"
+          echo "reason=$AUDIT_REASON" >> "$GITHUB_OUTPUT"
+          echo "Resolved audit mode: $AUDIT_MODE ($AUDIT_REASON)"
+
+      - name: Plan units using official Cloudflare planner
+        id: plan
+        env:
+          AUDIT_MODE: ${{ steps.mode.outputs.mode }}
+          HAS_BASELINE: ${{ steps.baseline.outputs.found }}
+        run: |
+          OUT="$RUNNER_TEMP/audit"
+          mkdir -p "$OUT/results" "$OUT/failures" "$OUT/report"
+          LAST="$RUNNER_TEMP/last/baseline.json"
+          plan() {
+            node "$GITHUB_WORKSPACE/skill/skills/security-audit/unit-review/plan-units.cjs" \
+              --repo . --out "$OUT/plan" --skip-symlinks "$@"
+          }
+
+          set +e
+          if [ "$HAS_BASELINE" != "true" ] || [ ! -s "$LAST" ]; then
+            plan
+          elif [ "$AUDIT_MODE" = "incremental" ]; then
+            plan --baseline "$LAST" --stale-only
+          else
+            plan --baseline "$LAST"
+          fi
+          PLAN_STATUS=$?
+          set -e
+
+          echo "status=$PLAN_STATUS" >> "$GITHUB_OUTPUT"
+          if [ "$PLAN_STATUS" -ne 0 ] && [ "$PLAN_STATUS" -ne 10 ]; then
+            echo "::error::Cloudflare unit planner exited with status $PLAN_STATUS."
+            exit "$PLAN_STATUS"
+          fi
+          echo "Planner exit status: $PLAN_STATUS"
+
+      - name: Review planned units with Gemini adapter
+        id: review
+        if: steps.plan.outputs.status == '0'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OUT_DIR: ${{ runner.temp }}/audit
+        run: |
+          set +e
+          PACKET_COUNT="$(find "$OUT_DIR/plan/packets" -maxdepth 1 -name '*.md' | wc -l | tr -d ' ')"
+          echo "packet_count=$PACKET_COUNT" >> "$GITHUB_OUTPUT"
+
+          find "$OUT_DIR/plan/packets" -maxdepth 1 -name '*.md' -printf '%f\n' \
+            | sed 's/\.md$//' \
+            | sort \
+            | xargs -P "$UNIT_JOBS" -I {} sh -c '
+                UNIT_ID="$1"
+                timeout "$UNIT_TIMEOUT" node scripts/security-audit/gemini-reviewer.mjs \
+                  --repo . --mode unit \
+                  < "$OUT_DIR/plan/packets/${UNIT_ID}.md" \
+                  > "$OUT_DIR/results/${UNIT_ID}.json"
+                RC=$?
+                if [ "$RC" -ne 0 ]; then
+                  rm -f "$OUT_DIR/results/${UNIT_ID}.json"
+                  printf "%s\n" "$RC" > "$OUT_DIR/failures/${UNIT_ID}.code"
+                fi
+              ' _ {}
+
+          FAIL_COUNT="$(find "$OUT_DIR/failures" -maxdepth 1 -name '*.code' | wc -l | tr -d ' ')"
+          echo "failure_count=$FAIL_COUNT" >> "$GITHUB_OUTPUT"
+          echo "Reviewed $PACKET_COUNT unit packet(s); reviewer failures: $FAIL_COUNT"
+          exit 0
+
+      - name: Merge unit results using official Cloudflare merger
+        id: merge
+        if: steps.plan.outputs.status == '0' || steps.baseline.outputs.found == 'true'
+        env:
+          HAS_BASELINE: ${{ steps.baseline.outputs.found }}
+          OUT_DIR: ${{ runner.temp }}/audit
+        run: |
+          LAST="$RUNNER_TEMP/last/baseline.json"
+          merge() {
+            node "$GITHUB_WORKSPACE/skill/skills/security-audit/unit-review/merge-units.cjs" \
+              --plan "$OUT_DIR/plan/plan.json" \
+              --results "$OUT_DIR/results" \
+              --out "$OUT_DIR/report" \
+              --repo . \
+              --model "$GEMINI_MODEL" \
+              --sarif "$OUT_DIR/report/audit.sarif" \
+              "$@"
+          }
+
+          set +e
+          if [ "$HAS_BASELINE" = "true" ] && [ -s "$LAST" ]; then
+            merge --baseline "$LAST"
+          else
+            merge
+          fi
+          MERGE_STATUS=$?
+          set -e
+
+          echo "status=$MERGE_STATUS" >> "$GITHUB_OUTPUT"
+          echo "Merger exit status: $MERGE_STATUS"
+          if [ "$MERGE_STATUS" -ne 0 ] && [ "$MERGE_STATUS" -ne 3 ]; then
+            echo "::error::Cloudflare unit merger failed with status $MERGE_STATUS."
+            exit "$MERGE_STATUS"
+          fi
+
+      - name: Render comprehensive private audit report
+        id: render
+        if: always() && steps.verify.outputs.status == 'ok' && steps.baseline.outputs.status == 'ok'
+        env:
+          OUT_DIR: ${{ runner.temp }}/audit
+          COMMIT_SHA: ${{ steps.verify.outputs.commit_sha }}
+          STARTED_AT: ${{ steps.verify.outputs.started_at }}
+          AUDIT_MODE: ${{ steps.mode.outputs.mode }}
+          AUDIT_REASON: ${{ steps.mode.outputs.reason }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
+          REPOSITORY: ${{ github.repository }}
+          HAS_BASELINE: ${{ steps.baseline.outputs.found }}
+          PLAN_STATUS: ${{ steps.plan.outputs.status }}
+          MERGE_STATUS: ${{ steps.merge.outputs.status }}
+          FAIL_COUNT: ${{ steps.review.outputs.failure_count || '0' }}
+          PACKET_COUNT: ${{ steps.review.outputs.packet_count || '0' }}
+        run: |
+          mkdir -p "$OUT_DIR/report" "$OUT_DIR/private"
+          COMPLETED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "completed_at=$COMPLETED_AT" >> "$GITHUB_OUTPUT"
+
+          EXEC_STATUS="failed"
+          UPDATE_BASELINE="false"
+          COMPLETE="false"
+
+          if [ "$MERGE_STATUS" = "0" ]; then
+            COMPLETE="true"
+            UPDATE_BASELINE="true"
+            FINDING_COUNT="$(node -e '
+              const fs = require("fs");
+              const p = process.argv[1];
+              if (!fs.existsSync(p)) { console.log("0"); process.exit(0); }
+              const j = JSON.parse(fs.readFileSync(p, "utf8"));
+              console.log(Array.isArray(j.findings) ? j.findings.length : 0);
+            ' "$OUT_DIR/report/findings.json")"
+            if [ "$FINDING_COUNT" -gt 0 ]; then
+              EXEC_STATUS="success_findings_detected"
+            else
+              EXEC_STATUS="success_no_new_findings"
+            fi
+          elif [ "$MERGE_STATUS" = "3" ]; then
+            if [ "$FAIL_COUNT" = "$PACKET_COUNT" ] && [ "$PACKET_COUNT" != "0" ]; then
+              EXEC_STATUS="gemini_api_failure"
+            else
+              EXEC_STATUS="partial"
+            fi
+          else
+            EXEC_STATUS="failed"
+          fi
+
+          echo "execution_status=$EXEC_STATUS" >> "$GITHUB_OUTPUT"
+          echo "complete=$COMPLETE" >> "$GITHUB_OUTPUT"
+          echo "update_baseline=$UPDATE_BASELINE" >> "$GITHUB_OUTPUT"
+
+          EXEC_STATUS="$EXEC_STATUS" UPDATE_BASELINE="$UPDATE_BASELINE" node -e '
+            const fs = require("fs");
+            const meta = {
+              repository: process.env.REPOSITORY,
+              commitSha: process.env.COMMIT_SHA,
+              eventName: process.env.EVENT_NAME,
+              mode: process.env.AUDIT_MODE || "unknown",
+              modeReason: process.env.AUDIT_REASON || "unknown",
+              model: process.env.GEMINI_MODEL,
+              runId: process.env.RUN_ID,
+              startedAt: process.env.STARTED_AT,
+              completedAt: process.argv[2],
+              baselineUsed: process.env.HAS_BASELINE === "true",
+              baselineUpdated: process.env.UPDATE_BASELINE === "true",
+              executionStatus: process.env.EXEC_STATUS || "failed",
+              planExitCode: process.env.PLAN_STATUS !== "" ? Number(process.env.PLAN_STATUS) : null,
+              mergeExitCode: process.env.MERGE_STATUS !== "" ? Number(process.env.MERGE_STATUS) : null,
+              reviewerFailures: Number(process.env.FAIL_COUNT || "0"),
+              packetCount: Number(process.env.PACKET_COUNT || "0"),
+            };
+            fs.writeFileSync(process.argv[1], JSON.stringify(meta, null, 2) + "\n", "utf8");
+          ' "$OUT_DIR/private/raw-meta.json" "$COMPLETED_AT"
+
+          node scripts/security-audit/render-report.mjs \
+            --type unit \
+            --meta "$OUT_DIR/private/raw-meta.json" \
+            --findings "$OUT_DIR/report/findings.json" \
+            --prev-baseline "$RUNNER_TEMP/last/baseline.json" \
+            --out "$OUT_DIR/private/report.md" \
+            --meta-out "$OUT_DIR/private/metadata.json"
+
+      - name: Store report in private repository
+        id: store
+        if: always() && steps.render.outcome == 'success'
+        env:
+          SECURITY_REPORTS_TOKEN: ${{ secrets.SECURITY_REPORTS_TOKEN }}
+          OUT_DIR: ${{ runner.temp }}/audit
+          COMMIT_SHA: ${{ steps.verify.outputs.commit_sha }}
+          COMPLETED_AT: ${{ steps.render.outputs.completed_at }}
+          RUN_ID: ${{ github.run_id }}
+          COMPLETE: ${{ steps.render.outputs.complete }}
+          UPDATE_BASELINE: ${{ steps.render.outputs.update_baseline }}
+        run: |
+          if ! node scripts/security-audit/reports-store.mjs save-unit-review \
+            --timestamp "$COMPLETED_AT" \
+            --commit "$COMMIT_SHA" \
+            --run-id "$RUN_ID" \
+            --complete "$COMPLETE" \
+            --update-baseline "$UPDATE_BASELINE" \
+            --report "$OUT_DIR/private/report.md" \
+            --official-report "$OUT_DIR/report/report.md" \
+            --findings "$OUT_DIR/report/findings.json" \
+            --baseline "$OUT_DIR/report/baseline.json" \
+            --sarif "$OUT_DIR/report/audit.sarif" \
+            --metadata "$OUT_DIR/private/metadata.json" > /dev/null; then
+            echo "status=report_storage_failure" >> "$GITHUB_OUTPUT"
+            echo "::error::Failed to store security unit review report in private repository."
+            exit 1
+          fi
+          echo "status=ok" >> "$GITHUB_OUTPUT"
+          echo "Security report archived in private repository."
+
+      - name: Write sanitized execution summary
+        if: always()
+        env:
+          VERIFY_STATUS: ${{ steps.verify.outputs.status }}
+          BASELINE_STATUS: ${{ steps.baseline.outputs.status }}
+          STORE_STATUS: ${{ steps.store.outputs.status }}
+          EXEC_STATUS: ${{ steps.render.outputs.execution_status }}
+          AUDIT_MODE: ${{ steps.mode.outputs.mode }}
+          AUDIT_REASON: ${{ steps.mode.outputs.reason }}
+          BASELINE_UPDATED: ${{ steps.render.outputs.update_baseline }}
+          COMMIT_SHA: ${{ steps.verify.outputs.commit_sha }}
+        run: |
+          FINAL_STATUS="$EXEC_STATUS"
+          if [ "$VERIFY_STATUS" != "ok" ]; then
+            FINAL_STATUS="$VERIFY_STATUS"
+          elif [ "$BASELINE_STATUS" != "ok" ]; then
+            FINAL_STATUS="$BASELINE_STATUS"
+          elif [ "$STORE_STATUS" = "report_storage_failure" ]; then
+            FINAL_STATUS="report_storage_failure"
+          elif [ -z "$FINAL_STATUS" ]; then
+            FINAL_STATUS="failed"
+          fi
+
+          {
+            echo "## Security Unit Review Summary"
+            echo "- Execution status: \`$FINAL_STATUS\`"
+            echo "- Mode: \`${AUDIT_MODE:-unknown}\` (${AUDIT_REASON:-n/a})"
+            echo "- Commit: \`${COMMIT_SHA:-unknown}\`"
+            echo "- Baseline updated: \`${BASELINE_UPDATED:-false}\`"
+            echo "- Detailed findings: stored exclusively in the private security reports repository."
+            echo "- Note: Static AI-assisted review only; does not execute repository code."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Enforce fail-closed audit result
+        if: always()
+        env:
+          VERIFY_STATUS: ${{ steps.verify.outputs.status }}
+          BASELINE_STATUS: ${{ steps.baseline.outputs.status }}
+          STORE_STATUS: ${{ steps.store.outputs.status }}
+          EXEC_STATUS: ${{ steps.render.outputs.execution_status }}
+        run: |
+          if [ "$VERIFY_STATUS" != "ok" ] || [ "$BASELINE_STATUS" != "ok" ] || [ "$STORE_STATUS" != "ok" ]; then
+            echo "::error::Security unit review did not complete successfully (precondition/baseline/storage failure)."
+            exit 1
+          fi
+          case "$EXEC_STATUS" in
+            success_no_new_findings|success_findings_detected)
+              echo "Audit completed with status: $EXEC_STATUS"
+              ;;
+            *)
+              echo "::error::Security unit review finished with non-clean execution status: ${EXEC_STATUS:-failed}. Previous valid baseline was preserved."
+              exit 1
+              ;;
+          esac

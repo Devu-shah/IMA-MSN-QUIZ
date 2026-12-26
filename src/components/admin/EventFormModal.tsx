@@ -1,14 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Crop, Trash2, X } from 'lucide-react';
 import { parseAndValidateFlyerUrl } from '../../../shared/flyerUrl';
 import { SECURITY_MODE_PRESETS } from '../../../shared/integrity';
+import { normalizePhotoCrop } from '../../../shared/photoCrop';
 import type {
   ExaminationSecurityMode,
+  PhotoCrop,
   PublicUser,
   QuizEvent,
   QuizStatus,
 } from '../../../shared/types';
 import { FlyerImage } from '../common/FlyerImage';
+import { PhotoFrameCropper } from '../common/PhotoFrameCropper';
 
 interface EventFormModalProps {
   initialQuiz: QuizEvent | null;
@@ -75,6 +78,10 @@ export function EventFormModal({
       'All examination scores are finalized by the IMA MSN National Council 2026 organizing committee after integrity review.'
   );
   const [flyerUrl, setFlyerUrl] = useState(initialQuiz?.flyer?.originalUrl ?? '');
+  const [flyerCrop, setFlyerCrop] = useState<PhotoCrop | undefined>(() =>
+    normalizePhotoCrop(initialQuiz?.flyer?.crop)
+  );
+  const [flyerCropperOpen, setFlyerCropperOpen] = useState(false);
   const [status, setStatus] = useState<QuizStatus>(initialQuiz?.status ?? 'DRAFT');
   const [securityMode, setSecurityMode] = useState<ExaminationSecurityMode>(
     initialQuiz?.config.securityMode ?? initialQuiz?.config.integrityPolicy.securityMode ?? 'ENHANCED'
@@ -96,10 +103,11 @@ export function EventFormModal({
       fallbackUrl: parsedFlyer.fallbackUrl,
       sourceType: parsedFlyer.sourceType,
       driveFileId: parsedFlyer.driveFileId,
+      ...(flyerCrop ? { crop: flyerCrop } : {}),
       updatedAt: Date.now(),
       updatedBy: 'preview',
     };
-  }, [parsedFlyer]);
+  }, [parsedFlyer, flyerCrop]);
 
   const toggleQuizMaster = (id: string) => {
     setAssignedQuizMasterIds((prev) =>
@@ -146,6 +154,7 @@ export function EventFormModal({
           instructions,
           termsAndConditions,
           flyerUrl: flyerUrl.trim(),
+          flyerCrop: flyerUrl.trim() ? flyerCrop : undefined,
           removeFlyer: !flyerUrl.trim(),
           status: overrideStatus ?? status,
           securityMode,
@@ -308,7 +317,10 @@ export function EventFormModal({
               {flyerUrl && (
                 <button
                   type="button"
-                  onClick={() => setFlyerUrl('')}
+                  onClick={() => {
+                    setFlyerUrl('');
+                    setFlyerCrop(undefined);
+                  }}
                   className="inline-flex min-h-[36px] items-center gap-1.5 rounded-sm border border-rose-500/35 bg-white dark:bg-[#172329] px-3 text-xs font-semibold text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/35"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -325,7 +337,13 @@ export function EventFormModal({
                 id="ev-flyer"
                 type="url"
                 value={flyerUrl}
-                onChange={(e) => setFlyerUrl(e.target.value)}
+                onChange={(e) => {
+                  const nextUrl = e.target.value;
+                  if (nextUrl.trim() !== flyerUrl.trim()) {
+                    setFlyerCrop(undefined);
+                  }
+                  setFlyerUrl(nextUrl);
+                }}
                 placeholder="https://drive.google.com/file/d/<FILE_ID>/view?usp=sharing or https://.../flyer.jpg"
                 className="mt-1 w-full min-h-[42px] rounded-sm border border-[#111B20]/20 dark:border-[#75838A]/35 bg-white dark:bg-[#172329] px-3 font-mono text-xs text-[#111B20] dark:text-[#E8E8DE] placeholder:text-[#5A6870] dark:placeholder:text-[#93A0A6] focus:border-[#0F766E] dark:focus:border-[#66D6CB] focus:outline-none"
               />
@@ -337,13 +355,23 @@ export function EventFormModal({
 
             {parsedFlyer.isValid && parsedFlyer.sourceType !== 'NONE' && (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start">
-                <div className="overflow-hidden rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#EAECE4] dark:bg-[#0C1317]">
-                  <FlyerImage
-                    flyer={previewFlyerMetadata}
-                    title={title || 'Flyer Preview'}
-                    category={category}
-                    className="aspect-[16/9]"
-                  />
+                <div className="space-y-2">
+                  <div className="overflow-hidden rounded-sm border border-[#111B20]/15 dark:border-[#75838A]/30 bg-[#EAECE4] dark:bg-[#0C1317]">
+                    <FlyerImage
+                      flyer={previewFlyerMetadata}
+                      title={title || 'Flyer Preview'}
+                      category={category}
+                      className="aspect-[16/9]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFlyerCropperOpen(true)}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-sm border border-[#0F766E]/45 bg-white px-3 text-xs font-semibold text-[#0F766E] hover:bg-[#0F766E] hover:text-white transition-colors dark:border-[#66D6CB]/45 dark:bg-[#172329] dark:text-[#66D6CB] dark:hover:bg-[#66D6CB] dark:hover:text-[#111B20]"
+                  >
+                    <Crop className="h-3.5 w-3.5" aria-hidden="true" />
+                    Adjust Frame / Crop (16:9)
+                  </button>
                 </div>
                 <div className="space-y-2 text-xs text-[#3E4D54] dark:text-[#A6B1B6]">
                   <p>
@@ -686,6 +714,21 @@ export function EventFormModal({
           </div>
         </form>
       </div>
+      {flyerCropperOpen && parsedFlyer.isValid && parsedFlyer.displayUrl && (
+        <PhotoFrameCropper
+          imageUrl={parsedFlyer.displayUrl}
+          fallbackImageUrl={parsedFlyer.fallbackUrl}
+          aspectRatio={16 / 9}
+          aspectLabel="16:9"
+          title="Adjust Event Flyer Frame"
+          subtitle="Drag and zoom to frame your flyer in the exact 16:9 card ratio used across the site."
+          previewTitle={title || 'Examination Event'}
+          previewSubtitle={category || 'Official Quiz'}
+          initialCrop={flyerCrop}
+          onApply={(nextCrop) => setFlyerCrop(nextCrop)}
+          onClose={() => setFlyerCropperOpen(false)}
+        />
+      )}
     </div>
   );
 }

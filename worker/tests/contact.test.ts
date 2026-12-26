@@ -261,7 +261,19 @@ test('Contact review and delete require ADMIN role and append audit logs', async
   const docSnap = await store.getDoc<ContactMessageRecord>(`contact_messages/${id}`);
   assert.equal(docSnap?.data.userId, 'uid_part');
 
-  // Participant cannot review or delete
+  // Participant cannot list, review, or delete
+  const partList = await handler(
+    new Request('https://api.example/api/admin/contact?limit=10', {
+      method: 'GET',
+      headers: {
+        Origin: ORIGIN,
+        Authorization: `Bearer ${participantToken}`,
+      },
+    }),
+    TEST_ENV
+  );
+  assert.equal(partList.status, 403);
+
   const partReview = await handler(
     new Request(`https://api.example/api/admin/contact/${id}/review`, {
       method: 'POST',
@@ -287,6 +299,27 @@ test('Contact review and delete require ADMIN role and append audit logs', async
     TEST_ENV
   );
   assert.equal(partDelete.status, 403);
+
+  // Admin can list and filter inquiries
+  const adminListRes = await handler(
+    new Request('https://api.example/api/admin/contact?status=OPEN&category=QUIZ_RULES_APPEAL&limit=10', {
+      method: 'GET',
+      headers: {
+        Origin: ORIGIN,
+        Authorization: `Bearer ${adminToken}`,
+      },
+    }),
+    TEST_ENV
+  );
+  assert.equal(adminListRes.status, 200);
+  const adminListBody = (await adminListRes.json()) as {
+    items: ContactMessageRecord[];
+    nextCursor: string | null;
+    hasMore: boolean;
+  };
+  assert.equal(adminListBody.items.length, 1);
+  assert.equal(adminListBody.items[0].id, id);
+  assert.equal(adminListBody.hasMore, false);
 
   // Admin can review
   const adminReview = await handler(

@@ -33,6 +33,7 @@ import { parseAndValidateFlyerUrl } from '../../shared/flyerUrl';
 import { DEFAULT_INTEGRITY_POLICY } from '../../shared/integrity';
 import { getIntegrityPolicyForSecurityMode } from '../../shared/integrity';
 import { formatMaskedMobile } from '../../shared/mobilePii';
+import { arePhotoCropsEqual, normalizePhotoCrop } from '../../shared/photoCrop';
 import { evaluateExamReadiness } from '../../shared/readiness';
 import { batchDecryptMobilesPaginated, saveEncryptedMobile } from './piiService';
 import type {
@@ -75,6 +76,7 @@ import {
   toPublicUser,
   withIndexFallback,
 } from './firestoreCore';
+import { invalidatePlatformStatusCache } from './authService';
 import { buildSummaryReadiness } from './quizCatalogService';
 
 export interface EnrichedAdminQuiz extends QuizEvent {
@@ -126,8 +128,8 @@ const ADMIN_OVERVIEW_COUNTS_KEY = 'admin:overview_counts';
 const ADMIN_OVERVIEW_QUIZ_COUNTS_KEY = 'admin:overview_quiz_counts';
 const ADMIN_USER_COUNTS_KEY = 'admin:user_directory_counts';
 const ADMIN_QUIZ_MASTERS_KEY = 'admin:quiz_masters';
-const ADMIN_COUNTS_TTL_MS = 30 * 1000;
-const QUIZ_TITLE_CACHE_TTL_MS = 60 * 1000;
+const ADMIN_COUNTS_TTL_MS = 60 * 1000;
+const QUIZ_TITLE_CACHE_TTL_MS = 5 * 60 * 1000;
 
 const quizTitleCache = new Map<string, { title: string; expiresAt: number }>();
 
@@ -640,32 +642,57 @@ export async function updateAdminUser(
     const batch = writeBatch(db);
     batch.set(doc(db, 'users', target.id), stripUndefined(updatedUser));
     if (nextRole === 'PARTICIPANT') {
-      profile = {
-        id: target.id,
-        uid: target.uid ?? target.id,
-        participantId: nextParticipantId || genParticipantCode(),
-        fullName: updatedUser.fullName,
-        email: updatedUser.email,
-        ...(profile?.mobileEncrypted ? { mobileEncrypted: profile.mobileEncrypted } : {}),
-        ...(profile?.mobileLookupHmac ? { mobileLookupHmac: profile.mobileLookupHmac } : {}),
-        ...(profile?.mobileLookupVersion ? { mobileLookupVersion: profile.mobileLookupVersion } : {}),
-        ...(profile?.mobileLast4 ? { mobileLast4: profile.mobileLast4 } : {}),
-        college:
-          payload.college?.trim() ||
-          profile?.college ||
-          updatedUser.organization ||
-          'IMA Medical Students Network',
-        batchYear: payload.batchYear?.trim() || profile?.batchYear || '2024',
-        state: payload.state?.trim() || profile?.state || 'Not Specified',
-        studentId:
-          typeof payload.studentId === 'string'
-            ? payload.studentId.trim() || undefined
-            : profile?.studentId,
-        phoneVerified: profile?.phoneVerified ?? false,
-        createdAt: profile?.createdAt ?? target.createdAt,
-        updatedAt: now,
-      };
-      batch.set(doc(db, 'participants', target.id), stripUndefined(profile));
+      const resolvedParticipantId = nextParticipantId || genParticipantCode();
+      const resolvedCollege =
+        payload.college?.trim() ||
+        profile?.college ||
+        updatedUser.organization ||
+        'IMA Medical Students Network';
+      const resolvedBatchYear = payload.batchYear?.trim() || profile?.batchYear || '2024';
+      const resolvedState = payload.state?.trim() || profile?.state || 'Not Specified';
+      const resolvedStudentId =
+        typeof payload.studentId === 'string'
+          ? payload.studentId.trim() || undefined
+          : profile?.studentId;
+
+      if (profile) {
+        // Use update() on existing participant docs so counters and untouched
+        // Worker-managed/legacy fields (such as mobileNumber) are preserved
+        // and never trigger Firestore protected-field deletion rules.
+        const participantPatch: Partial<ParticipantProfile> = {
+          participantId: resolvedParticipantId,
+          fullName: updatedUser.fullName,
+          email: updatedUser.email,
+          college: resolvedCollege,
+          batchYear: resolvedBatchYear,
+          state: resolvedState,
+          ...(resolvedStudentId !== undefined ? { studentId: resolvedStudentId } : {}),
+          updatedAt: now,
+        };
+        batch.update(doc(db, 'participants', target.id), stripUndefined(participantPatch));
+        profile = {
+          ...profile,
+          ...participantPatch,
+        };
+      } else {
+        profile = {
+          id: target.id,
+          uid: target.uid ?? target.id,
+          participantId: resolvedParticipantId,
+          fullName: updatedUser.fullName,
+          email: updatedUser.email,
+          college: resolvedCollege,
+          batchYear: resolvedBatchYear,
+          state: resolvedState,
+          ...(resolvedStudentId ? { studentId: resolvedStudentId } : {}),
+          phoneVerified: false,
+          registrationCount: 0,
+          sessionCount: 0,
+          createdAt: target.createdAt,
+          updatedAt: now,
+        };
+        batch.set(doc(db, 'participants', target.id), stripUndefined(profile));
+      }
     }
     batch.set(auditEntry.ref, auditEntry.data);
     await batch.commit();
@@ -880,12 +907,14 @@ export async function createQuizEvent(
     const parsed = parseAndValidateFlyerUrl(body.flyerUrl);
     if (!parsed.isValid) throw new ApiError(parsed.error ?? 'Invalid flyer URL.', 400);
     if (parsed.sourceType !== 'NONE') {
+      const normalizedCrop = normalizePhotoCrop(body.flyerCrop);
       flyer = {
         originalUrl: parsed.originalUrl,
         displayUrl: parsed.displayUrl,
         ...(parsed.fallbackUrl ? { fallbackUrl: parsed.fallbackUrl } : {}),
         sourceType: parsed.sourceType,
         ...(parsed.driveFileId ? { driveFileId: parsed.driveFileId } : {}),
+        ...(normalizedCrop ? { crop: normalizedCrop } : {}),
         updatedAt: Date.now(),
         updatedBy: actor.id,
       };
@@ -997,6 +1026,8 @@ export async function createQuizEvent(
     }
     await batch.commit();
     invalidateCache(ADMIN_OVERVIEW_COUNTS_KEY);
+    invalidateCache(ADMIN_OVERVIEW_QUIZ_COUNTS_KEY);
+    invalidatePlatformStatusCache();
     quizTitleCache.set(quiz.id, {
       title: quiz.title,
       expiresAt: Date.now() + QUIZ_TITLE_CACHE_TTL_MS,
@@ -1031,16 +1062,30 @@ export async function updateQuizEvent(
     } else if (trimmed !== prevFlyerUrl) {
       const parsed = parseAndValidateFlyerUrl(trimmed);
       if (!parsed.isValid) throw new ApiError(parsed.error ?? 'Invalid flyer URL.', 400);
+      const normalizedCrop = normalizePhotoCrop(body.flyerCrop);
       nextFlyer = {
         originalUrl: parsed.originalUrl,
         displayUrl: parsed.displayUrl,
         ...(parsed.fallbackUrl ? { fallbackUrl: parsed.fallbackUrl } : {}),
         sourceType: parsed.sourceType,
         ...(parsed.driveFileId ? { driveFileId: parsed.driveFileId } : {}),
+        ...(normalizedCrop ? { crop: normalizedCrop } : {}),
         updatedAt: Date.now(),
         updatedBy: actor.id,
       };
       flyerAction = 'UPDATED';
+    } else if (quiz.flyer && 'flyerCrop' in body) {
+      const normalizedCrop = normalizePhotoCrop(body.flyerCrop);
+      if (!arePhotoCropsEqual(quiz.flyer.crop, normalizedCrop)) {
+        const { crop: _prevCrop, ...restFlyer } = quiz.flyer;
+        nextFlyer = {
+          ...restFlyer,
+          ...(normalizedCrop ? { crop: normalizedCrop } : {}),
+          updatedAt: Date.now(),
+          updatedBy: actor.id,
+        };
+        flyerAction = 'UPDATED';
+      }
     }
   }
 
@@ -1209,6 +1254,8 @@ export async function updateQuizEvent(
 
     await batch.commit();
     invalidateCache(ADMIN_OVERVIEW_COUNTS_KEY);
+    invalidateCache(ADMIN_OVERVIEW_QUIZ_COUNTS_KEY);
+    invalidatePlatformStatusCache();
     invalidateQuizTitleCache(updated.id);
     return updated;
   } catch (err) {
@@ -1311,6 +1358,7 @@ export async function deleteQuizEvent(quizId: string, actor: PublicUser): Promis
     });
     invalidateCache(ADMIN_OVERVIEW_COUNTS_KEY);
     invalidateCache(ADMIN_OVERVIEW_QUIZ_COUNTS_KEY);
+    invalidatePlatformStatusCache();
     invalidateQuizTitleCache(quizId);
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `quizzes/${quizId}`);
@@ -1365,7 +1413,10 @@ export async function listAdminRegistrationsPage(options?: {
   const cursor = options?.cursor ?? null;
 
   try {
-    const singleQuizPromise = quizId ? getQuizByIdOrThrow(quizId) : Promise.resolve(null);
+    const cachedQuizTitle = quizId ? quizTitleCache.get(quizId) : undefined;
+    const hasFreshCachedTitle = Boolean(cachedQuizTitle && cachedQuizTitle.expiresAt > Date.now());
+    const singleQuizPromise =
+      quizId && !hasFreshCachedTitle ? getQuizByIdOrThrow(quizId) : Promise.resolve(null);
 
     if (!search) {
       const [page, singleQuiz] = await Promise.all([

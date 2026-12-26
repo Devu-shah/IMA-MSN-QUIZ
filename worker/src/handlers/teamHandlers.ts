@@ -7,6 +7,7 @@
 // ============================================================================
 
 import { parseAndValidateFlyerUrl } from '../../../shared/flyerUrl';
+import { normalizePhotoCrop } from '../../../shared/photoCrop';
 import {
   getTeamCommitteeMeta,
   normalizeTeamGroup,
@@ -33,6 +34,7 @@ function projectPublicTeamMember(raw: TeamMemberRecord): TeamMemberRecord | null
     return null;
   }
   const group: TeamGroup = normalizeTeamGroup(raw.group) ?? 'IMA_MSN';
+  const photoCrop = normalizePhotoCrop(raw.photoCrop);
   return {
     id: raw.id,
     name: raw.name,
@@ -42,6 +44,7 @@ function projectPublicTeamMember(raw: TeamMemberRecord): TeamMemberRecord | null
     ...(typeof raw.fallbackPhotoUrl === 'string' && raw.fallbackPhotoUrl.trim()
       ? { fallbackPhotoUrl: raw.fallbackPhotoUrl }
       : {}),
+    ...(photoCrop ? { photoCrop } : {}),
     ...(typeof raw.state === 'string' && raw.state.trim() ? { state: raw.state } : {}),
     ...(typeof raw.college === 'string' && raw.college.trim() ? { college: raw.college } : {}),
     ...(typeof raw.bio === 'string' && raw.bio.trim() ? { bio: raw.bio } : {}),
@@ -52,9 +55,29 @@ function projectPublicTeamMember(raw: TeamMemberRecord): TeamMemberRecord | null
   };
 }
 
+const PUBLIC_TEAM_CACHE_TTL_MS = 120_000;
+const teamListCache = new Map<string, { members: TeamMemberRecord[]; expiresAtMs: number }>();
+
+export function invalidateTeamCache(cacheKey?: string): void {
+  if (cacheKey) {
+    teamListCache.delete(cacheKey);
+    return;
+  }
+  teamListCache.clear();
+}
+
 export async function handleListPublicTeamMembers(params: {
   store: FirestoreStore;
+  cacheKey?: string;
 }): Promise<{ members: TeamMemberRecord[] }> {
+  const now = Date.now();
+  if (params.cacheKey) {
+    const cached = teamListCache.get(params.cacheKey);
+    if (cached && cached.expiresAtMs > now) {
+      return { members: cached.members };
+    }
+  }
+
   const snaps = await params.store.queryCollection<TeamMemberRecord>('team_members', [], {
     limit: 200,
   });
@@ -62,7 +85,14 @@ export async function handleListPublicTeamMembers(params: {
     .map((s) => projectPublicTeamMember(s.data))
     .filter((m): m is TeamMemberRecord => m !== null);
 
-  return { members: sortTeamMembersByHierarchy(projected) };
+  const sorted = sortTeamMembersByHierarchy(projected);
+  if (params.cacheKey) {
+    teamListCache.set(params.cacheKey, {
+      members: sorted,
+      expiresAtMs: now + PUBLIC_TEAM_CACHE_TTL_MS,
+    });
+  }
+  return { members: sorted };
 }
 
 export async function handleSaveTeamMember(params: {
@@ -119,6 +149,14 @@ export async function handleSaveTeamMember(params: {
     }
   }
 
+  let resolvedPhotoCrop = undefined;
+  if (resolvedPhotoUrl && body.photoCrop !== undefined && body.photoCrop !== null) {
+    resolvedPhotoCrop = normalizePhotoCrop(body.photoCrop);
+    if (!resolvedPhotoCrop) {
+      throw new WorkerHttpError('Invalid photo crop values. Expected x/y in 0..100 and zoom in 1..3.', 400);
+    }
+  }
+
   const id = isUpdate ? rawId : genId('team');
   let existingCreatedAt = now;
   let existingRecord: TeamMemberRecord | null = null;
@@ -144,10 +182,12 @@ export async function handleSaveTeamMember(params: {
     manualOrder = existingRecord.manualOrder === true ? true : undefined;
   } else {
     // Dynamically allocate next 1-based position at the end of the target committee.
-    const allSnaps = await store.queryCollection<TeamMemberRecord>('team_members', [], {
-      limit: 200,
-    });
-    const groupMembers = allSnaps
+    const groupSnaps = await store.queryCollection<TeamMemberRecord>(
+      'team_members',
+      [{ field: 'group', op: 'EQUAL', value: group }],
+      { limit: 200 }
+    );
+    const groupMembers = groupSnaps
       .map((s) => s.data)
       .filter((m) => m && m.id !== id && (normalizeTeamGroup(m.group) ?? 'IMA_MSN') === group);
     const maxOrder = groupMembers.reduce(
@@ -167,6 +207,7 @@ export async function handleSaveTeamMember(params: {
     group,
     ...(resolvedPhotoUrl ? { photoUrl: resolvedPhotoUrl } : {}),
     ...(resolvedFallbackUrl ? { fallbackPhotoUrl: resolvedFallbackUrl } : {}),
+    ...(resolvedPhotoCrop ? { photoCrop: resolvedPhotoCrop } : {}),
     ...(state ? { state } : {}),
     ...(college ? { college } : {}),
     ...(bio ? { bio } : {}),
@@ -197,6 +238,7 @@ export async function handleSaveTeamMember(params: {
     },
     auditOp,
   ]);
+  invalidateTeamCache();
 
   return { member: record };
 }
@@ -236,6 +278,7 @@ export async function handleDeleteTeamMember(params: {
     },
     auditOp,
   ]);
+  invalidateTeamCache();
 
   return { deleted: true, id: memberId };
 }
@@ -319,6 +362,10 @@ export async function handleReorderTeamMembers(params: {
   for (let i = 0; i < finalOrdered.length; i += 1) {
     const existing = finalOrdered[i];
     const nextOrder = i + 1;
+    if (existing.orderIndex === nextOrder && existing.manualOrder === true && existing.group === parsedGroup) {
+      updatedById.set(existing.id, existing);
+      continue;
+    }
     const updated: TeamMemberRecord = {
       ...existing,
       group: parsedGroup,
@@ -329,9 +376,15 @@ export async function handleReorderTeamMembers(params: {
     };
     updatedById.set(updated.id, updated);
     ops.push({
-      type: 'set',
+      type: 'patch',
       path: `team_members/${updated.id}`,
-      data: stripUndefined(updated) as unknown as Record<string, unknown>,
+      data: {
+        group: parsedGroup,
+        orderIndex: nextOrder,
+        manualOrder: true,
+        updatedBy: actorName,
+        updatedAt: now,
+      },
     });
   }
 
@@ -344,12 +397,13 @@ export async function handleReorderTeamMembers(params: {
       targetType: 'TEAM',
       targetId: parsedGroup,
       summary: `Reordered ${finalOrdered.length} member(s) in ${getTeamCommitteeMeta(parsedGroup).title}.`,
-      metadata: { group: parsedGroup, count: finalOrdered.length },
+      metadata: { group: parsedGroup, count: finalOrdered.length, changedCount: ops.length },
       now,
     })
   );
 
   await store.batchWrite(ops);
+  invalidateTeamCache();
 
   const projected = allMembers
     .map((m) => updatedById.get(m.id) ?? m)

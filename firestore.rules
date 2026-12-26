@@ -44,7 +44,8 @@ service cloud.firestore {
     function isSuperAdmin() {
       return isSignedIn()
         && request.auth.token.email_verified == true
-        && request.auth.token.email == 'devanshshah768@gmail.com';
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'devanshshah768@gmail.com';
     }
 
     function userDocExists() {
@@ -58,7 +59,8 @@ service cloud.firestore {
     function isNotBanned() {
       return userDocExists()
         && (!('isActive' in userDoc().data) || userDoc().data.isActive == true)
-        && (!('isBanned' in userDoc().data) || userDoc().data.isBanned != true);
+        && (!('isBanned' in userDoc().data) || userDoc().data.isBanned != true)
+        && (!('accountStatus' in userDoc().data) || !(userDoc().data.accountStatus in ['BANNED', 'INACTIVE']));
     }
 
     function hasRole(role) {
@@ -233,7 +235,8 @@ service cloud.firestore {
         && (!('questionCount' in data) || (data.questionCount is number && data.questionCount >= 0))
         && (!('activeSessionCount' in data) || (data.activeSessionCount is number && data.activeSessionCount >= 0))
         && (!('submittedSessionCount' in data) || (data.submittedSessionCount is number && data.submittedSessionCount >= 0))
-        && (!('retainedViolators' in data) || (data.retainedViolators is list && data.retainedViolators.size() <= 500));
+        && (!('retainedViolators' in data) || (data.retainedViolators is list && data.retainedViolators.size() <= 500))
+        && (!('flyer' in data) || data.flyer == null || !('crop' in data.flyer) || isValidPhotoCrop(data.flyer.crop));
     }
 
     function isValidQuestionPayload(data) {
@@ -462,21 +465,32 @@ service cloud.firestore {
         && data.timestamp is number;
     }
 
+    function isValidPhotoCrop(crop) {
+      return crop is map
+        && crop.keys().hasAll(['x', 'y', 'zoom'])
+        && crop.keys().hasOnly(['x', 'y', 'zoom'])
+        && crop.x is number && crop.x >= 0 && crop.x <= 100
+        && crop.y is number && crop.y >= 0 && crop.y <= 100
+        && crop.zoom is number && crop.zoom >= 1 && crop.zoom <= 3;
+    }
+
     function isValidTeamMemberPayload(data) {
       return data.keys().hasAll(['id', 'name', 'designation', 'group', 'orderIndex', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'id', 'name', 'designation', 'group', 'photoUrl', 'fallbackPhotoUrl',
-          'state', 'college', 'bio', 'orderIndex', 'updatedBy', 'createdAt', 'updatedAt'
+          'id', 'name', 'designation', 'group', 'photoUrl', 'fallbackPhotoUrl', 'photoCrop',
+          'state', 'college', 'bio', 'orderIndex', 'manualOrder', 'updatedBy', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.name is string && data.name.size() > 0 && data.name.size() <= 160
         && data.designation is string && data.designation.size() > 0 && data.designation.size() <= 160
         && data.group in ['DEVELOPER', 'IMA', 'IMA_MSN_STANDING', 'IMA_MSN']
         && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 10000
+        && (!('manualOrder' in data) || data.manualOrder is bool)
         && data.createdAt is number
         && data.updatedAt is number
         && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000 && data.photoUrl.matches('^https://.*')))
         && (!('fallbackPhotoUrl' in data) || (data.fallbackPhotoUrl is string && data.fallbackPhotoUrl.size() <= 1000 && data.fallbackPhotoUrl.matches('^https://.*')))
+        && (!('photoCrop' in data) || isValidPhotoCrop(data.photoCrop))
         && (!('state' in data) || (data.state is string && data.state.size() <= 100))
         && (!('college' in data) || (data.college is string && data.college.size() <= 250))
         && (!('bio' in data) || (data.bio is string && data.bio.size() <= 1000))

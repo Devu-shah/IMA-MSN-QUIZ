@@ -15,8 +15,9 @@ import type {
   ContactIssueCategory,
   ContactMessageRecord,
   ContactMessageStatus,
+  PaginatedResponse,
 } from '../../../shared/types';
-import type { AuthenticatedActor, FirestoreStore } from '../types';
+import type { AuthenticatedActor, FirestoreStore, QueryFilter } from '../types';
 import { WorkerHttpError } from '../utils/errors';
 import {
   assertGlobalAdmin,
@@ -148,6 +149,117 @@ export async function handleSubmitContactMessage(params: {
     createdAt: record.createdAt,
     received: true,
   };
+}
+
+export async function handleListContactMessages(params: {
+  store: FirestoreStore;
+  actor: AuthenticatedActor;
+  url: URL;
+}): Promise<PaginatedResponse<ContactMessageRecord>> {
+  const { store, actor, url } = params;
+  assertGlobalAdmin(actor);
+
+  const statusParam = (url.searchParams.get('status') ?? '').trim();
+  const categoryParam = (url.searchParams.get('category') ?? '').trim();
+  const cursorParam = (url.searchParams.get('cursor') ?? '').trim();
+  const rawLimit = Number(url.searchParams.get('limit') ?? '25');
+  const pageLimit = Number.isFinite(rawLimit)
+    ? Math.max(1, Math.min(100, Math.round(rawLimit)))
+    : 25;
+
+  let statusFilter: ContactMessageStatus | undefined;
+  if (statusParam) {
+    if (!VALID_CONTACT_STATUSES.has(statusParam as ContactMessageStatus)) {
+      throw new WorkerHttpError(
+        'Invalid inquiry status filter. Use OPEN, IN_REVIEW, RESOLVED, or ARCHIVED.',
+        400
+      );
+    }
+    statusFilter = statusParam as ContactMessageStatus;
+  }
+
+  let categoryFilter: ContactIssueCategory | undefined;
+  if (categoryParam) {
+    if (!VALID_CONTACT_CATEGORIES.has(categoryParam as ContactIssueCategory)) {
+      throw new WorkerHttpError('Invalid inquiry category filter.', 400);
+    }
+    categoryFilter = categoryParam as ContactIssueCategory;
+  }
+
+  if (cursorParam) {
+    assertValidDocId(cursorParam, 'Cursor ID');
+  }
+
+  const filters: QueryFilter[] = [];
+  if (statusFilter) {
+    filters.push({ field: 'status', op: 'EQUAL', value: statusFilter });
+  }
+  if (categoryFilter) {
+    filters.push({ field: 'category', op: 'EQUAL', value: categoryFilter });
+  }
+
+  try {
+    let afterOrderValue: number | undefined;
+    if (cursorParam) {
+      const cursorSnap = await store.getDoc<ContactMessageRecord>(`contact_messages/${cursorParam}`);
+      if (cursorSnap && typeof cursorSnap.data.createdAt === 'number') {
+        afterOrderValue = cursorSnap.data.createdAt;
+      }
+    }
+    const snaps = await store.queryCollection<ContactMessageRecord>('contact_messages', filters, {
+      orderByField: 'createdAt',
+      direction: 'DESCENDING',
+      limit: pageLimit + 1,
+      ...(cursorParam && afterOrderValue !== undefined
+        ? { afterDocId: cursorParam, afterOrderValue }
+        : cursorParam
+          ? { afterDocId: cursorParam }
+          : {}),
+    });
+    const hasMore = snaps.length > pageLimit;
+    const pageSnaps = hasMore ? snaps.slice(0, pageLimit) : snaps;
+    const items = pageSnaps.map((s) => s.data);
+    return {
+      items,
+      nextCursor: hasMore && items.length > 0 ? items[items.length - 1].id : null,
+      hasMore,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '';
+    const isMissingIndex =
+      message.includes('FAILED_PRECONDITION') ||
+      message.toLowerCase().includes('requires an index');
+    if (!isMissingIndex) {
+      throw err;
+    }
+
+    const fallbackSnaps = await store.queryCollection<ContactMessageRecord>(
+      'contact_messages',
+      filters,
+      { limit: 300 }
+    );
+    const sorted = fallbackSnaps
+      .map((s) => s.data)
+      .filter((item) => {
+        if (statusFilter && item.status !== statusFilter) return false;
+        if (categoryFilter && item.category !== categoryFilter) return false;
+        return true;
+      })
+      .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0) || b.id.localeCompare(a.id));
+
+    let startIndex = 0;
+    if (cursorParam) {
+      const idx = sorted.findIndex((item) => item.id === cursorParam);
+      if (idx !== -1) startIndex = idx + 1;
+    }
+    const pageItems = sorted.slice(startIndex, startIndex + pageLimit);
+    const hasMore = startIndex + pageLimit < sorted.length;
+    return {
+      items: pageItems,
+      nextCursor: hasMore && pageItems.length > 0 ? pageItems[pageItems.length - 1].id : null,
+      hasMore,
+    };
+  }
 }
 
 export async function handleReviewContactMessage(params: {

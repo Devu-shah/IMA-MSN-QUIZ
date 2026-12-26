@@ -7,8 +7,9 @@
 // ============================================================================
 
 import { parseAndValidateFlyerUrl } from '../../shared/flyerUrl';
+import { normalizePhotoCrop } from '../../shared/photoCrop';
 import { sortTeamMembersByHierarchy } from '../../shared/teamHierarchy';
-import type { PublicUser, TeamGroup, TeamMemberRecord } from '../../shared/types';
+import type { PhotoCrop, PublicUser, TeamGroup, TeamMemberRecord } from '../../shared/types';
 import { ApiError } from '../lib/api';
 import { cachedFetch, invalidateCache } from '../lib/requestCache';
 import { workerPost, workerPublicGet } from '../lib/workerClient';
@@ -22,6 +23,7 @@ export interface SaveTeamMemberInput {
   designation: string;
   group: TeamGroup;
   photoUrl?: string;
+  photoCrop?: PhotoCrop;
   state?: string;
   college?: string;
   bio?: string;
@@ -81,12 +83,15 @@ export async function saveTeamMember(
     }
   }
 
+  const normalizedCrop = rawPhoto ? normalizePhotoCrop(input.photoCrop) : undefined;
+
   const res = await workerPost<{ member: TeamMemberRecord }>('/api/admin/team', {
     ...(input.id?.trim() ? { id: input.id.trim() } : {}),
     name,
     designation,
     group: input.group,
     ...(rawPhoto ? { photoUrl: rawPhoto } : {}),
+    ...(normalizedCrop ? { photoCrop: normalizedCrop } : {}),
     ...(input.state?.trim() ? { state: input.state.trim() } : {}),
     ...(input.college?.trim() ? { college: input.college.trim() } : {}),
     ...(input.bio?.trim() ? { bio: input.bio.trim() } : {}),

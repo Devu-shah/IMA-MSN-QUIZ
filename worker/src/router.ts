@@ -29,6 +29,7 @@ import {
 } from './handlers/liveHandlers';
 import {
   handleDeleteContactMessage,
+  handleListContactMessages,
   handleReviewContactMessage,
   handleSubmitContactMessage,
 } from './handlers/contactHandlers';
@@ -154,6 +155,7 @@ function matchPath(
   | { handler: 'INTEGRITY_RESOLVE_APPEAL'; appealId: string }
   | { handler: 'ADMIN_REVIEW_INTEGRITY'; sessionId: string }
   | { handler: 'CONTACT_SUBMIT' }
+  | { handler: 'ADMIN_CONTACT_LIST' }
   | { handler: 'ADMIN_CONTACT_REVIEW'; messageId: string }
   | { handler: 'ADMIN_CONTACT_DELETE'; messageId: string }
   | { handler: 'TEAM_LIST' }
@@ -266,6 +268,10 @@ function matchPath(
 
   if (normalized === '/api/contact' && method === 'POST') {
     return { handler: 'CONTACT_SUBMIT' };
+  }
+
+  if (normalized === '/api/admin/contact' && method === 'GET') {
+    return { handler: 'ADMIN_CONTACT_LIST' };
   }
 
   const adminContactReview = /^\/api\/admin\/contact\/([^/]+)\/review$/.exec(normalized);
@@ -486,7 +492,8 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
         : createFirestoreRestStore(env, deps?.fetchFn);
 
       if (route.handler === 'TEAM_LIST') {
-        const data = await handleListPublicTeamMembers({ store });
+        const cacheKey = `${env.FIREBASE_PROJECT_ID}:${env.FIREBASE_DATABASE_ID}`;
+        const data = await handleListPublicTeamMembers({ store, cacheKey });
         return jsonResponse(data, 200, {
           ...corsHeaders,
           'Cache-Control': 'public, max-age=120, s-maxage=300',
@@ -702,6 +709,14 @@ export function createWorkerFetchHandler(deps?: WorkerDependencies) {
             sessionId: route.sessionId,
             body,
             now,
+          });
+          return jsonResponse(data, 200, corsHeaders);
+        }
+        case 'ADMIN_CONTACT_LIST': {
+          const data = await handleListContactMessages({
+            store,
+            actor,
+            url,
           });
           return jsonResponse(data, 200, corsHeaders);
         }

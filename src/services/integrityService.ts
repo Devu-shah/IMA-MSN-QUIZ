@@ -100,16 +100,20 @@ export async function listIntegrityEventsByQuiz(
 
 export async function listIntegrityEventsBySession(
   sessionId: string,
-  maxLimit = 500
+  maxLimit = 500,
+  quizId?: string
 ): Promise<IntegrityEventRecord[]> {
   const db = getDbOrThrow();
+  const baseFilters = quizId
+    ? [where('quizId', '==', quizId), where('sessionId', '==', sessionId)]
+    : [where('sessionId', '==', sessionId)];
   try {
     return await withIndexFallback(
       async () => {
         const snap = await getDocs(
           query(
             collection(db, 'integrity_events'),
-            where('sessionId', '==', sessionId),
+            ...baseFilters,
             orderBy('timestamp', 'asc'),
             limit(maxLimit)
           )
@@ -120,7 +124,7 @@ export async function listIntegrityEventsBySession(
         const snap = await getDocs(
           query(
             collection(db, 'integrity_events'),
-            where('sessionId', '==', sessionId),
+            ...baseFilters,
             limit(maxLimit)
           )
         );
@@ -130,7 +134,13 @@ export async function listIntegrityEventsBySession(
       }
     );
   } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, `integrity_events?sessionId=${sessionId}`);
+    handleFirestoreError(
+      err,
+      OperationType.LIST,
+      quizId
+        ? `integrity_events?quizId=${quizId}&sessionId=${sessionId}`
+        : `integrity_events?sessionId=${sessionId}`
+    );
   }
 }
 
@@ -316,7 +326,7 @@ export async function getIntegritySessionDetail(
     const quiz = await getQuizByIdOrThrow(session.quizId);
     assertQuizMasterOrAdminAccess(quiz, actor);
 
-    const events = await listIntegrityEventsBySession(session.id);
+    const events = await listIntegrityEventsBySession(session.id, 500, session.quizId);
     const summary = evaluateIntegritySummary({
       sessionId: session.id,
       quizId: quiz.id,

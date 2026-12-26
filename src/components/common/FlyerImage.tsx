@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { getPhotoCropStyle } from '../../../shared/photoCrop';
 import type { FlyerMetadata } from '../../../shared/types';
 
 interface FlyerImageProps {
@@ -80,6 +81,7 @@ export function FlyerImage({ flyer, title, category, className = 'aspect-[16/9]'
             }
           }}
           onError={advanceFallback}
+          style={getPhotoCropStyle(flyer?.crop, '50% 50%')}
           className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 ${
             imageReady ? 'opacity-100' : 'opacity-0'
           }`}

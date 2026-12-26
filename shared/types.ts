@@ -184,12 +184,19 @@ export interface ParticipantProfile {
 }
 
 // Dynamic Flyer Metadata stored inside "quizzes"
+export interface PhotoCrop {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
 export interface FlyerMetadata {
   originalUrl: string;
   displayUrl: string;
   fallbackUrl?: string;
   sourceType: 'GOOGLE_DRIVE' | 'EXTERNAL_HTTPS' | 'NONE';
   driveFileId?: string;
+  crop?: PhotoCrop;
   updatedAt: number;
   updatedBy: string;
 }
@@ -831,6 +838,7 @@ export interface TeamMemberRecord {
   group: TeamGroup;
   photoUrl?: string;
   fallbackPhotoUrl?: string;
+  photoCrop?: PhotoCrop;
   state?: string;
   college?: string;
   bio?: string;

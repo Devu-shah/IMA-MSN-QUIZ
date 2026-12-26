@@ -23,6 +23,7 @@ interface CachedJwks {
 }
 
 let cachedJwks: CachedJwks | null = null;
+let inflightJwks: Promise<Map<string, JsonWebKey>> | null = null;
 
 export function base64UrlToBytes(input: string): Uint8Array<ArrayBuffer> {
   const normalized = input.replace(/-/g, '+').replace(/_/g, '/');
@@ -111,49 +112,63 @@ export async function fetchGoogleSecureTokenJwks(forceRefresh = false): Promise<
   if (!forceRefresh && cachedJwks && cachedJwks.expiresAtMs > now) {
     return cachedJwks.keysByKid;
   }
+  if (!forceRefresh && inflightJwks) {
+    return inflightJwks;
+  }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8_000);
-  let res: Response;
+  const run = (async (): Promise<Map<string, JsonWebKey>> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    let res: Response;
+    try {
+      res = await fetch(GOOGLE_JWK_URL, { redirect: 'manual', signal: controller.signal });
+    } catch (err) {
+      const timedOut =
+        Boolean(err) &&
+        typeof err === 'object' &&
+        ((err as { name?: unknown }).name === 'AbortError' ||
+          (err as { name?: unknown }).name === 'TimeoutError');
+      throw new WorkerHttpError(
+        timedOut
+          ? 'Timed out while fetching Firebase verification keys.'
+          : 'Network error while fetching Firebase verification keys.',
+        503
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
+      throw new WorkerHttpError('Unexpected redirect while fetching Firebase verification keys.', 503);
+    }
+    if (!res.ok) {
+      throw new WorkerHttpError('Unable to fetch Firebase authentication verification keys.', 503);
+    }
+    const payload = (await res.json()) as { keys?: Array<JsonWebKey & { kid?: string }> };
+    const map = new Map<string, JsonWebKey>();
+    for (const jwk of payload.keys ?? []) {
+      if (jwk.kid) {
+        map.set(jwk.kid, jwk);
+      }
+    }
+    if (map.size === 0) {
+      throw new WorkerHttpError('Firebase verification key set returned no valid keys.', 503);
+    }
+    const maxAgeSec = parseCacheControlMaxAge(res.headers.get('Cache-Control'));
+    cachedJwks = {
+      keysByKid: map,
+      expiresAtMs: Date.now() + maxAgeSec * 1000,
+    };
+    return map;
+  })();
+
+  inflightJwks = run;
   try {
-    res = await fetch(GOOGLE_JWK_URL, { redirect: 'manual', signal: controller.signal });
-  } catch (err) {
-    const timedOut =
-      Boolean(err) &&
-      typeof err === 'object' &&
-      ((err as { name?: unknown }).name === 'AbortError' ||
-        (err as { name?: unknown }).name === 'TimeoutError');
-    throw new WorkerHttpError(
-      timedOut
-        ? 'Timed out while fetching Firebase verification keys.'
-        : 'Network error while fetching Firebase verification keys.',
-      503
-    );
+    return await run;
   } finally {
-    clearTimeout(timer);
-  }
-  if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
-    throw new WorkerHttpError('Unexpected redirect while fetching Firebase verification keys.', 503);
-  }
-  if (!res.ok) {
-    throw new WorkerHttpError('Unable to fetch Firebase authentication verification keys.', 503);
-  }
-  const payload = (await res.json()) as { keys?: Array<JsonWebKey & { kid?: string }> };
-  const map = new Map<string, JsonWebKey>();
-  for (const jwk of payload.keys ?? []) {
-    if (jwk.kid) {
-      map.set(jwk.kid, jwk);
+    if (inflightJwks === run) {
+      inflightJwks = null;
     }
   }
-  if (map.size === 0) {
-    throw new WorkerHttpError('Firebase verification key set returned no valid keys.', 503);
-  }
-  const maxAgeSec = parseCacheControlMaxAge(res.headers.get('Cache-Control'));
-  cachedJwks = {
-    keysByKid: map,
-    expiresAtMs: now + maxAgeSec * 1000,
-  };
-  return map;
 }
 
 export type PublicKeyResolver = (kid: string) => Promise<CryptoKey | null>;

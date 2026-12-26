@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight, Users } from 'lucide-react';
 import { TEAM_COMMITTEE_LEVELS, sortTeamMembersByHierarchy } from '../../shared/teamHierarchy';
+import { getPhotoCropStyle } from '../../shared/photoCrop';
 import type { TeamGroup, TeamMemberRecord } from '../../shared/types';
 import type { AppRoute } from '../hooks/useRouter';
 import { listTeamMembers } from '../services/teamService';
@@ -63,23 +64,26 @@ function TeamMemberCard({ member, index }: { member: TeamMemberRecord; index: nu
 
       {/* Compact horizontal portrait card on mobile; balanced vertical card on tablet/desktop */}
       <div className="flex flex-1 flex-row sm:flex-col">
-        <div className="relative h-28 w-24 shrink-0 overflow-hidden bg-[#EAECE4] sm:h-auto sm:w-full sm:aspect-square sm:max-h-60 dark:bg-[#0C1317]">
+        <div className="relative h-28 w-28 shrink-0 overflow-hidden bg-[#EAECE4] sm:h-auto sm:w-full sm:aspect-square dark:bg-[#0C1317]">
           {showImage ? (
-            <img
-              src={imgSrc ?? ''}
-              alt={`${member.name} — ${member.designation}`}
-              loading="lazy"
-              draggable={false}
-              referrerPolicy="no-referrer"
-              onError={() => {
-                if (member.fallbackPhotoUrl && imgSrc !== member.fallbackPhotoUrl) {
-                  setImgSrc(member.fallbackPhotoUrl);
-                } else {
-                  setImgFailed(true);
-                }
-              }}
-              className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
-            />
+            <div className="h-full w-full transition-transform duration-500 group-hover:scale-[1.03]">
+              <img
+                src={imgSrc ?? ''}
+                alt={`${member.name} — ${member.designation}`}
+                loading="lazy"
+                draggable={false}
+                referrerPolicy="no-referrer"
+                onError={() => {
+                  if (member.fallbackPhotoUrl && imgSrc !== member.fallbackPhotoUrl) {
+                    setImgSrc(member.fallbackPhotoUrl);
+                  } else {
+                    setImgFailed(true);
+                  }
+                }}
+                style={getPhotoCropStyle(member.photoCrop)}
+                className="h-full w-full object-cover"
+              />
+            </div>
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#EAECE4] to-[#DCE2D8] dark:from-[#0C1317] dark:to-[#1B2B33]">
               <span className="font-display text-2xl font-semibold tracking-wide text-[#0F766E]/80 sm:text-4xl dark:text-[#66D6CB]/80">

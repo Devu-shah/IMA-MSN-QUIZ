@@ -107,6 +107,7 @@ export interface FirestoreStore {
       direction?: 'ASCENDING' | 'DESCENDING';
       limit?: number;
       afterDocId?: string;
+      afterOrderValue?: unknown;
     }
   ): Promise<Array<DocSnapshot<T>>>;
   batchWrite(ops: TransactionWriteOp[]): Promise<void>;

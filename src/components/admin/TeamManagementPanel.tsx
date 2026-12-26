@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, Edit3, Plus, Trash2, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Crop, Edit3, Plus, Trash2, Users, X } from 'lucide-react';
 import { parseAndValidateFlyerUrl } from '../../../shared/flyerUrl';
+import { getPhotoCropStyle, normalizePhotoCrop } from '../../../shared/photoCrop';
 import {
   DEVELOPER_DESIGNATION_PRESETS,
   IMA_DESIGNATION_PRESETS,
@@ -11,7 +12,7 @@ import {
   getTeamHierarchyTier,
   sortTeamMembersByHierarchy,
 } from '../../../shared/teamHierarchy';
-import type { PublicUser, TeamGroup, TeamMemberRecord } from '../../../shared/types';
+import type { PhotoCrop, PublicUser, TeamGroup, TeamMemberRecord } from '../../../shared/types';
 import { ApiError } from '../../lib/api';
 import {
   deleteTeamMember,
@@ -20,6 +21,7 @@ import {
   saveTeamMember,
 } from '../../services/teamService';
 import { EmptyState } from '../common/EmptyState';
+import { PhotoFrameCropper } from '../common/PhotoFrameCropper';
 
 interface TeamManagementPanelProps {
   actor: PublicUser;
@@ -33,6 +35,7 @@ interface MemberFormState {
   designation: string;
   group: TeamGroup;
   photoUrl: string;
+  photoCrop?: PhotoCrop;
   state: string;
   college: string;
   bio: string;
@@ -44,6 +47,7 @@ function emptyForm(group: TeamGroup): MemberFormState {
     designation: '',
     group,
     photoUrl: '',
+    photoCrop: undefined,
     state: '',
     college: '',
     bio: '',
@@ -68,6 +72,7 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
   const [groupFilter, setGroupFilter] = useState<'ALL' | TeamGroup>('ALL');
   const [form, setForm] = useState<MemberFormState | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [cropperOpen, setCropperOpen] = useState(false);
   const savingRef = useRef(false);
   savingRef.current = saving;
   const isModalOpen = Boolean(form);
@@ -117,10 +122,12 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
   }, [isModalOpen]);
 
   const openAdd = (group: TeamGroup) => {
+    setCropperOpen(false);
     setForm(emptyForm(group));
   };
 
   const openEdit = (member: TeamMemberRecord) => {
+    setCropperOpen(false);
     setForm({
       id: member.id,
       createdAt: member.createdAt,
@@ -128,6 +135,7 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
       designation: member.designation ?? '',
       group: member.group ?? 'IMA_MSN',
       photoUrl: member.photoUrl ?? '',
+      photoCrop: normalizePhotoCrop(member.photoCrop),
       state: member.state ?? '',
       college: member.college ?? '',
       bio: member.bio ?? '',
@@ -150,6 +158,7 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
           designation: form.designation,
           group: form.group,
           photoUrl: form.photoUrl || undefined,
+          photoCrop: form.photoUrl.trim() ? form.photoCrop : undefined,
           state: form.state || undefined,
           college: form.college || undefined,
           bio: form.bio || undefined,
@@ -424,7 +433,14 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
                       <input
                         type="url"
                         value={form.photoUrl}
-                        onChange={(e) => setForm({ ...form, photoUrl: e.target.value })}
+                        onChange={(e) => {
+                          const nextUrl = e.target.value;
+                          setForm({
+                            ...form,
+                            photoUrl: nextUrl,
+                            photoCrop: nextUrl.trim() === form.photoUrl.trim() ? form.photoCrop : undefined,
+                          });
+                        }}
                         placeholder="https://drive.google.com/file/d/.../view or https://..."
                         className={inputClass}
                       />
@@ -450,17 +466,30 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
 
                   <div className="lg:col-span-3 flex flex-col items-start lg:items-center justify-center rounded-sm border border-[#111B20]/15 bg-[#EAECE4] p-3 dark:border-[#75838A]/30 dark:bg-[#0C1317]">
                     <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#5A6870] dark:text-[#93A0A6]">
-                      Photo Preview
+                      Photo Preview (1:1)
                     </p>
                     {photoPreview.url && !previewFailed ? (
-                      <img
-                        src={photoPreview.url}
-                        alt="Preview"
-                        draggable={false}
-                        referrerPolicy="no-referrer"
-                        onError={() => setPreviewFailed(true)}
-                        className="h-28 w-28 rounded-sm object-cover object-top border border-[#111B20]/15"
-                      />
+                      <>
+                        <div className="h-28 w-28 overflow-hidden rounded-sm border border-[#111B20]/15 bg-[#F4F5EF] dark:border-[#75838A]/35 dark:bg-[#172329]">
+                          <img
+                            src={photoPreview.url}
+                            alt="Preview"
+                            draggable={false}
+                            referrerPolicy="no-referrer"
+                            onError={() => setPreviewFailed(true)}
+                            style={getPhotoCropStyle(form.photoCrop)}
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCropperOpen(true)}
+                          className="mt-2.5 inline-flex min-h-[32px] w-full max-w-[140px] items-center justify-center gap-1.5 rounded-sm border border-[#0F766E]/45 bg-white px-2.5 text-[11px] font-semibold text-[#0F766E] hover:bg-[#0F766E] hover:text-white transition-colors dark:border-[#66D6CB]/45 dark:bg-[#172329] dark:text-[#66D6CB] dark:hover:bg-[#66D6CB] dark:hover:text-[#111B20]"
+                        >
+                          <Crop className="h-3 w-3" aria-hidden="true" />
+                          Adjust Frame
+                        </button>
+                      </>
                     ) : (
                       <div className="flex h-28 w-28 items-center justify-center rounded-sm border border-dashed border-[#111B20]/25 bg-white/70 text-[11px] font-medium text-[#5A6870] text-center px-2 dark:border-[#75838A]/40 dark:bg-[#172329] dark:text-[#93A0A6]">
                         {previewFailed ? 'Image could not load' : 'Initials fallback'}
@@ -492,6 +521,22 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
         </div>,
           document.body
         )}
+
+      {form && cropperOpen && photoPreview.url && !previewFailed && (
+        <PhotoFrameCropper
+          imageUrl={photoPreview.url}
+          fallbackImageUrl={parseAndValidateFlyerUrl(form.photoUrl).fallbackUrl}
+          aspectRatio={1}
+          aspectLabel="1:1"
+          title="Adjust Team Photo Frame"
+          subtitle="Drag and zoom to match the exact square frame shown on the Team page."
+          previewTitle={form.name.trim() || 'Member Name'}
+          previewSubtitle={form.designation.trim() || 'Designation'}
+          initialCrop={form.photoCrop}
+          onApply={(nextCrop) => setForm((prev) => (prev ? { ...prev, photoCrop: nextCrop } : prev))}
+          onClose={() => setCropperOpen(false)}
+        />
+      )}
 
       {/* Filter tabs */}
       <div className="flex flex-wrap items-center gap-2">
@@ -545,13 +590,16 @@ export function TeamManagementPanel({ actor, onFeedback }: TeamManagementPanelPr
             >
               <div className="flex items-start gap-3.5">
                 {member.photoUrl ? (
-                  <img
-                    src={member.photoUrl}
-                    alt={member.name}
-                    draggable={false}
-                    referrerPolicy="no-referrer"
-                    className="h-14 w-14 shrink-0 rounded-sm border border-[#111B20]/15 object-cover object-top"
-                  />
+                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-sm border border-[#111B20]/15 bg-[#EAECE4] dark:border-[#75838A]/35 dark:bg-[#0C1317]">
+                    <img
+                      src={member.photoUrl}
+                      alt={member.name}
+                      draggable={false}
+                      referrerPolicy="no-referrer"
+                      style={getPhotoCropStyle(member.photoCrop)}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
                 ) : (
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-sm bg-[#EAECE4] text-[#0F766E] dark:bg-[#0C1317] dark:text-[#66D6CB]">
                     <Users className="h-5 w-5" aria-hidden="true" />

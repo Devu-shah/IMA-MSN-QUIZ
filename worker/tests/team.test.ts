@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import test from 'node:test';
+import {
+  applyDragDeltaToCrop,
+  computeCoverSlack,
+  getPhotoCropStyle,
+  normalizePhotoCrop,
+} from '../../shared/photoCrop';
 import { getTeamHierarchyRank, groupTeamMembersBySection, sortTeamMembersByHierarchy } from '../../shared/teamHierarchy';
 import type { TeamMemberRecord, UserRecord } from '../../shared/types';
 import { bytesToBase64Url } from '../src/auth/firebaseAuth';
@@ -275,16 +281,27 @@ test('GET /api/team is publicly readable without login and Admin team routes enf
     (await save({ name: 'Dr. Jt Sec', designation: 'Hony. Joint Secretary', group: 'IMA' })).status,
     200
   );
+  const badCropRes = await save({
+    name: 'Dr. Bad Crop',
+    designation: 'National President',
+    group: 'IMA',
+    photoUrl: 'https://example.org/president.jpg',
+    photoCrop: { x: 'left', y: 10, zoom: 1 },
+  });
+  assert.equal(badCropRes.status, 400);
+
   const presRes = await save({
     name: 'Dr. Pres',
     designation: 'National President',
     group: 'IMA',
     photoUrl: 'https://example.org/president.jpg',
+    photoCrop: { x: 42.5, y: 12.25, zoom: 1.4 },
     state: 'Gujarat',
   });
   assert.equal(presRes.status, 200);
   const presBody = (await presRes.json()) as { member: TeamMemberRecord };
   assert.equal(presBody.member.photoUrl, 'https://example.org/president.jpg');
+  assert.deepEqual(presBody.member.photoCrop, { x: 42.5, y: 12.3, zoom: 1.4 });
 
   assert.equal(
     (await save({ name: 'Dr. VP', designation: 'National Vice President', group: 'IMA' })).status,
@@ -316,6 +333,8 @@ test('GET /api/team is publicly readable without login and Admin team routes enf
   for (const member of listBody.members) {
     assert.equal('updatedBy' in member, false, 'public team projection must omit updatedBy');
   }
+  const publicPres = listBody.members.find((m) => m.name === 'Dr. Pres');
+  assert.deepEqual(publicPres?.photoCrop, { x: 42.5, y: 12.3, zoom: 1.4 });
 
   // 5b) Reordering within a committee assigns dynamic 1..N orderIndex and overrides title ranking
   const imaByName = new Map(
@@ -421,4 +440,43 @@ test('GET /api/team is publicly readable without login and Admin team routes enf
     afterDelBody.members.map((m) => m.name),
     ['Dev Lead', 'Dr. Jt Sec', 'Dr. VP', 'Dr. Standing Chair', 'Dr. Council Sec']
   );
+});
+
+test('photoCrop helpers clamp bounds, compute exact cover slack, and preserve drag tracking', () => {
+  assert.deepEqual(normalizePhotoCrop({ x: -12, y: 125.44, zoom: 5 }), { x: 0, y: 100, zoom: 3 });
+  assert.equal(normalizePhotoCrop({ x: 'bad', y: 50, zoom: 1 }), undefined);
+
+  // Landscape 2000x1000 photo inside a 300x300 (1:1) frame at zoom 1 -> cover width 600, slackX 300, slackY 0
+  const slack = computeCoverSlack({
+    naturalWidth: 2000,
+    naturalHeight: 1000,
+    frameWidth: 300,
+    frameHeight: 300,
+    zoom: 1,
+  });
+  assert.equal(Math.round(slack.slackX), 300);
+  assert.equal(Math.round(slack.slackY), 0);
+
+  // Dragging right by 75px reveals more left side -> x drops from 50% by 25% to 25%
+  const dragged = applyDragDeltaToCrop({
+    startCrop: { x: 50, y: 50, zoom: 1 },
+    dx: 75,
+    dy: 40,
+    naturalWidth: 2000,
+    naturalHeight: 1000,
+    frameWidth: 300,
+    frameHeight: 300,
+  });
+  assert.deepEqual(dragged, { x: 25, y: 50, zoom: 1 });
+
+  // CSS style matches focal point and omits transform at zoom 1
+  assert.deepEqual(getPhotoCropStyle({ x: 25, y: 15, zoom: 1 }), {
+    objectPosition: '25% 15%',
+    transformOrigin: '25% 15%',
+  });
+  assert.deepEqual(getPhotoCropStyle({ x: 25, y: 15, zoom: 1.5 }), {
+    objectPosition: '25% 15%',
+    transformOrigin: '25% 15%',
+    transform: 'scale(1.5)',
+  });
 });

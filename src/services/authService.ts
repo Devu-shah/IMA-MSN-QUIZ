@@ -7,6 +7,7 @@
 import type { User as FirebaseUser } from 'firebase/auth';
 import {
   collection,
+  count,
   doc,
   getAggregateFromServer,
   getDoc,
@@ -59,7 +60,14 @@ export interface RegistrationProfileInput {
 
 const PLATFORM_STATUS_CACHE_TTL_MS = 60_000;
 let publicStatusCache: { value: PlatformStatusResponse; expiresAt: number } | null = null;
+let adminStatusCache: { value: PlatformStatusResponse; expiresAt: number } | null = null;
 let inflightPublicStatus: Promise<PlatformStatusResponse> | null = null;
+let inflightAdminStatus: Promise<PlatformStatusResponse> | null = null;
+
+export function invalidatePlatformStatusCache(): void {
+  publicStatusCache = null;
+  adminStatusCache = null;
+}
 
 /**
  * Loads public landing statistics directly from publicly readable `quizzes`
@@ -69,8 +77,16 @@ let inflightPublicStatus: Promise<PlatformStatusResponse> | null = null;
 export async function getPublicPlatformStatus(
   isAdminUser = false
 ): Promise<PlatformStatusResponse> {
-  if (!isAdminUser) {
-    if (publicStatusCache && publicStatusCache.expiresAt > Date.now()) {
+  const now = Date.now();
+  if (isAdminUser) {
+    if (adminStatusCache && adminStatusCache.expiresAt > now) {
+      return adminStatusCache.value;
+    }
+    if (inflightAdminStatus) {
+      return inflightAdminStatus;
+    }
+  } else {
+    if (publicStatusCache && publicStatusCache.expiresAt > now) {
       return publicStatusCache.value;
     }
     if (inflightPublicStatus) {
@@ -102,9 +118,15 @@ export async function getPublicPlatformStatus(
 
     try {
       const publicStatuses = ['PUBLISHED', 'READY', 'LIVE', 'PAUSED', 'COMPLETED'];
-      const [publishedQuizzes, liveQuizzes, completedQuizzes, adminParticipantsCount] =
+      const [publicAggSnap, liveQuizzes, completedQuizzes, adminParticipantsCount] =
         await Promise.all([
-          safeCountQuery(query(collection(db, 'quizzes'), where('status', 'in', publicStatuses))),
+          getAggregateFromServer(
+            query(collection(db, 'quizzes'), where('status', 'in', publicStatuses)),
+            {
+              publishedCount: count(),
+              totalRegistered: sum('registeredCount'),
+            }
+          ),
           safeCountQuery(query(collection(db, 'quizzes'), where('status', 'in', ['LIVE', 'PAUSED']))),
           safeCountQuery(query(collection(db, 'quizzes'), where('status', '==', 'COMPLETED'))),
           isAdminUser
@@ -112,17 +134,17 @@ export async function getPublicPlatformStatus(
             : Promise.resolve(null),
         ]);
 
-      let registeredParticipants = typeof adminParticipantsCount === 'number' ? adminParticipantsCount : 0;
-      if (adminParticipantsCount === null && publishedQuizzes > 0) {
-        const aggSnap = await getAggregateFromServer(
-          query(collection(db, 'quizzes'), where('status', 'in', publicStatuses)),
-          { total: sum('registeredCount') }
-        );
-        const total = aggSnap.data().total;
-        if (typeof total === 'number' && Number.isFinite(total)) {
-          registeredParticipants = Math.max(0, Math.round(total));
-        }
-      }
+      const aggData = publicAggSnap.data();
+      const publishedQuizzes =
+        typeof aggData.publishedCount === 'number' && Number.isFinite(aggData.publishedCount)
+          ? Math.max(0, Math.round(aggData.publishedCount))
+          : 0;
+      const sumRegistered =
+        typeof aggData.totalRegistered === 'number' && Number.isFinite(aggData.totalRegistered)
+          ? Math.max(0, Math.round(aggData.totalRegistered))
+          : 0;
+      const registeredParticipants =
+        typeof adminParticipantsCount === 'number' ? adminParticipantsCount : sumRegistered;
 
       const result: PlatformStatusResponse = {
         firebaseClientConfigured: true,
@@ -139,8 +161,11 @@ export async function getPublicPlatformStatus(
           registeredParticipants,
         },
       };
-      if (!isAdminUser) {
-        publicStatusCache = { value: result, expiresAt: Date.now() + PLATFORM_STATUS_CACHE_TTL_MS };
+      const expiresAt = Date.now() + PLATFORM_STATUS_CACHE_TTL_MS;
+      if (isAdminUser) {
+        adminStatusCache = { value: result, expiresAt };
+      } else {
+        publicStatusCache = { value: result, expiresAt };
       }
       return result;
     } catch (err) {
@@ -164,7 +189,12 @@ export async function getPublicPlatformStatus(
   };
 
   if (isAdminUser) {
-    return run();
+    inflightAdminStatus = run();
+    try {
+      return await inflightAdminStatus;
+    } finally {
+      inflightAdminStatus = null;
+    }
   }
   inflightPublicStatus = run();
   try {

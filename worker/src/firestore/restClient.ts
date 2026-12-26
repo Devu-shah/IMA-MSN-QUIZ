@@ -186,6 +186,7 @@ interface CachedOAuthToken {
 }
 
 const cachedTokensByScope = new Map<string, CachedOAuthToken>();
+const inflightTokensByScope = new Map<string, Promise<string>>();
 let cachedSigningKey: { pem: string; key: CryptoKey } | null = null;
 
 const DEFAULT_OAUTH_TIMEOUT_MS = 8_000;
@@ -253,6 +254,7 @@ async function fetchWithTimeout(
 
 export function resetFirestoreRestClientCachesForTests(): void {
   cachedTokensByScope.clear();
+  inflightTokensByScope.clear();
   cachedSigningKey = null;
 }
 
@@ -641,6 +643,15 @@ export async function getGoogleAccessToken(
     return cached.accessToken;
   }
 
+  const inflightKey = `${resolvedScope}|${serviceAccountEmail}`;
+  if (!forceRefresh) {
+    const existing = inflightTokensByScope.get(inflightKey);
+    if (existing) {
+      return existing;
+    }
+  }
+
+  const exchangePromise = (async (): Promise<string> => {
   const iat = Math.floor(now / 1000);
   const exp = iat + 3600;
   const enc = new TextEncoder();
@@ -798,6 +809,18 @@ export async function getGoogleAccessToken(
     privateKeyRef: privateKey,
   });
   return tokenData.access_token;
+  })();
+
+  if (!forceRefresh) {
+    inflightTokensByScope.set(inflightKey, exchangePromise);
+  }
+  try {
+    return await exchangePromise;
+  } finally {
+    if (inflightTokensByScope.get(inflightKey) === exchangePromise) {
+      inflightTokensByScope.delete(inflightKey);
+    }
+  }
 }
 
 function docIdFromName(name: string | undefined, fallbackPath: string): string {
@@ -1088,6 +1111,7 @@ export function createFirestoreRestStore(
         direction?: 'ASCENDING' | 'DESCENDING';
         limit?: number;
         afterDocId?: string;
+        afterOrderValue?: unknown;
       }
     ): Promise<Array<DocSnapshot<T>>> {
       const safeCollectionId = assertValidCollectionId(collectionId);
@@ -1112,18 +1136,25 @@ export function createFirestoreRestStore(
           },
         };
       }
-      if (options?.orderByField) {
-        structuredQuery.orderBy = [
-          {
-            field: { fieldPath: options.orderByField },
-            direction: options.direction ?? 'ASCENDING',
-          },
-        ];
+      const orderDir = options?.direction ?? 'ASCENDING';
+      const hasFieldOrder = Boolean(options?.orderByField && options.orderByField !== '__name__');
+      const hasAfterOrderValue =
+        options !== undefined && Object.prototype.hasOwnProperty.call(options, 'afterOrderValue') && options.afterOrderValue !== undefined;
+
+      if (hasFieldOrder && options?.orderByField) {
+        structuredQuery.orderBy = options.afterDocId && hasAfterOrderValue
+          ? [
+              { field: { fieldPath: options.orderByField }, direction: orderDir },
+              { field: { fieldPath: '__name__' }, direction: orderDir },
+            ]
+          : [
+              { field: { fieldPath: options.orderByField }, direction: orderDir },
+            ];
       } else if (options?.afterDocId) {
         structuredQuery.orderBy = [
           {
             field: { fieldPath: '__name__' },
-            direction: options.direction ?? 'ASCENDING',
+            direction: orderDir,
           },
         ];
       }
@@ -1137,14 +1168,20 @@ export function createFirestoreRestStore(
             'INVALID_CURSOR'
           );
         }
-        structuredQuery.startAt = {
-          before: false,
-          values: [
-            {
-              referenceValue: `${docRootName}/${safeCollectionId}/${afterDocId}`,
-            },
-          ],
+        const docRefCursor = {
+          referenceValue: `${docRootName}/${safeCollectionId}/${afterDocId}`,
         };
+        if (hasFieldOrder && hasAfterOrderValue) {
+          structuredQuery.startAt = {
+            before: false,
+            values: [encodeFirestoreValue(options.afterOrderValue), docRefCursor],
+          };
+        } else if (!hasFieldOrder) {
+          structuredQuery.startAt = {
+            before: false,
+            values: [docRefCursor],
+          };
+        }
       }
       if (typeof options?.limit === 'number' && options.limit > 0) {
         structuredQuery.limit = options.limit;

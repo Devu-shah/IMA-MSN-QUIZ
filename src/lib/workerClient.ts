@@ -29,6 +29,24 @@ export function getWorkerBaseUrl(): string {
   return DEFAULT_WORKER_API_URL;
 }
 
+let inflightTokenPromise: { uid: string; promise: Promise<string> } | null = null;
+
+async function resolveCurrentUserIdToken(currentUser: {
+  uid: string;
+  getIdToken: () => Promise<string>;
+}): Promise<string> {
+  if (inflightTokenPromise && inflightTokenPromise.uid === currentUser.uid) {
+    return inflightTokenPromise.promise;
+  }
+  const promise = currentUser.getIdToken().finally(() => {
+    if (inflightTokenPromise?.promise === promise) {
+      inflightTokenPromise = null;
+    }
+  });
+  inflightTokenPromise = { uid: currentUser.uid, promise };
+  return promise;
+}
+
 async function getFirebaseIdToken(): Promise<string> {
   const { auth } = getPendingFirebaseHandles();
   const currentUser = auth?.currentUser;
@@ -36,7 +54,7 @@ async function getFirebaseIdToken(): Promise<string> {
     throw new ApiError('Your authentication session has expired. Please sign in again.', 401);
   }
   try {
-    return await currentUser.getIdToken();
+    return await resolveCurrentUserIdToken(currentUser);
   } catch {
     throw new ApiError('Unable to obtain a verified authentication token. Please sign in again.', 401);
   }
@@ -49,7 +67,7 @@ async function getOptionalFirebaseIdToken(): Promise<string | null> {
   const currentUser = auth?.currentUser;
   if (!currentUser) return null;
   try {
-    return await currentUser.getIdToken();
+    return await resolveCurrentUserIdToken(currentUser);
   } catch {
     return null;
   }
